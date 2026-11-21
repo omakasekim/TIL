@@ -295,6 +295,8 @@ class CertificateChecker:
         return info
 
     def _handshake(self, context: ssl.SSLContext, hostname: str, port: int) -> Tuple[bytes, List[bytes]]:
+        # Never negotiate below TLS 1.2, also for the unverified second fetch.
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         with socket.create_connection((hostname, port), timeout=self.timeout) as sock:
             with context.wrap_socket(sock, server_hostname=hostname) as ssock:
                 der_cert = ssock.getpeercert(binary_form=True)
