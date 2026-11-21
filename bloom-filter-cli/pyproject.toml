@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bloom-filter-cli"
-version = "0.1.0"
+version = "0.2.0"
 description = "Space-efficient probabilistic set filter with binary persistence and CLI"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+bloom-filter = "bloom_filter.cli:main"

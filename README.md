@@ -59,9 +59,9 @@
 | Project | Description | Test Command |
 | :--- | :--- | :--- |
 | **`api-mock-server`** | Dynamic mock API server with token bucket rate limiting and schema routing | `cd api-mock-server && python3 -W error -m unittest discover tests` |
-| **`bloom-filter-cli`** | Optimal k-hash Bloom filter with murmur3-compatible 64-bit hashing | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
-| **`cert-expiry-sentinel`** | Asynchronous ASN.1 DER parser with OCSP stapling and TLS certificate monitor | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
-| **`cron-syntax-explainer`** | Cron schedule compiler and next-execution time-series predictor | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
+| **`bloom-filter-cli`** | Persistent counting Bloom filter with SHA-256 double hashing, merging and a checksummed file format | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
+| **`cert-expiry-sentinel`** | TLS certificate expiry monitor with a pure-Python DER parser and RSA/ECDSA chain verification | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
+| **`cron-syntax-explainer`** | Cron expression explainer and next-run predictor with special strings and strict validation | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
 | **`csv-sql-query`** | In-memory CSV SQL executor with vectorized type inference and cost planner | `cd csv-sql-query && python3 -W error -m unittest discover tests` |
 | **`dns-propagation-tracker`** | Global DNS propagation checker querying multiple public resolvers concurrently | `cd dns-propagation-tracker && python3 -W error -m unittest discover tests` |
 | **`entropy-leak-detector`** | Shannon entropy analyzer detecting cryptographic secrets in source code | `cd entropy-leak-detector && python3 -W error -m unittest discover tests` |
@@ -79,3 +79,23 @@
 | **`sandbox-audit-guard`** | Static security sandbox auditor with AST taint tracking and Merkle integrity trees | `cd sandbox-audit-guard && python3 -W error -m unittest discover tests` |
 | **`sqlite-vault-kv`** | Encrypted key-value store backed by SQLite with AES-GCM and PBKDF2 key derivation | `cd sqlite-vault-kv && python3 -W error -m unittest discover tests` |
 | **`sys-metric-daemon`** | Real-time system metric daemon with Welford variance streaming statistics | `cd sys-metric-daemon && python3 -W error -m unittest discover tests` |
+
+### 0.2.0 tool upgrades
+
+See [CHANGELOG.md](CHANGELOG.md) for details. Each command below was run from the project directory.
+
+```bash
+# cron-syntax-explainer: special strings, next runs, JSON
+cd cron-syntax-explainer && python3 -m cron_explainer.cli "@weekly" --next 3 --from 2026-11-21T10:00
+python3 -m cron_explainer.cli "0,30 */2 1,15 JAN-MAR/2 mon-fri" --json --next 2 --from 2026-01-01T00:00
+
+# bloom-filter-cli: persistent filter files
+cd bloom-filter-cli && python3 -m bloom_filter.cli create users.cbf --capacity 100000 --fp-rate 0.001
+python3 -m bloom_filter.cli add users.cbf alice bob carol
+python3 -m bloom_filter.cli check users.cbf alice mallory   # exit status 1: mallory is absent
+python3 -m bloom_filter.cli stats users.cbf --json
+
+# cert-expiry-sentinel: chain checks on files or live hosts, JSON output
+cd cert-expiry-sentinel && python3 -m cert_sentinel.cli --file tests/fixtures/pathlen_chain.pem
+python3 -m cert_sentinel.cli github.com expired.badssl.com --json
+```

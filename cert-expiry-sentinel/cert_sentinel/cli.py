@@ -1,44 +1,103 @@
 import argparse
+import json
 import sys
-from .checker import CertificateChecker
+from typing import Tuple
 
-def main():
+from .checker import CertificateChecker, CertInfo, _error_info
+
+
+def parse_target(item: str) -> Tuple[str, int]:
+    """Splits "host", "host:port", "[v6]:port", "[v6]" or a bare IPv6 address."""
+    item = item.strip()
+    if item.startswith("["):
+        host, sep, rest = item[1:].partition("]")
+        if not sep or not host:
+            raise ValueError(f"unterminated IPv6 literal in {item!r}")
+        if not rest:
+            return host, 443
+        if not rest.startswith(":"):
+            raise ValueError(f"unexpected text after IPv6 literal in {item!r}")
+        port_str = rest[1:]
+    elif item.count(":") > 1:
+        return item, 443
+    elif ":" in item:
+        host, port_str = item.split(":", 1)
+    else:
+        host, port_str = item, "443"
+    if not host:
+        raise ValueError(f"missing host in {item!r}")
+    if not port_str.isascii() or not port_str.isdigit() or not 1 <= int(port_str) <= 65535:
+        raise ValueError(f"invalid port {port_str!r} in {item!r}")
+    return host, int(port_str)
+
+
+def _label(info: CertInfo) -> str:
+    if info.port == 0:
+        return info.hostname
+    host = f"[{info.hostname}]" if ":" in info.hostname else info.hostname
+    return f"{host}:{info.port}"
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="cert-expiry-sentinel",
         description="X.509 TLS certificate sentinel with ASN.1 DER parser",
     )
-    parser.add_argument("hosts", nargs="+", help="Hostnames to check (e.g., example.com:443 or google.com)")
+    parser.add_argument("hosts", nargs="*", help="Hostnames to check (e.g., example.com:443 or google.com)")
     parser.add_argument("--warn-days", type=int, default=30, help="Days threshold for expiry warning (default: 30)")
     parser.add_argument("--timeout", type=float, default=5.0, help="Connection timeout in seconds")
+    parser.add_argument("--file", action="append", default=[], metavar="PATH",
+                        help="inspect a PEM bundle (leaf first) or DER certificate file; repeatable")
+    parser.add_argument("--hostname", help="with --file: also check that the certificate covers this name")
+    parser.add_argument("--cafile", help="trust only the CA certificates in this PEM file")
+    parser.add_argument("--json", action="store_true", help="print a JSON array instead of a table")
 
-    args = parser.parse_args()
-    checker = CertificateChecker(timeout=args.timeout)
+    args = parser.parse_args(argv)
+    if not args.hosts and not args.file:
+        parser.error("give at least one host or --file")
+    checker = CertificateChecker(timeout=args.timeout, cafile=args.cafile)
+
+    results = []
+    for item in args.hosts:
+        try:
+            host, port = parse_target(item)
+        except ValueError as exc:
+            results.append(_error_info(item, 0, str(exc)))
+            continue
+        results.append(checker.check_host(host, port))
+    for path in args.file:
+        results.append(checker.check_file(path, hostname=args.hostname))
+
+    has_warnings = any(info.status(args.warn_days) != "OK" for info in results)
+
+    if args.json:
+        print(json.dumps([info.to_dict(args.warn_days) for info in results], indent=2))
+        return 1 if has_warnings else 0
 
     print(f"{'Host':<30} {'Status':<10} {'Days Left':<12} {'Common Name':<25} {'Expires On'}")
     print("-" * 95)
-
-    has_warnings = False
-    for item in args.hosts:
-        if ":" in item:
-            host, port_str = item.split(":", 1)
-            port = int(port_str)
-        else:
-            host, port = item, 443
-
-        info = checker.check_host(host, port)
+    for info in results:
         if info.error:
-            print(f"{host + ':' + str(port):<30} {'ERROR':<10} {'N/A':<12} {'N/A':<25} {info.error}")
-            has_warnings = True
+            print(f"{_label(info):<30} {'ERROR':<10} {'N/A':<12} {'N/A':<25} {info.error}")
             continue
-
-        status = "EXPIRED" if info.is_expired else ("WARN" if info.days_remaining <= args.warn_days else "OK")
-        if status in ("EXPIRED", "WARN"):
-            has_warnings = True
-
+        status = info.status(args.warn_days)
         exp_str = info.not_after.strftime("%Y-%m-%d %H:%M UTC")
-        print(f"{host + ':' + str(port):<30} {status:<10} {str(info.days_remaining) + 'd':<12} {info.common_name[:24]:<25} {exp_str}")
+        print(f"{_label(info):<30} {status:<10} {str(info.days_remaining) + 'd':<12} "
+              f"{info.common_name[:24]:<25} {exp_str}")
+        notes = []
+        if info.verify_error:
+            notes.append(f"verification failed: {info.verify_error}")
+        if info.hostname_match is False:
+            notes.append("certificate does not cover the requested hostname")
+        if info.chain_days_remaining is not None and info.chain_days_remaining < info.days_remaining:
+            notes.append(f"chain expires sooner: {info.chain_days_remaining}d "
+                         f"({info.chain_not_after:%Y-%m-%d})")
+        notes.extend(info.chain_issues)
+        for note in notes:
+            print(f"    - {note}")
 
-    sys.exit(1 if has_warnings else 0)
+    return 1 if has_warnings else 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

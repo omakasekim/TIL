@@ -4,9 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cert-expiry-sentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency SSL/TLS X.509 certificate expiry monitor and scanner"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+cert-sentinel = "cert_sentinel.cli:main"
+cert-expiry-sentinel = "cert_sentinel.cli:main"

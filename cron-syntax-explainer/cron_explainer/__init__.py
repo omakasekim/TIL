@@ -1,7 +1,5 @@
-from .explainer import POSIXCronEngine, CronSchedule
+from .explainer import CronSchedule, CronSyntaxError, POSIXCronEngine, explain_cron
 
-def explain_cron(expression: str) -> str:
-    sched = POSIXCronEngine.parse(expression)
-    return f"POSIX cron schedule: {expression}"
+__version__ = "0.2.0"
 
-__all__ = ["POSIXCronEngine", "CronSchedule", "explain_cron"]
+__all__ = ["POSIXCronEngine", "CronSchedule", "CronSyntaxError", "explain_cron"]

@@ -1,9 +1,34 @@
+import base64
+import binascii
 import datetime
+import ipaddress
+import re
 import socket
 import ssl
 from dataclasses import dataclass, field
-from typing import List, Optional
-from .asn1 import ASN1Parser, ASN1Tag, KNOWN_OIDS
+from typing import List, Optional, Sequence, Tuple
+
+from .asn1 import ParsedCertificate, format_name, parse_certificate
+from .crypto import verify_signature
+
+_EPOCH_MIN = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+_PEM_RE = re.compile(
+    rb"-----BEGIN (?:X509 |TRUSTED )?CERTIFICATE-----(.*?)-----END (?:X509 |TRUSTED )?CERTIFICATE-----",
+    re.S)
+MAX_CHAIN_LENGTH = 16
+MAX_FILE_SIZE = 4 << 20
+
+
+@dataclass
+class ChainLink:
+    subject: str
+    issuer: str
+    not_after: datetime.datetime
+    days_remaining: int
+    is_ca: bool
+    signature_algorithm: str
+    signature_valid: Optional[bool]  # None: not checked (unsupported or no issuer)
+
 
 @dataclass
 class CertInfo:
@@ -18,130 +43,286 @@ class CertInfo:
     is_expired: bool
     clock_skew_warning: bool = False
     error: Optional[str] = None
+    issuer: str = ""
+    serial_number: str = ""
+    signature_algorithm: str = ""
+    hostname_match: Optional[bool] = None
+    chain: List[ChainLink] = field(default_factory=list)
+    chain_issues: List[str] = field(default_factory=list)
+    chain_not_after: Optional[datetime.datetime] = None
+    chain_days_remaining: Optional[int] = None
+    verify_error: Optional[str] = None
+
+    def status(self, warn_days: int = 30) -> str:
+        """ERROR, EXPIRED, INVALID (trust, hostname or chain problem), WARN or OK."""
+        if self.error:
+            return "ERROR"
+        if self.is_expired:
+            return "EXPIRED"
+        if self.verify_error or self.hostname_match is False or self.chain_issues:
+            return "INVALID"
+        days = self.days_remaining
+        if self.chain_days_remaining is not None:
+            days = min(days, self.chain_days_remaining)
+        return "WARN" if days <= warn_days else "OK"
+
+    def to_dict(self, warn_days: int = 30) -> dict:
+        def ts(value):
+            return value.isoformat() if value and value != _EPOCH_MIN else None
+        return {
+            "host": self.hostname,
+            "port": self.port,
+            "status": self.status(warn_days),
+            "error": self.error,
+            "common_name": self.common_name,
+            "organization": self.organization,
+            "issuer": self.issuer,
+            "serial_number": self.serial_number,
+            "signature_algorithm": self.signature_algorithm,
+            "san": list(self.san_list),
+            "not_before": ts(self.not_before),
+            "not_after": ts(self.not_after),
+            "days_remaining": None if self.error else self.days_remaining,
+            "is_expired": self.is_expired,
+            "clock_skew_warning": self.clock_skew_warning,
+            "hostname_match": self.hostname_match,
+            "verify_error": self.verify_error,
+            "chain_not_after": ts(self.chain_not_after),
+            "chain_days_remaining": self.chain_days_remaining,
+            "chain": [
+                {"subject": c.subject, "issuer": c.issuer, "not_after": c.not_after.isoformat(),
+                 "days_remaining": c.days_remaining, "is_ca": c.is_ca,
+                 "signature_algorithm": c.signature_algorithm,
+                 "signature_valid": c.signature_valid}
+                for c in self.chain
+            ],
+            "chain_issues": list(self.chain_issues),
+        }
+
+
+def load_certificates(data: bytes) -> List[bytes]:
+    """Returns the DER certificates in a PEM bundle, or the single DER blob."""
+    if len(data) > MAX_FILE_SIZE:
+        raise ValueError("certificate file is larger than 4 MiB")
+    blocks = _PEM_RE.findall(data)
+    if blocks:
+        ders = []
+        for block in blocks[:MAX_CHAIN_LENGTH + 1]:
+            try:
+                ders.append(base64.b64decode(b"".join(block.split()), validate=True))
+            except binascii.Error as exc:
+                raise ValueError(f"invalid base64 in PEM block: {exc}") from exc
+        if len(ders) > MAX_CHAIN_LENGTH:
+            raise ValueError(f"more than {MAX_CHAIN_LENGTH} certificates in bundle")
+        return ders
+    if b"-----BEGIN" in data:
+        raise ValueError("no CERTIFICATE PEM block found")
+    if not data:
+        raise ValueError("empty certificate file")
+    return [data]
+
+
+def hostname_matches(hostname: str, san_list: Sequence[str], common_name: str = "") -> bool:
+    """RFC 6125 style matching: SAN entries first, CN only when there are no
+    DNS SANs; a wildcard may only be the whole left-most label and matches
+    exactly one label; IP addresses never match wildcards."""
+    host = hostname.strip().rstrip(".").lower()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        for entry in san_list:
+            try:
+                if ipaddress.ip_address(entry) == ip:
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    dns_names = [n for n in san_list if not _is_ip(n)]
+    candidates = dns_names if dns_names else ([common_name] if common_name else [])
+    host_labels = host.split(".")
+    for pattern in candidates:
+        pat = pattern.strip().rstrip(".").lower()
+        if not pat:
+            continue
+        labels = pat.split(".")
+        if labels[0] == "*":
+            if len(labels) < 3 or "*" in "".join(labels[1:]):
+                continue  # reject "*.com" style and multiple wildcards
+            if len(host_labels) == len(labels) and host_labels[0] and host_labels[1:] == labels[1:]:
+                return True
+        elif "*" not in pat and pat == host:
+            return True
+    return False
+
+
+def _is_ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+        return True
+    except ValueError:
+        return False
+
+
+def validate_chain(certs: Sequence[ParsedCertificate],
+                   now: Optional[datetime.datetime] = None) -> Tuple[List[ChainLink], List[str]]:
+    """Checks a leaf-first chain: validity windows, issuer/subject linkage,
+    CA basic constraints, path length limits, and signatures (RSA PKCS#1 v1.5
+    and ECDSA P-256/P-384). The trust anchor itself is not required."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    links: List[ChainLink] = []
+    issues: List[str] = []
+    for i, cert in enumerate(certs):
+        label = f"cert {i} ({cert.common_name or format_name(cert.subject) or 'no subject'})"
+        if now > cert.not_after:
+            issues.append(f"{label} expired on {cert.not_after:%Y-%m-%d}")
+        elif now < cert.not_before:
+            issues.append(f"{label} is not valid until {cert.not_before:%Y-%m-%d}")
+
+        issuer_cert = None
+        if i + 1 < len(certs):
+            issuer_cert = certs[i + 1]
+            if cert.issuer_raw != issuer_cert.subject_raw:
+                issues.append(f"{label} was not issued by the next certificate in the chain")
+                issuer_cert = None
+            else:
+                if not issuer_cert.is_ca:
+                    issues.append(f"{label} is signed by a certificate that is not a CA")
+                # pathLen counts the intermediate CAs below the issuer (RFC 5280 4.2.1.9)
+                below = sum(1 for c in certs[1:i + 1] if not c.self_issued)
+                if issuer_cert.path_length is not None and below > issuer_cert.path_length:
+                    issues.append(f"{label} exceeds the issuer's path length limit "
+                                  f"of {issuer_cert.path_length}")
+        elif cert.self_issued:
+            issuer_cert = cert  # self-signed: check its own signature
+
+        signature_valid = verify_signature(cert, issuer_cert) if issuer_cert else None
+        if signature_valid is False:
+            issues.append(f"{label} has an invalid signature")
+        links.append(ChainLink(
+            subject=format_name(cert.subject),
+            issuer=format_name(cert.issuer),
+            not_after=cert.not_after,
+            days_remaining=(cert.not_after - now).days,
+            is_ca=cert.is_ca,
+            signature_algorithm=cert.signature_algorithm_name,
+            signature_valid=signature_valid,
+        ))
+    return links, issues
+
+
+def _error_info(hostname: str, port: int, message: str) -> CertInfo:
+    return CertInfo(
+        hostname=hostname,
+        port=port,
+        common_name="",
+        organization="",
+        san_list=[],
+        not_before=_EPOCH_MIN,
+        not_after=_EPOCH_MIN,
+        days_remaining=-9999,
+        is_expired=True,
+        error=message,
+    )
+
 
 class CertificateChecker:
     """
     Audits X.509 TLS/SSL certificates with ASN.1 DER stream inspection,
-    validating temporal windows, SAN coverage, and expiration thresholds.
+    validating temporal windows, SAN coverage, chain linkage and signatures,
+    and expiration thresholds.
     """
-    def __init__(self, timeout: float = 5.0, skew_tolerance_hours: float = 24.0):
+    def __init__(self, timeout: float = 5.0, skew_tolerance_hours: float = 24.0,
+                 cafile: Optional[str] = None, inspect_unverified: bool = True):
         self.timeout = timeout
         self.skew_tolerance_hours = skew_tolerance_hours
-        self.context = ssl.create_default_context()
+        self.context = ssl.create_default_context(cafile=cafile)
+        self.inspect_unverified = inspect_unverified
 
-    def parse_der_cert(self, der_bytes: bytes, hostname: str = "local", port: int = 0) -> CertInfo:
+    def parse_der_cert(self, der_bytes: bytes, hostname: str = "local", port: int = 0,
+                       chain: Optional[Sequence[bytes]] = None,
+                       now: Optional[datetime.datetime] = None) -> CertInfo:
+        """Parses a leaf certificate. When chain (leaf first, leaf optional)
+        is given, the chain is validated too."""
         try:
-            # Certificate is SEQUENCE { tbsCertificate TBSCertificate, signatureAlgorithm ..., signatureValue ... }
-            tag, cert_body, _ = ASN1Parser.parse_tlv(der_bytes, 0)
-            tag, tbs_body, _ = ASN1Parser.parse_tlv(cert_body, 0)
-
-            offset = 0
-            # [0] version?
-            tag, val, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-            if (tag & 0xC0) == 0x80:  # Context-specific tag 0
-                tag, val, offset = ASN1Parser.parse_tlv(tbs_body, offset)  # SerialNumber
-
-            # signature AlgId
-            tag, val, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-
-            # issuer Name (SEQUENCE of SETs)
-            tag, issuer_raw, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-
-            # validity (SEQUENCE of two times: notBefore, notAfter)
-            tag, validity_raw, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-            v_offset = 0
-            tag_nb, val_nb, v_offset = ASN1Parser.parse_tlv(validity_raw, v_offset)
-            not_before = ASN1Parser.decode_time(val_nb, tag_nb)
-            tag_na, val_na, v_offset = ASN1Parser.parse_tlv(validity_raw, v_offset)
-            not_after = ASN1Parser.decode_time(val_na, tag_na)
-
-            # subject Name
-            tag, subject_raw, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-            cn = ""
-            org = ""
-            s_offset = 0
-            while s_offset < len(subject_raw):
-                tag_set, set_raw, s_offset = ASN1Parser.parse_tlv(subject_raw, s_offset)
-                _, atv_raw, _ = ASN1Parser.parse_tlv(set_raw, 0)
-                _, oid_raw, atv_off = ASN1Parser.parse_tlv(atv_raw, 0)
-                oid_str = ASN1Parser.decode_oid(oid_raw)
-                _, val_str_raw, _ = ASN1Parser.parse_tlv(atv_raw, atv_off)
-                val_text = val_str_raw.decode("utf-8", errors="ignore")
-                if KNOWN_OIDS.get(oid_str) == "commonName":
-                    cn = val_text
-                elif KNOWN_OIDS.get(oid_str) == "organizationName":
-                    org = val_text
-
-            # Subject Public Key Info
-            tag, spki_raw, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-
-            # Extensions (optional context tag [3])
-            san_list: List[str] = []
-            while offset < len(tbs_body):
-                tag_ext, ext_raw, offset = ASN1Parser.parse_tlv(tbs_body, offset)
-                if (tag_ext & 0x1F) == 3:  # [3] Extensions
-                    _, ext_seq, _ = ASN1Parser.parse_tlv(ext_raw, 0)
-                    e_off = 0
-                    while e_off < len(ext_seq):
-                        _, single_ext, e_off = ASN1Parser.parse_tlv(ext_seq, e_off)
-                        _, oid_ext_raw, se_off = ASN1Parser.parse_tlv(single_ext, 0)
-                        ext_oid = ASN1Parser.decode_oid(oid_ext_raw)
-                        # Check if critical boolean follows
-                        next_tag, next_val, se_off2 = ASN1Parser.parse_tlv(single_ext, se_off)
-                        if next_tag == ASN1Tag.BOOLEAN:
-                            _, next_val, se_off2 = ASN1Parser.parse_tlv(single_ext, se_off2)
-                        if ext_oid == "2.5.29.17":  # subjectAltName
-                            san_list = ASN1Parser.parse_san_extension(next_val)
-
-            now = datetime.datetime.now(datetime.timezone.utc)
-            days_rem = (not_after - now).days
-            is_expired = now > not_after
-            skew_warn = now < (not_before - datetime.timedelta(hours=self.skew_tolerance_hours))
-
-            return CertInfo(
-                hostname=hostname,
-                port=port,
-                common_name=cn,
-                organization=org,
-                san_list=san_list,
-                not_before=not_before,
-                not_after=not_after,
-                days_remaining=days_rem,
-                is_expired=is_expired,
-                clock_skew_warning=skew_warn,
-            )
+            leaf = parse_certificate(der_bytes)
+            parsed_chain = [leaf]
+            if chain:
+                extra = list(chain)
+                if extra and bytes(extra[0]) == bytes(der_bytes):
+                    extra = extra[1:]
+                parsed_chain += [parse_certificate(d) for d in extra[:MAX_CHAIN_LENGTH]]
         except Exception as e:
-            return CertInfo(
-                hostname=hostname,
-                port=port,
-                common_name="",
-                organization="",
-                san_list=[],
-                not_before=datetime.datetime.min.replace(tzinfo=datetime.timezone.utc),
-                not_after=datetime.datetime.min.replace(tzinfo=datetime.timezone.utc),
-                days_remaining=-9999,
-                is_expired=True,
-                error=f"ASN.1 parse error: {str(e)}",
-            )
+            return _error_info(hostname, port, f"ASN.1 parse error: {str(e)}")
+
+        now = now or datetime.datetime.now(datetime.timezone.utc)
+        info = CertInfo(
+            hostname=hostname,
+            port=port,
+            common_name=leaf.common_name,
+            organization=leaf.subject.get("O", ""),
+            san_list=leaf.san_list,
+            not_before=leaf.not_before,
+            not_after=leaf.not_after,
+            days_remaining=(leaf.not_after - now).days,
+            is_expired=now > leaf.not_after,
+            clock_skew_warning=now < (leaf.not_before - datetime.timedelta(hours=self.skew_tolerance_hours)),
+            issuer=format_name(leaf.issuer),
+            serial_number=format(leaf.serial_number, "x"),
+            signature_algorithm=leaf.signature_algorithm_name,
+        )
+        if chain is not None:
+            info.chain, info.chain_issues = validate_chain(parsed_chain, now)
+            info.chain_not_after = min(c.not_after for c in parsed_chain)
+            info.chain_days_remaining = (info.chain_not_after - now).days
+        return info
+
+    def check_file(self, path: str, hostname: Optional[str] = None) -> CertInfo:
+        """Inspects a PEM bundle (leaf first) or a single DER certificate file."""
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read(MAX_FILE_SIZE + 1)
+            ders = load_certificates(data)
+        except (OSError, ValueError) as e:
+            return _error_info(path, 0, str(e))
+        info = self.parse_der_cert(ders[0], hostname=path, port=0, chain=ders)
+        if hostname and not info.error:
+            info.hostname_match = hostname_matches(hostname, info.san_list, info.common_name)
+        return info
+
+    def _handshake(self, context: ssl.SSLContext, hostname: str, port: int) -> Tuple[bytes, List[bytes]]:
+        with socket.create_connection((hostname, port), timeout=self.timeout) as sock:
+            with context.wrap_socket(sock, server_hostname=hostname) as ssock:
+                der_cert = ssock.getpeercert(binary_form=True)
+                if not der_cert:
+                    raise ValueError("Peer did not provide a binary DER certificate")
+                getter = getattr(ssock, "get_unverified_chain", None)
+                chain = [bytes(c) for c in getter()] if getter else [der_cert]
+                return der_cert, chain or [der_cert]
 
     def check_host(self, hostname: str, port: int = 443) -> CertInfo:
+        verify_error = None
         try:
-            with socket.create_connection((hostname, port), timeout=self.timeout) as sock:
-                with self.context.wrap_socket(sock, server_hostname=hostname) as ssock:
-                    der_cert = ssock.getpeercert(binary_form=True)
-                    if not der_cert:
-                        raise ValueError("Peer did not provide a binary DER certificate")
-                    return self.parse_der_cert(der_cert, hostname=hostname, port=port)
+            try:
+                der_cert, chain = self._handshake(self.context, hostname, port)
+            except ssl.SSLCertVerificationError as exc:
+                if not self.inspect_unverified:
+                    raise
+                # Fetch the certificate anyway so expired or untrusted
+                # certificates still get a full report.
+                verify_error = exc.verify_message or str(exc)
+                insecure = ssl.create_default_context()
+                insecure.check_hostname = False
+                insecure.verify_mode = ssl.CERT_NONE
+                der_cert, chain = self._handshake(insecure, hostname, port)
         except Exception as e:
-            return CertInfo(
-                hostname=hostname,
-                port=port,
-                common_name="",
-                organization="",
-                san_list=[],
-                not_before=datetime.datetime.min.replace(tzinfo=datetime.timezone.utc),
-                not_after=datetime.datetime.min.replace(tzinfo=datetime.timezone.utc),
-                days_remaining=-9999,
-                is_expired=True,
-                error=str(e),
-            )
+            return _error_info(hostname, port, str(e))
+        info = self.parse_der_cert(der_cert, hostname=hostname, port=port, chain=chain)
+        if not info.error:
+            info.verify_error = verify_error
+            info.hostname_match = hostname_matches(hostname, info.san_list, info.common_name)
+        return info
