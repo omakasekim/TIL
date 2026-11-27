@@ -61,7 +61,7 @@ jobs:
       - name: Run math-video-engine pytest suite
         run: |
           python3 -m pip install --quiet pytest numpy pillow
-          cd math-video-engine && python3 -m pytest -q
+          cd math-video-engine && PYTHONPATH=. python3 -m pytest -q
 
   # ===========================================================================
   # 2. Rust Quality & Security Workflow
