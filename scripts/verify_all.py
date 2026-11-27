@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parallel verification harness for all TIL Reports and 9-year Curriculum modules."""
+"""Parallel verification harness for all TIL Reports (185) and stdlib CLI tools (20)."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from typing import Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 GROUPS = ("Reports",)
-GROUPS = ("Reports",)
+PYTEST_ONLY_TOOLS = {"math-video-engine"}
 
 
-def verify_module(mod_dir: Path) -> Tuple[str, bool, str]:
+def verify_report(mod_dir: Path) -> Tuple[str, bool, str]:
     rel = str(mod_dir.relative_to(ROOT))
     for pyf in sorted(mod_dir.glob("*.py")):
         py_compile.compile(str(pyf), doraise=True)
@@ -51,8 +51,25 @@ def verify_module(mod_dir: Path) -> Tuple[str, bool, str]:
     return rel, True, f"{len(charts)} SVG | {ran[-1] if ran else 'OK'}"
 
 
+def verify_cli_tool(tool_dir: Path) -> Tuple[str, bool, str]:
+    rel = tool_dir.name
+    proc = subprocess.run(
+        [sys.executable, "-W", "error", "-m", "unittest", "discover", "tests"],
+        cwd=str(tool_dir),
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return rel, False, f"unittest failed:\n{proc.stdout}\n{proc.stderr}"
+    ran = [ln for ln in proc.stderr.splitlines() if ln.startswith("Ran ")]
+    return rel, True, ran[-1] if ran else "OK"
+
+
 def main() -> int:
-    selected = sys.argv[1:] if len(sys.argv) > 1 else list(GROUPS)
+    args = [a for a in sys.argv[1:] if a != "--no-tools"]
+    include_tools = "--no-tools" not in sys.argv[1:] and not args
+    selected = args if args else list(GROUPS)
+
     py_compile.compile(str(ROOT / "scripts" / "svg_charts.py"), doraise=True)
     py_compile.compile(str(ROOT / "scripts" / "verify_all.py"), doraise=True)
 
@@ -69,19 +86,41 @@ def main() -> int:
     t0 = time.perf_counter()
     workers = min(8, os.cpu_count() or 4)
     failures = []
+
+    print(f"=== Verifying {len(targets)} Reports modules (-W error) ===")
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-        for rel, ok, info in ex.map(verify_module, targets):
+        for rel, ok, info in ex.map(verify_report, targets):
             if ok:
                 print(f"  OK {rel}: {info}")
             else:
                 print(f"FAIL {rel}: {info}", file=sys.stderr)
                 failures.append((rel, info))
 
+    cli_count = 0
+    if include_tools:
+        tools = sorted(
+            p for p in ROOT.iterdir()
+            if p.is_dir()
+            and (p / "tests").is_dir()
+            and (p / "pyproject.toml").exists()
+            and p.name not in PYTEST_ONLY_TOOLS
+        )
+        cli_count = len(tools)
+        print(f"\n=== Verifying {cli_count} stdlib CLI tools (-W error) ===")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+            for rel, ok, info in ex.map(verify_cli_tool, tools):
+                if ok:
+                    print(f"  OK {rel}: {info}")
+                else:
+                    print(f"FAIL {rel}: {info}", file=sys.stderr)
+                    failures.append((rel, info))
+
     elapsed = time.perf_counter() - t0
+    total = len(targets) + cli_count
     if failures:
-        print(f"\nFAILED {len(failures)}/{len(targets)} modules in {elapsed:.2f}s.", file=sys.stderr)
+        print(f"\nFAILED {len(failures)}/{total} targets in {elapsed:.2f}s.", file=sys.stderr)
         return 1
-    print(f"\nALL {len(targets)} MODULES VERIFIED in {elapsed:.2f}s.")
+    print(f"\nALL {total} TARGETS ({len(targets)} Reports + {cli_count} CLI tools) VERIFIED in {elapsed:.2f}s.")
     return 0
 
 

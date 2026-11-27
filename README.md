@@ -2,6 +2,7 @@
 
 [![Top Langs](https://github-stats-extended.vercel.app/api?username=Omakasekim)](https://github.com/stats-organization/github-stats-extended)
 ![](https://tokei.rs/b1/github/omakasekim/TIL)
+[![한국어 문서](https://img.shields.io/badge/docs-한국어-0F172A?style=flat-square)](README.ko.md)
 
 A comprehensive, self-contained computer science and systems engineering archive containing **185 runnable Proof-of-Concept technical reports** under [`Reports/`](Reports/) spanning **Undergraduate Year 3 through PhD Year 5** (20 modules per academic year + 5 Linux kernel research deep-dives), **21 standalone CLI tools**, and undergraduate CS foundations.
 

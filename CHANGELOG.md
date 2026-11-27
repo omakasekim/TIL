@@ -9,8 +9,9 @@ Versions follow `0.MINOR.PATCH`: minor releases add features, patch releases fix
 - Unified all technical reports directly under `Reports/<topic-slug>/` with explicit academic level metadata (`> **Level:** ...`) inside each report's `README.md`.
 - Added **180 new technical modules (20 per level across 9 levels)** spanning Undergraduate Year 3, Undergraduate Year 4, Master's Year 1, Master's Year 2, and PhD Years 1–5 (covering OS/Kernel, Computer Architecture, Networking, Theory, Compilers, Databases, Distributed Systems, Security, Applied Cryptography, Zero-Knowledge Proofs, Post-Quantum Lattice/FHE Cryptography, Formal Verification, ML Systems/Theory, and Quantum Computing/QEC), alongside the 5 core Linux kernel research reports (`185` modules total).
 - Every module contains a zero-dependency Python 3 stdlib `poc.py`, Python 3.12-verified `test_poc.py`, generated SVG benchmark charts (`371` total via `scripts/svg_charts.py`), Mermaid architecture diagrams, and verified benchmark tables.
-- Upgraded `scripts/verify_all.py` to parallel `ThreadPoolExecutor` execution, verifying all 185 modules in ~9 seconds under `python3 -W error`.
-- Rebuilt root `README.md` with categorized collapsible indexes for all 185 reports and updated CI workflow.
+- Upgraded `scripts/verify_all.py` to parallel `ThreadPoolExecutor` execution verifying all 185 Reports and all 20 stdlib CLI tools (`205` targets) under `python3 -W error`, plus `math-video-engine` (`83` pytest cases) in GitHub Actions CI.
+- Fixed `cert-expiry-sentinel` certificate chain reconstruction on Python `< 3.13` (where `SSLSocket.get_unverified_chain()` is unavailable) via `cafile` issuer-matching fallback.
+- Rebuilt root `README.md` with categorized collapsible indexes for all 185 reports, added `README.ko.md`, and updated CI workflow.
 
 ## [0.3.0] - 2026-11-27
 

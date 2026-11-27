@@ -240,6 +240,7 @@ class CertificateChecker:
                  cafile: Optional[str] = None, inspect_unverified: bool = True):
         self.timeout = timeout
         self.skew_tolerance_hours = skew_tolerance_hours
+        self.cafile = cafile
         self.context = ssl.create_default_context(cafile=cafile)
         self.inspect_unverified = inspect_unverified
 
@@ -294,6 +295,32 @@ class CertificateChecker:
             info.hostname_match = hostname_matches(hostname, info.san_list, info.common_name)
         return info
 
+    def _chain_from_cafile(self, leaf_der: bytes) -> List[bytes]:
+        chain = [leaf_der]
+        if not self.cafile:
+            return chain
+        try:
+            with open(self.cafile, "rb") as fh:
+                ca_ders = load_certificates(fh.read(MAX_FILE_SIZE + 1))
+            parsed_cas = [(d, parse_certificate(d)) for d in ca_ders]
+            cur = parse_certificate(leaf_der)
+        except (OSError, ValueError):
+            return chain
+        seen = {leaf_der}
+        for _ in range(16):
+            if cur.self_issued:
+                break
+            nxt = next(
+                ((d, c) for d, c in parsed_cas if c.subject_raw == cur.issuer_raw and d not in seen),
+                None,
+            )
+            if nxt is None:
+                break
+            chain.append(nxt[0])
+            seen.add(nxt[0])
+            cur = nxt[1]
+        return chain
+
     def _handshake(self, context: ssl.SSLContext, hostname: str, port: int) -> Tuple[bytes, List[bytes]]:
         # Never negotiate below TLS 1.2, also for the unverified second fetch.
         context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -303,7 +330,10 @@ class CertificateChecker:
                 if not der_cert:
                     raise ValueError("Peer did not provide a binary DER certificate")
                 getter = getattr(ssock, "get_unverified_chain", None)
-                chain = [bytes(c) for c in getter()] if getter else [der_cert]
+                if getter:
+                    chain = [bytes(c) for c in getter()]
+                else:
+                    chain = self._chain_from_cafile(der_cert)
                 return der_cert, chain or [der_cert]
 
     def check_host(self, hostname: str, port: int = 443) -> CertInfo:
