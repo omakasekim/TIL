@@ -1,67 +1,55 @@
-#  Absolute Pain
+# TIL — Computer Science & Systems Engineering Knowledge Base
 
 [![Top Langs](https://github-stats-extended.vercel.app/api?username=Omakasekim)](https://github.com/stats-organization/github-stats-extended)
 ![](https://tokei.rs/b1/github/omakasekim/TIL)
-##  자료구조 및 알고리즘
 
-![C](https://img.shields.io/badge/c-%2300599C.svg?style=for-the-badge&logo=c&logoColor=white)
+A structured engineering archive progressing from **undergraduate CS foundations** through **Master's-level systems, compilers, security, and storage internals**, up to **Linux kernel research reports with runnable Proof-of-Concept (PoC) benchmarks and SVG visualizations**.
 
-![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=for-the-badge&logo=c%2B%2B&logoColor=white)
+Every module in [`Reports/`](Reports/) and [`Graduate/`](Graduate/) is zero-dependency Python 3 stdlib, produces deterministic SVG charts, and is verified under `python3 -W error` via [`scripts/verify_all.py`](scripts/verify_all.py).
 
-  * C++ 자료구조론 2판
-  * Introduction to Algorithms 3rd Edition
-  * Moden Operating Systems Fourth Edition
+```bash
+# Run all 10 Reports/ and Graduate/ PoCs, regenerate all 22 SVG charts, and execute all -W error tests
+python3 scripts/verify_all.py
+```
 
+---
 
-##  Web Programming
-![HTML5](https://img.shields.io/badge/html5-%23E34F26.svg?style=for-the-badge&logo=html5&logoColor=white)
-![JavaScript](https://img.shields.io/badge/javascript-%23323330.svg?style=for-the-badge&logo=javascript&logoColor=%23F7DF1E)
-![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=for-the-badge&logo=node.js&logoColor=white)
-![TypeScript](https://img.shields.io/badge/typescript-%23007ACC.svg?style=for-the-badge&logo=typescript&logoColor=white)
-![Bootstrap](https://img.shields.io/badge/bootstrap-%23563D7C.svg?style=for-the-badge&logo=bootstrap&logoColor=white)
-![Vue.js](https://img.shields.io/badge/vuejs-%2335495e.svg?style=for-the-badge&logo=vuedotjs&logoColor=%234FC08D)
-![React](https://img.shields.io/badge/react-%2320232a.svg?style=for-the-badge&logo=react&logoColor=%2361DAFB)
-![MongoDB](https://img.shields.io/badge/MongoDB-%234ea94b.svg?style=for-the-badge&logo=mongodb&logoColor=white)
-![Express.js](https://img.shields.io/badge/express.js-%23404d59.svg?style=for-the-badge&logo=express&logoColor=%2361DAFB)
+## 1. Systems & Kernel Technical Reports (`Reports/`)
 
-  * Do it! HTML+CSS+자바스크립트 웹 표준의 정석	
-  * 모던 자바스크립트 Deep Dive
-  * 이펙티브 타입스크립트 
-  * Node.js 교과서 개정2판
-  * Do it! 리액트 프로그래밍 정석
-  * Quick Start Vue.js
-  * 실시간 모니터링 시스템을 만들며 정복하는 MEVN 
+Standalone technical analyses paired with runnable PoCs, microbenchmarks, architecture diagrams, and generated SVG charts.
 
-##  Java + Kopring Boot
+| Report | Technical Focus | Key Measured Result | PoC & Report |
+| :--- | :--- | :--- | :--- |
+| **01. Linux `v6.17–v7.2` Mitigations & Proxy Execution** | Attack-vector `mitigations` grouping (5 vectors) & Priority Inversion mitigation via CPU context donation | Baremetal syscall overhead `26.9% -> 11.8%`; High-prio response `217 -> 17 ticks` | [`Reports/01-kernel-mitigations-proxy-exec/`](Reports/01-kernel-mitigations-proxy-exec/README.md) |
+| **02. LUF (Lazy Unmap Flush)** | Deferred TLB shootdowns for `RO` pages in Tiered DRAM + CXL memory (`pcp`/`buddy` tracking, `VM_WRITE` guard) | **-86.3% TLB shootdown IPIs** (`0` allocator starvations, `0` sanity violations) | [`Reports/02-luf-lazy-unmap-flush/`](Reports/02-luf-lazy-unmap-flush/README.md) |
+| **03. GlusterFS in the Kernel (`glfs.ko`)** | Zero-server-change FUSE-to-kernel client port (`gf_dm_hashfn` DHT/`linkto`, AFR `FINODELK`, EC 4+2 GF(256), ONC-RPC/XDR wire pitfalls) | **1.73x** faster local client path; AFR divergence `100/100 -> 0/100` | [`Reports/03-glusterfs-kernel-glfs/`](Reports/03-glusterfs-kernel-glfs/README.md) |
+| **04. eBPF Systems Architecture** | Structured Verifier diagnostics, live-patching vs. Killswitch, `netkit` vs. `veth`, `BPF Tokens`, `bpf_arena` zero-copy | Live-patch `100%` benign availability; `netkit` **3.8x** pipeline rate; `bpf_arena` **116.7x** faster | [`Reports/04-ebpf-2026-runtime-verifier-netkit/`](Reports/04-ebpf-2026-runtime-verifier-netkit/README.md) |
+| **05. Coverage-Guided Kernel Fuzzing (`syzkaller`)** | `KCOV` edge feedback + `KASAN` bounds detector targeting `ext4_xattr_set_entry` `-16` integer underflow + `syz-prog2c` | **1.91x** faster mean executions-to-crash + automated C reproducer | [`Reports/05-syzkaller-coverage-guided-fuzzing/`](Reports/05-syzkaller-coverage-guided-fuzzing/README.md) |
 
-![Java](https://img.shields.io/badge/java-%23ED8B00.svg?style=for-the-badge&logo=java&logoColor=white)
-![Kotlin](https://img.shields.io/badge/kotlin-%230095D5.svg?style=for-the-badge&logo=kotlin&logoColor=white)
-![Spring](https://img.shields.io/badge/spring-%236DB33F.svg?style=for-the-badge&logo=spring&logoColor=white)
-![AWS](https://img.shields.io/badge/AWS-%23FF9900.svg?style=for-the-badge&logo=amazon-aws&logoColor=white)
+---
 
-  * 열혈 Java 프로그래밍
-  * Java EE 디자인 패턴
-  * 자바 웹 프로그래밍 Next Step
-  * 스프링 부트로 시작하는 JAVA 웹개발
-  * 코틀린 완벽 가이드
-  * 스프링 부트와 AWS로 혼자 구현하는 웹 서비스
+## 2. Master's-Level CS & Systems Curriculum (`Graduate/`)
 
+Graduate-level implementations bridging undergraduate coursework to systems research, each with runnable PoCs, empirical benchmarks, SVG charts, and `-W error` tests.
 
-##  딥러닝
+| Module | Core Topics | Key Measured Result | PoC & Report |
+| :--- | :--- | :--- | :--- |
+| **01. Advanced OS & Virtual Memory** | 4-level x86_64 radix page walk, 2 MiB THP TLB reach, Multi-Generational LRU (MGLRU) scan resistance | 128 MiB TLB hit rate `0.17% -> 99.68%`; MGLRU `78.78%` vs. LRU `61.18%` | [`Graduate/01-advanced-os-virtual-memory/`](Graduate/01-advanced-os-virtual-memory/README.md) |
+| **02. Distributed Systems & Consensus** | Raft leader election & partition fencing, Vector Clocks, Consistent Hashing with Virtual Nodes | Scale-out remapping `88.94% -> 12.08%`; load skew `65.56% -> 11.38%` | [`Graduate/02-distributed-systems-consensus/`](Graduate/02-distributed-systems-consensus/README.md) |
+| **03. Compilers & Static Analysis** | Dominators, Dominance Frontiers, minimal SSA `Phi` placement, Interval Abstract Interpretation, Constant Folding + DCE | Static `-16` underflow detection; **67.33%** IR instruction reduction | [`Graduate/03-compilers-static-analysis/`](Graduate/03-compilers-static-analysis/README.md) |
+| **04. Systems Security & Cryptography** | `dudect` Welch's t-test timing side-channel detector, domain-separated Merkle proofs, Shamir `(k, n)` over `GF(2^61-1)` | Variable-time `\|t\|=735.07` vs. Constant-time `\|t\|=1.02`; 4096-leaf proof `384 B` | [`Graduate/04-systems-security-cryptography/`](Graduate/04-systems-security-cryptography/README.md) |
+| **05. Database & Storage Internals** | LSM-Tree (`MemTable`/SSTable/Bloom/Compaction) RUM trade-offs, MVCC Snapshot Isolation vs. SSI Write-Skew prevention | Bloom filters cut negative disk probes by **98.75%**; SSI aborts Write-Skew | [`Graduate/05-database-storage-internals/`](Graduate/05-database-storage-internals/README.md) |
 
-![Python](https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54)
+---
 
-  * Do it! 정직하게 코딩하며 배우는 딥러닝 입문
-
-
-## Systems, Security, and Engineering Projects
+## 3. Systems, Security & Engineering CLI Tools
 
 | Project | Description | Test Command |
 | :--- | :--- | :--- |
 | **`api-mock-server`** | Dynamic mock API server with token bucket rate limiting and schema routing | `cd api-mock-server && python3 -W error -m unittest discover tests` |
-| **`bloom-filter-cli`** | Persistent counting Bloom filter with SHA-256 double hashing, merging and a checksummed file format | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
-| **`cert-expiry-sentinel`** | TLS certificate expiry monitor with a pure-Python DER parser and RSA/ECDSA chain verification | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
-| **`cron-syntax-explainer`** | Cron expression explainer and next-run predictor with special strings and strict validation | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
+| **`bloom-filter-cli`** | Persistent counting Bloom filter with SHA-256 double hashing, merging, and checksummed binary format (`v0.2.0`) | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
+| **`cert-expiry-sentinel`** | TLS certificate expiry monitor with pure-Python DER parser and RSA/ECDSA chain verification (`v0.2.0`) | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
+| **`cron-syntax-explainer`** | Cron expression explainer and next-run predictor with special strings and strict validation (`v0.2.0`) | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
 | **`csv-sql-query`** | In-memory CSV SQL executor with vectorized type inference and cost planner | `cd csv-sql-query && python3 -W error -m unittest discover tests` |
 | **`dns-propagation-tracker`** | Global DNS propagation checker querying multiple public resolvers concurrently | `cd dns-propagation-tracker && python3 -W error -m unittest discover tests` |
 | **`entropy-leak-detector`** | Shannon entropy analyzer detecting cryptographic secrets in source code | `cd entropy-leak-detector && python3 -W error -m unittest discover tests` |
@@ -80,22 +68,15 @@
 | **`sqlite-vault-kv`** | Encrypted key-value store backed by SQLite with AES-GCM and PBKDF2 key derivation | `cd sqlite-vault-kv && python3 -W error -m unittest discover tests` |
 | **`sys-metric-daemon`** | Real-time system metric daemon with Welford variance streaming statistics | `cd sys-metric-daemon && python3 -W error -m unittest discover tests` |
 
-### 0.2.0 tool upgrades
+---
 
-See [CHANGELOG.md](CHANGELOG.md) for details. Each command below was run from the project directory.
+## 4. Undergraduate CS Foundations Archive
 
-```bash
-# cron-syntax-explainer: special strings, next runs, JSON
-cd cron-syntax-explainer && python3 -m cron_explainer.cli "@weekly" --next 3 --from 2026-11-21T10:00
-python3 -m cron_explainer.cli "0,30 */2 1,15 JAN-MAR/2 mon-fri" --json --next 2 --from 2026-01-01T00:00
+Original coursework and language studies preserved for reference:
 
-# bloom-filter-cli: persistent filter files
-cd bloom-filter-cli && python3 -m bloom_filter.cli create users.cbf --capacity 100000 --fp-rate 0.001
-python3 -m bloom_filter.cli add users.cbf alice bob carol
-python3 -m bloom_filter.cli check users.cbf alice mallory   # exit status 1: mallory is absent
-python3 -m bloom_filter.cli stats users.cbf --json
+- **Algorithms & Data Structures (`AlgAndDS/`, `ACSL/`):** C/C++ implementations of BST, Segment Trees, Dijkstra, MST, Topological Sort, DP (Matrix Chain, Rod Cutting, Assembly Line), Huffman coding, Fast Inverse Square Root.
+- **Systems & Languages (`rustStudy/`, `goStudy/`, `Python/`, `Java/`, `KopringBootAws/`, `Flutter/`):** Rust ownership/borrowing, Go basics, Kotlin/Spring Boot/AWS backend services, Java OOP.
+- **Web & Blockchain (`Web/`, `BLCN/`):** HTML/CSS/JS, TypeScript, React, Vue, Node.js/Express, Django, basic proof-of-work blockchain prototypes.
+- **Machine Learning (`DeepLearning/`):** Introductory neural network notebooks and LSTM loss experiments.
 
-# cert-expiry-sentinel: chain checks on files or live hosts, JSON output
-cd cert-expiry-sentinel && python3 -m cert_sentinel.cli --file tests/fixtures/pathlen_chain.pem
-python3 -m cert_sentinel.cli github.com expired.badssl.com --json
-```
+See [CHANGELOG.md](CHANGELOG.md) for release history.

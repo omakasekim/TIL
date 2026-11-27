@@ -3,6 +3,20 @@
 All notable changes to the tool projects in this repository are recorded here.
 Versions follow `0.MINOR.PATCH`: minor releases add features, patch releases fix bugs.
 
+## [0.3.0] - 2026-11-27
+
+### Technical Research Reports (`Reports/`)
+- Added `Reports/01-kernel-mitigations-proxy-exec`: Linux `v6.17–v7.2` attack-vector `mitigations` policy resolver and Proxy Execution vs. Priority Inheritance vs. Standard scheduler simulator with SVG charts and tests.
+- Added `Reports/02-luf-lazy-unmap-flush`: 16-CPU tiered DRAM+CXL LUF (Lazy Unmap Flush) simulator comparing Vanilla eager shootdown, Approach 1, and Approach 2 (`pcp`/`buddy` tracking, `VM_WRITE` fault guard, `kmap`/`mkwrite` sanity verifier) with SVG charts and tests.
+- Added `Reports/03-glusterfs-kernel-glfs`: In-kernel GlusterFS client core PoC (`gf_dm_hashfn` TEA DHT + `linkto`, AFR `FINODELK` serialization, EC 4+2 GF(256) with fragment version verification, ONC-RPC/XDR wire codec, and FUSE-IPC vs. direct call benchmark).
+- Added `Reports/04-ebpf-2026-runtime-verifier-netkit`: eBPF static Verifier with structured causal diagnostics, live-patching vs. Killswitch availability model, `netkit` vs. `veth` datapath benchmark, `BPF Token` scoping, and `bpf_arena` zero-copy benchmark.
+- Added `Reports/05-syzkaller-coverage-guided-fuzzing`: `KCOV` edge-guided kernel syscall fuzzer + `KASAN` detector modeling `ext4_xattr_set_entry` `-16` integer underflow with `syz-prog2c` C reproducer synthesis.
+
+### Master's-Level Curriculum (`Graduate/`) & Infrastructure
+- Added 5 graduate CS/systems modules (`Graduate/01` through `05`): Virtual Memory (THP/MGLRU), Distributed Systems (Raft/Vector Clocks/Consistent Hashing), Compilers (SSA/Interval Abstract Interpretation/DCE), Systems Security (Welch's t-test side-channels/Merkle/Shamir), and Database Internals (LSM-Tree/Bloom/MVCC SSI).
+- Added zero-dependency SVG chart library (`scripts/svg_charts.py`) and unified `-W error` verification harness (`scripts/verify_all.py`) wired into GitHub Actions CI.
+- Reorganized root `README.md` into a structured Undergrad -> Graduate -> Kernel Research index.
+
 ## [0.2.0] - 2026-11-21
 
 ### cron-syntax-explainer 0.2.0
