@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
 _SPEC = importlib.util.spec_from_file_location("g01_poc", Path(__file__).parent / "poc.py")
 assert _SPEC and _SPEC.loader
 poc = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = poc
 _SPEC.loader.exec_module(poc)
 
 
