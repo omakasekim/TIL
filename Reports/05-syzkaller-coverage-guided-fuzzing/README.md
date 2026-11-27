@@ -1,5 +1,7 @@
 # Coverage-Guided Linux Kernel Fuzzing (`syzkaller`, `KCOV` & `KASAN`)
 
+> **Level:** Master's Year 2 / Kernel Security & Fuzzing Research
+
 ## 1. Technical Overview
 
 Kernel fuzzing targets system call entry points (`entry_SYSCALL_64`) by synthesizing and mutating stateful syscall sequences inside isolated VMs:

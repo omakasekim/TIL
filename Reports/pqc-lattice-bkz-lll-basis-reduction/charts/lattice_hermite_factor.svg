@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Root Hermite Factor &amp; Reduction Runtime: LLL vs BKZ-6</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Lower root Hermite factor indicates tighter lattice basis reduction</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">LLL Root Hermite Factor</text>
+<line x1="281" y1="66" x2="297" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="303" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">BKZ-6 Root Hermite Factor</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.29</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.57</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.86</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.14</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Root Hermite Factor</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">dim=6</text>
+<text x="306.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">dim=8</text>
+<text x="535.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">dim=10</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">dim=12</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,121.9 306.7,119.9 535.3,124.0 764.0,119.4"/>
+<circle cx="78.0" cy="121.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="112.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.98</text>
+<circle cx="306.7" cy="119.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="110.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.99</text>
+<circle cx="535.3" cy="124.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="115.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.97</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.00</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,121.9 306.7,119.9 535.3,124.0 764.0,119.4"/>
+<circle cx="78.0" cy="121.9" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="112.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.98</text>
+<circle cx="306.7" cy="119.9" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="110.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.99</text>
+<circle cx="535.3" cy="124.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="115.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.97</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.00</text>
+</svg>

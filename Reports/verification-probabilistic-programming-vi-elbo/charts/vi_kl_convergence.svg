@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Variational Inference Convergence: Exact KL(q || p) Across Steps</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Lower KL divergence indicates closer match to analytical Bayesian posterior</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">BBVI (REINFORCE)</text>
+<line x1="232" y1="66" x2="248" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="254" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">BBVI + Control Variate</text>
+<line x1="428" y1="66" x2="444" y2="66" stroke="#f59e0b" stroke-width="3"/>
+<text x="450" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Pathwise (Reparam)</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">9.39</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">18.8</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">28.2</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">37.6</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">KL(q || p) (nats)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">0</text>
+<text x="192.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">20</text>
+<text x="306.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">40</text>
+<text x="421.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">60</text>
+<text x="535.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">80</text>
+<text x="649.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">100</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">119</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,119.4 192.3,235.3 306.7,307.0 421.0,331.9 535.3,338.2 649.7,341.6 764.0,339.1"/>
+<circle cx="78.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">32.7</text>
+<circle cx="192.3" cy="235.3" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="226.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">15.7</text>
+<circle cx="306.7" cy="307.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="298.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">5.13</text>
+<circle cx="421.0" cy="331.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="322.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.48</text>
+<circle cx="535.3" cy="338.2" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="329.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.56</text>
+<circle cx="649.7" cy="341.6" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="332.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.06</text>
+<circle cx="764.0" cy="339.1" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="330.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.43</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,119.4 192.3,294.3 306.7,334.2 421.0,341.6 535.3,342.0 649.7,342.0 764.0,342.0"/>
+<circle cx="78.0" cy="119.4" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">32.7</text>
+<circle cx="192.3" cy="294.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="285.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">6.99</text>
+<circle cx="306.7" cy="334.2" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="325.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.14</text>
+<circle cx="421.0" cy="341.6" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="332.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.06</text>
+<circle cx="535.3" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.00</text>
+<circle cx="649.7" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<circle cx="764.0" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,119.4 192.3,298.6 306.7,336.2 421.0,341.9 535.3,342.0 649.7,342.0 764.0,341.9"/>
+<circle cx="78.0" cy="119.4" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">32.7</text>
+<circle cx="192.3" cy="298.6" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="289.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">6.37</text>
+<circle cx="306.7" cy="336.2" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="327.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.85</text>
+<circle cx="421.0" cy="341.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="332.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.02</text>
+<circle cx="535.3" cy="342.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.00</text>
+<circle cx="649.7" cy="342.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.01</text>
+<circle cx="764.0" cy="341.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="332.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.02</text>
+</svg>

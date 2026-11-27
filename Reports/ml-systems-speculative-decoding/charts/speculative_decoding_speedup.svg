@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Speculative Decoding Net Speedup vs. Lookahead (gamma) &amp; Acceptance Rate (alpha)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Draft/Target cost ratio c=0.08: high alignment (alpha=0.85-0.95) delivers 2.7x-3.8x lossless speedup</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">alpha=0.50</text>
+<line x1="190" y1="66" x2="206" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="212" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">alpha=0.70</text>
+<line x1="302" y1="66" x2="318" y2="66" stroke="#f59e0b" stroke-width="3"/>
+<text x="324" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">alpha=0.85</text>
+<line x1="414" y1="66" x2="430" y2="66" stroke="#f43f5e" stroke-width="3"/>
+<text x="436" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">alpha=0.95</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.28</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2.56</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">3.84</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">5.12</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Net Wall-Clock Speedup (x)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=1</text>
+<text x="192.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=2</text>
+<text x="306.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=3</text>
+<text x="421.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=4</text>
+<text x="535.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=5</text>
+<text x="649.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=6</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">g=8</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,272.0 192.3,265.5 306.7,266.5 421.0,267.0 535.3,272.5 649.7,277.0 764.0,282.0"/>
+<circle cx="78.0" cy="272.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="263.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.40</text>
+<circle cx="192.3" cy="265.5" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="256.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.53</text>
+<circle cx="306.7" cy="266.5" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="257.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.51</text>
+<circle cx="421.0" cy="267.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="258.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.50</text>
+<circle cx="535.3" cy="272.5" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="263.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.39</text>
+<circle cx="649.7" cy="277.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="268.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.30</text>
+<circle cx="764.0" cy="282.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="273.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.20</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,262.5 192.3,246.0 306.7,240.5 421.0,237.4 535.3,235.9 649.7,241.0 764.0,243.5"/>
+<circle cx="78.0" cy="262.5" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="253.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.59</text>
+<circle cx="192.3" cy="246.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="237.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.92</text>
+<circle cx="306.7" cy="240.5" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="231.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.03</text>
+<circle cx="421.0" cy="237.4" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="228.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.09</text>
+<circle cx="535.3" cy="235.9" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="226.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.12</text>
+<circle cx="649.7" cy="241.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="232.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.02</text>
+<circle cx="764.0" cy="243.5" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="234.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.97</text>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,255.0 192.3,231.4 306.7,212.4 421.0,203.9 535.3,193.9 649.7,193.9 764.0,183.9"/>
+<circle cx="78.0" cy="255.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="246.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.74</text>
+<circle cx="192.3" cy="231.4" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="222.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.21</text>
+<circle cx="306.7" cy="212.4" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="203.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.59</text>
+<circle cx="421.0" cy="203.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="194.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.76</text>
+<circle cx="535.3" cy="193.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="184.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.96</text>
+<circle cx="649.7" cy="193.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="184.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.96</text>
+<circle cx="764.0" cy="183.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="174.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.16</text>
+<polyline fill="none" stroke="#f43f5e" stroke-width="2.6" points="78.0,251.5 192.3,219.4 306.7,191.9 421.0,172.4 535.3,153.9 649.7,139.4 764.0,119.4"/>
+<circle cx="78.0" cy="251.5" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="242.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.81</text>
+<circle cx="192.3" cy="219.4" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="192.3" y="210.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2.45</text>
+<circle cx="306.7" cy="191.9" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="182.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3</text>
+<circle cx="421.0" cy="172.4" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="163.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.39</text>
+<circle cx="535.3" cy="153.9" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="144.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.76</text>
+<circle cx="649.7" cy="139.4" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="649.7" y="130.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">4.05</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#f43f5e" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">4.45</text>
+</svg>

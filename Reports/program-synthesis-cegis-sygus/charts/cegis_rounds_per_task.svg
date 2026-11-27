@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380">
+<rect width="760" height="380" rx="12" fill="#0f172a"/>
+<rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
+<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">CEGIS Counterexample Rounds Required for Exact Verification</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Each round adds 1 counterexample from the verifier to converge on a universally valid program</text>
+<line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="253.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.15</text>
+<line x1="76" y1="191.0" x2="728" y2="191.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="195.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2.30</text>
+<line x1="76" y1="132.5" x2="728" y2="132.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="136.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">3.45</text>
+<line x1="76" y1="74.0" x2="728" y2="74.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="78.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">4.60</text>
+<text x="18" y="191.0" transform="rotate(-90 18 191.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">CEGIS Rounds</text>
+<rect x="121.5" y="206.3" width="72.0" height="101.7" rx="4" fill="#38bdf8"/>
+<text x="157.5" y="199.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">2</text>
+<text x="157.5" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">abs_val</text>
+<rect x="284.5" y="155.4" width="72.0" height="152.6" rx="4" fill="#34d399"/>
+<text x="320.5" y="148.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">3</text>
+<text x="320.5" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">max2</text>
+<rect x="447.5" y="104.5" width="72.0" height="203.5" rx="4" fill="#f59e0b"/>
+<text x="483.5" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">4</text>
+<text x="483.5" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">clear_lsb</text>
+<rect x="610.5" y="155.4" width="72.0" height="152.6" rx="4" fill="#a78bfa"/>
+<text x="646.5" y="148.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">3</text>
+<text x="646.5" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">diff_nonneg</text>
+</svg>

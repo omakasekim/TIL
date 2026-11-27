@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Contention Abort Rate: Calvin Deterministic Log vs. 2PL + 2PC</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">400 cross-shard transfers (4 shards, 64 keys): Calvin eliminates lock-contention aborts</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">2PL + 2PC Abort Rate (%)</text>
+<line x1="288" y1="66" x2="304" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="310" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Calvin Abort Rate (%)</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">13.0</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">26.0</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">39.0</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">52.0</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Transaction Abort Rate (%)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">0%</text>
+<text x="249.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">20%</text>
+<text x="421.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">40%</text>
+<text x="592.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">60%</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">80%</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,249.4 249.5,237.6 421.0,226.3 592.5,167.2 764.0,119.4"/>
+<circle cx="78.0" cy="249.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="240.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">18.8</text>
+<circle cx="249.5" cy="237.6" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="228.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">21.2</text>
+<circle cx="421.0" cy="226.3" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="217.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">23.5</text>
+<circle cx="592.5" cy="167.2" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="158.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">35.5</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">45.2</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,342.0 249.5,342.0 421.0,342.0 592.5,342.0 764.0,342.0"/>
+<circle cx="78.0" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<circle cx="249.5" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<circle cx="421.0" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<circle cx="592.5" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+<circle cx="764.0" cy="342.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
+</svg>

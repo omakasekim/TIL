@@ -1,5 +1,7 @@
 # LUF (Lazy Unmap Flush): Deferred TLB Shootdowns for Tiered DRAM + CXL Memory
 
+> **Level:** PhD Year 1 / Kernel Memory Systems Research
+
 ## 1. Technical Overview
 
 In tiered-memory systems combining local DRAM with CXL Memory Expanders under memory pressure (e.g., concurrent multi-model inference exceeding physical DRAM + CXL capacity), aggressive **Page Reclaim** and **DRAM ↔ CXL Page Migration** trigger massive **TLB Shootdown IPI** storms and subsequent TLB miss cascades.

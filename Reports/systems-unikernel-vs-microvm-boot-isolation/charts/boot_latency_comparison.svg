@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Cold-Start Boot Latency (p50 vs. p99 ms) Across Isolation Runtimes</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Unikernel eliminates userspace &amp; general-purpose OS init (~14 ms vs. 140 ms MicroVM, 2,095 ms VM)</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">p50 Boot (ms)</text>
+<rect x="203" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="221" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">p99 Boot (ms)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">704</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1408</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2112</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2816</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Cold-Start Latency (ms)</text>
+<rect x="114.2" y="148.2" width="48.0" height="187.8" rx="3" fill="#38bdf8"/>
+<text x="138.2" y="142.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">2116</text>
+<rect x="166.2" y="124.1" width="48.0" height="211.9" rx="3" fill="#34d399"/>
+<text x="190.2" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">2387</text>
+<text x="164.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Traditional VM</text>
+<rect x="286.8" y="323.4" width="48.0" height="12.6" rx="3" fill="#38bdf8"/>
+<text x="310.8" y="317.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">141</text>
+<rect x="338.8" y="321.8" width="48.0" height="14.2" rx="3" fill="#34d399"/>
+<text x="362.8" y="315.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">160</text>
+<text x="336.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">MicroVM (Firecracker)</text>
+<rect x="459.2" y="331.2" width="48.0" height="4.8" rx="3" fill="#38bdf8"/>
+<text x="483.2" y="325.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">53.5</text>
+<rect x="511.2" y="330.6" width="48.0" height="5.4" rx="3" fill="#34d399"/>
+<text x="535.2" y="324.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">60.4</text>
+<text x="509.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Container (runc)</text>
+<rect x="631.8" y="334.7" width="48.0" height="1.3" rx="3" fill="#38bdf8"/>
+<text x="655.8" y="328.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">14.1</text>
+<rect x="683.8" y="334.6" width="48.0" height="1.4" rx="3" fill="#34d399"/>
+<text x="707.8" y="328.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">15.9</text>
+<text x="681.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Unikernel (LibOS)</text>
+</svg>

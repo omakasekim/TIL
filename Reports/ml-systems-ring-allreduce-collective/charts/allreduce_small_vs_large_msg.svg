@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Ring vs Tree AllReduce Latency Crossover (P=32 GPUs)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Tree&#x27;s 2*log2(P) latency steps dominate for &lt;=256 KB; Ring matches bandwidth at &gt;=16 MB</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Ring AllReduce (us)</text>
+<rect x="245" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="263" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Tree AllReduce (us)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">475</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">950</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1425</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1900</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Completion Time (us)</text>
+<rect x="96.1" y="295.2" width="37.4" height="40.8" rx="3" fill="#38bdf8"/>
+<text x="114.8" y="289.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">310</text>
+<rect x="137.5" y="329.4" width="37.4" height="6.6" rx="3" fill="#34d399"/>
+<text x="156.2" y="323.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">50.3</text>
+<text x="135.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">16KB</text>
+<rect x="211.1" y="295.0" width="37.4" height="41.0" rx="3" fill="#38bdf8"/>
+<text x="229.8" y="289.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">311</text>
+<rect x="252.5" y="329.3" width="37.4" height="6.7" rx="3" fill="#34d399"/>
+<text x="271.2" y="323.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">51.3</text>
+<text x="250.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">64KB</text>
+<rect x="326.1" y="294.5" width="37.4" height="41.5" rx="3" fill="#38bdf8"/>
+<text x="344.8" y="288.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">315</text>
+<rect x="367.5" y="328.8" width="37.4" height="7.2" rx="3" fill="#34d399"/>
+<text x="386.2" y="322.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">55.1</text>
+<text x="365.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">256KB</text>
+<rect x="441.1" y="292.5" width="37.4" height="43.5" rx="3" fill="#38bdf8"/>
+<text x="459.8" y="286.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">330</text>
+<rect x="482.5" y="326.8" width="37.4" height="9.2" rx="3" fill="#34d399"/>
+<text x="501.2" y="320.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">70.3</text>
+<text x="480.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">1MB</text>
+<rect x="556.1" y="252.4" width="37.4" height="83.6" rx="3" fill="#38bdf8"/>
+<text x="574.8" y="246.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">635</text>
+<rect x="597.5" y="286.6" width="37.4" height="49.4" rx="3" fill="#34d399"/>
+<text x="616.2" y="280.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">375</text>
+<text x="595.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">16MB</text>
+<rect x="671.1" y="124.1" width="37.4" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="689.8" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1610</text>
+<rect x="712.5" y="158.3" width="37.4" height="177.7" rx="3" fill="#34d399"/>
+<text x="731.2" y="152.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1350</text>
+<text x="710.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">64MB</text>
+</svg>

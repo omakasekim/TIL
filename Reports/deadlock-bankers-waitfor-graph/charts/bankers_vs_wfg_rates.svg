@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Banker&#x27;s Admission Rate Across Lock Pool Sizes (8 Concurrent Processes)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Expanding resource capacity raises safe-state admission while cutting WFG rollbacks</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Banker&#x27;s Grant Rate (%)</text>
+<rect x="273" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="291" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">WFG Deadlock Rate (%)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">25.1</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">50.2</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">75.3</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">100</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Percent (%)</text>
+<rect x="114.2" y="235.6" width="48.0" height="100.4" rx="3" fill="#38bdf8"/>
+<text x="138.2" y="229.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">40.3</text>
+<rect x="166.2" y="248.8" width="48.0" height="87.2" rx="3" fill="#34d399"/>
+<text x="190.2" y="242.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">35.0</text>
+<text x="164.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">3 locks</text>
+<rect x="286.8" y="193.5" width="48.0" height="142.5" rx="3" fill="#38bdf8"/>
+<text x="310.8" y="187.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">57.2</text>
+<rect x="338.8" y="230.1" width="48.0" height="105.9" rx="3" fill="#34d399"/>
+<text x="362.8" y="224.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">42.5</text>
+<text x="336.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">5 locks</text>
+<rect x="459.2" y="154.9" width="48.0" height="181.1" rx="3" fill="#38bdf8"/>
+<text x="483.2" y="148.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">72.7</text>
+<rect x="511.2" y="279.9" width="48.0" height="56.1" rx="3" fill="#34d399"/>
+<text x="535.2" y="273.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">22.5</text>
+<text x="509.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">8 locks</text>
+<rect x="631.8" y="124.1" width="48.0" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="655.8" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">85.0</text>
+<rect x="683.8" y="304.9" width="48.0" height="31.1" rx="3" fill="#34d399"/>
+<text x="707.8" y="298.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">12.5</text>
+<text x="681.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">12 locks</text>
+</svg>

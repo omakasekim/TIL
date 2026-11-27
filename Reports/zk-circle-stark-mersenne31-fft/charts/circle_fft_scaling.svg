@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Circle FFT O(N log N) vs. Naive Evaluation O(N^2) over Mersenne-31</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Twin-coset domains on C(F_{2^31 - 1}); exact bit-for-bit equivalence verified</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Circle FFT (ms)</text>
+<line x1="225" y1="66" x2="241" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="247" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Naive Eval (ms)</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">75.2</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">150</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">226</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">301</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Time (ms)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">16</text>
+<text x="215.2" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">32</text>
+<text x="352.4" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">64</text>
+<text x="489.6" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">128</text>
+<text x="626.8" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">256</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">512</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,342.0 215.2,341.9 352.4,341.7 489.6,341.7 626.8,338.8 764.0,340.8"/>
+<circle cx="78.0" cy="342.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.04</text>
+<circle cx="215.2" cy="341.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="215.2" y="332.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.17</text>
+<circle cx="352.4" cy="341.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="352.4" y="332.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.36</text>
+<circle cx="489.6" cy="341.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="489.6" y="332.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.30</text>
+<circle cx="626.8" cy="338.8" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="626.8" y="329.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.81</text>
+<circle cx="764.0" cy="340.8" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="331.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.36</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,341.8 215.2,341.1 352.4,335.3 489.6,328.1 626.8,286.2 764.0,119.4"/>
+<circle cx="78.0" cy="341.8" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="332.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.20</text>
+<circle cx="215.2" cy="341.1" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="215.2" y="332.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.04</text>
+<circle cx="352.4" cy="335.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="352.4" y="326.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">7.86</text>
+<circle cx="489.6" cy="328.1" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="489.6" y="319.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">16.3</text>
+<circle cx="626.8" cy="286.2" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="626.8" y="277.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">65.6</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">262</text>
+</svg>

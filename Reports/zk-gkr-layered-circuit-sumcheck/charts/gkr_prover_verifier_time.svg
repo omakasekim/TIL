@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">GKR Prover vs. Verifier Latency Across Layered Circuits</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Exact Sumcheck + 2-to-1 random linear combination over Mersenne-31</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Prover (ms)</text>
+<line x1="197" y1="66" x2="213" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="219" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Verifier (ms)</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.34</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.67</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.01</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.35</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Time (ms)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">d=2,W=8</text>
+<text x="249.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">d=3,W=8</text>
+<text x="421.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">d=4,W=8</text>
+<text x="592.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">d=5,W=8</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">d=4,W=16</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,300.1 249.5,288.7 421.0,273.5 592.5,258.3 764.0,119.4"/>
+<circle cx="78.0" cy="300.1" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="291.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.22</text>
+<circle cx="249.5" cy="288.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="279.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.28</text>
+<circle cx="421.0" cy="273.5" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="264.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.36</text>
+<circle cx="592.5" cy="258.3" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="249.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.44</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.17</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,328.7 249.5,324.9 421.0,319.2 592.5,313.5 764.0,296.3"/>
+<circle cx="78.0" cy="328.7" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="319.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.07</text>
+<circle cx="249.5" cy="324.9" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="315.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.09</text>
+<circle cx="421.0" cy="319.2" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="310.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.12</text>
+<circle cx="592.5" cy="313.5" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="304.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.15</text>
+<circle cx="764.0" cy="296.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="287.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.24</text>
+</svg>

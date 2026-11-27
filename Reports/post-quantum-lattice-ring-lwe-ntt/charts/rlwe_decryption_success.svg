@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380">
+<rect width="760" height="380" rx="12" fill="#0f172a"/>
+<rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
+<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Ring-LWE Decryption Success Rate vs. Centered-Binomial Noise Width</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">n=128, q=12289 (25 random 128-bit messages per noise parameter eta)</text>
+<line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="253.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">28.7</text>
+<line x1="76" y1="191.0" x2="728" y2="191.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="195.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">57.5</text>
+<line x1="76" y1="132.5" x2="728" y2="132.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="136.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">86.2</text>
+<line x1="76" y1="74.0" x2="728" y2="74.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="78.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">115</text>
+<text x="18" y="191.0" transform="rotate(-90 18 191.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Exact Message Recovery (%)</text>
+<rect x="105.2" y="104.5" width="72.0" height="203.5" rx="4" fill="#34d399"/>
+<text x="141.2" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">100</text>
+<text x="141.2" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">eta=4</text>
+<rect x="235.6" y="104.5" width="72.0" height="203.5" rx="4" fill="#34d399"/>
+<text x="271.6" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">100</text>
+<text x="271.6" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">eta=32</text>
+<rect x="366.0" y="104.5" width="72.0" height="203.5" rx="4" fill="#38bdf8"/>
+<text x="402.0" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">100</text>
+<text x="402.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">eta=96</text>
+<rect x="496.4" y="283.6" width="72.0" height="24.4" rx="4" fill="#f59e0b"/>
+<text x="532.4" y="276.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">12.0</text>
+<text x="532.4" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">eta=160</text>
+<rect x="626.8" y="308.0" width="72.0" height="1.0" rx="4" fill="#f43f5e"/>
+<text x="662.8" y="301.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">0</text>
+<text x="662.8" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">eta=240</text>
+</svg>

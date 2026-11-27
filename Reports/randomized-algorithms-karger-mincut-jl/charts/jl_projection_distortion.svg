@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Johnson-Lindenstrauss Random Projection Distortion (R^160 -&gt; R^k)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Pairwise squared Euclidean distance distortion across 780 pairs decays as O(1/sqrt(k))</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Max Pairwise Distortion</text>
+<line x1="281" y1="66" x2="297" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="303" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Mean Pairwise Distortion</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.46</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0.93</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.39</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.85</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Relative Squared-Distance Error |d&#x27;/d - 1|</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">k=10</text>
+<text x="249.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">k=20</text>
+<text x="421.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">k=40</text>
+<text x="592.5" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">k=80</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">k=120</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,119.4 249.5,196.2 421.0,200.4 592.5,273.0 764.0,270.9"/>
+<circle cx="78.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.61</text>
+<circle cx="249.5" cy="196.2" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="187.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.06</text>
+<circle cx="421.0" cy="200.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="191.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1.03</text>
+<circle cx="592.5" cy="273.0" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="264.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.50</text>
+<circle cx="764.0" cy="270.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="261.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.52</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,291.1 249.5,308.2 421.0,311.8 592.5,325.8 764.0,328.5"/>
+<circle cx="78.0" cy="291.1" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="282.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.37</text>
+<circle cx="249.5" cy="308.2" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="249.5" y="299.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.24</text>
+<circle cx="421.0" cy="311.8" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="421.0" y="302.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.22</text>
+<circle cx="592.5" cy="325.8" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="592.5" y="316.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.12</text>
+<circle cx="764.0" cy="328.5" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="319.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.10</text>
+</svg>

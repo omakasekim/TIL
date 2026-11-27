@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Noisy-Neighbor CPU Isolation: Unconfined vs. cgroups v2 (cpu.max)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Web tenant needs 45ms/100ms SLA while Batch demands 95ms; cgroups v2 caps Batch at 35ms</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Web Tenant CPU (ms)</text>
+<rect x="245" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="263" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Batch Tenant CPU (ms)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">20.1</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">40.1</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">60.2</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">80.2</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">CPU Time Granted per 100ms Period (ms)</text>
+<rect x="200.5" y="236.3" width="48.0" height="99.7" rx="3" fill="#38bdf8"/>
+<text x="224.5" y="230.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">32.0</text>
+<rect x="252.5" y="124.1" width="48.0" height="211.9" rx="3" fill="#34d399"/>
+<text x="276.5" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">68.0</text>
+<text x="250.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Unconfined Host</text>
+<rect x="545.5" y="195.8" width="48.0" height="140.2" rx="3" fill="#38bdf8"/>
+<text x="569.5" y="189.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">45.0</text>
+<rect x="597.5" y="227.0" width="48.0" height="109.0" rx="3" fill="#34d399"/>
+<text x="621.5" y="221.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">35.0</text>
+<text x="595.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">cgroups v2 Enforced</text>
+</svg>

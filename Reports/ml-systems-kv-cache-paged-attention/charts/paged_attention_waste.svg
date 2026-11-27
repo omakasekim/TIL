@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">KV-Cache Memory Waste &amp; Max Batch Capacity: Contiguous vs. PagedAttention</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">32,768-token HBM budget (max_seq=2048, block=16): PagedAttention cuts waste from ~84% to &lt;3%</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Contiguous Pre-Alloc</text>
+<rect x="252" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="270" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">PagedAttention (B=16)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">30.4</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">60.8</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">91.2</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">122</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Percent / Sequences</text>
+<rect x="200.5" y="154.5" width="48.0" height="181.5" rx="3" fill="#38bdf8"/>
+<text x="224.5" y="148.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">88.2</text>
+<rect x="252.5" y="331.8" width="48.0" height="4.2" rx="3" fill="#34d399"/>
+<text x="276.5" y="325.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">2.05</text>
+<text x="250.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Memory Waste (%)</text>
+<rect x="545.5" y="303.1" width="48.0" height="32.9" rx="3" fill="#38bdf8"/>
+<text x="569.5" y="297.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<rect x="597.5" y="124.1" width="48.0" height="211.9" rx="3" fill="#34d399"/>
+<text x="621.5" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">103</text>
+<text x="595.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Max Concurrent Batch</text>
+</svg>

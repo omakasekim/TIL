@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380">
+<rect width="760" height="380" rx="12" fill="#0f172a"/>
+<rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
+<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Tile Size Sensitivity on 48x48 GEMM (4 KiB L1 Cache)</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Optimal tile B=8..16 fits active working set in L1; B=48 overflows L1 capacity</text>
+<line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="253.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">4306</text>
+<line x1="76" y1="191.0" x2="728" y2="191.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="195.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">8611</text>
+<line x1="76" y1="132.5" x2="728" y2="132.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="136.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">12.9K</text>
+<line x1="76" y1="74.0" x2="728" y2="74.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="78.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">17.2K</text>
+<text x="18" y="191.0" transform="rotate(-90 18 191.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">L1 Cache Misses</text>
+<rect x="98.8" y="253.2" width="63.0" height="54.8" rx="4" fill="#38bdf8"/>
+<text x="130.3" y="246.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">4032</text>
+<text x="130.3" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=4</text>
+<rect x="207.5" y="257.1" width="63.0" height="50.9" rx="4" fill="#34d399"/>
+<text x="239.0" y="250.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">3744</text>
+<text x="239.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=8</text>
+<rect x="316.2" y="250.6" width="63.0" height="57.4" rx="4" fill="#f59e0b"/>
+<text x="347.7" y="243.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">4224</text>
+<text x="347.7" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=12</text>
+<rect x="424.8" y="272.8" width="63.0" height="35.2" rx="4" fill="#f43f5e"/>
+<text x="456.3" y="265.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">2592</text>
+<text x="456.3" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=16</text>
+<rect x="533.5" y="104.5" width="63.0" height="203.5" rx="4" fill="#a78bfa"/>
+<text x="565.0" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">15.0K</text>
+<text x="565.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=24</text>
+<rect x="642.2" y="112.3" width="63.0" height="195.7" rx="4" fill="#22d3ee"/>
+<text x="673.7" y="105.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">14.4K</text>
+<text x="673.7" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">B=48</text>
+</svg>

@@ -1,0 +1,33 @@
+"""Unit tests for Master's Year 2: CHERI Capabilities & Fat Pointers."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+_SPEC = importlib.util.spec_from_file_location("cheri_poc", Path(__file__).parent / "poc.py")
+assert _SPEC and _SPEC.loader
+poc = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = poc
+_SPEC.loader.exec_module(poc)
+
+
+class TestCHERICapabilities(unittest.TestCase):
+    def test_valid_in_bounds_access_succeeds(self) -> None:
+        hw = poc.CHERIMemory(256)
+        cap = hw.root_cap.derive(32, 16, poc.PERM_READ | poc.PERM_WRITE)
+        hw.store(cap, b"cheri-safe-bytes")
+        self.assertEqual(hw.load(cap, 16), b"cheri-safe-bytes")
+
+    def test_all_five_exploit_classes_trapped_by_cheri(self) -> None:
+        res = poc.run_exploit_suite()
+        self.assertEqual(len(res), 5)
+        for name, outcome in res.items():
+            self.assertEqual(outcome["cheri_blocked"], 1, f"CHERI failed to block {name}")
+            self.assertEqual(outcome["unsafe_raw_blocked"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

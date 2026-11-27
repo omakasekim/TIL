@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Throughput Scaling Across Submission Batch Sizes</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">epoll plateaus due to 1 read/write syscall per fd; io_uring approaches SQPOLL ceiling as B grows</text>
+<line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
+<text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">epoll (KIOPS)</text>
+<line x1="211" y1="66" x2="227" y2="66" stroke="#34d399" stroke-width="3"/>
+<text x="233" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">io_uring (KIOPS)</text>
+<line x1="365" y1="66" x2="381" y2="66" stroke="#f59e0b" stroke-width="3"/>
+<text x="387" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">io_uring SQPOLL (KIOPS)</text>
+<line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="346.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="278.0" x2="764" y2="278.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="282.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">668</text>
+<line x1="78" y1="214.0" x2="764" y2="214.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="218.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1336</text>
+<line x1="78" y1="150.0" x2="764" y2="150.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="154.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2004</text>
+<line x1="78" y1="86.0" x2="764" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">2672</text>
+<text x="18" y="214.0" transform="rotate(-90 18 214.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Throughput (KIOPS)</text>
+<text x="78.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=1</text>
+<text x="215.2" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=4</text>
+<text x="352.4" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=16</text>
+<text x="489.6" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=32</text>
+<text x="626.8" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=64</text>
+<text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">B=128</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,286.6 215.2,264.9 352.4,256.5 489.6,254.9 626.8,254.1 764.0,253.7"/>
+<circle cx="78.0" cy="286.6" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="277.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">578</text>
+<circle cx="215.2" cy="264.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="215.2" y="255.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">805</text>
+<circle cx="352.4" cy="256.5" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="352.4" y="247.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">892</text>
+<circle cx="489.6" cy="254.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="489.6" y="245.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">909</text>
+<circle cx="626.8" cy="254.1" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="626.8" y="245.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">917</text>
+<circle cx="764.0" cy="253.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="244.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">922</text>
+<polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,253.3 215.2,180.3 352.4,138.4 489.6,129.2 626.8,124.3 764.0,121.8"/>
+<circle cx="78.0" cy="253.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="244.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">926</text>
+<circle cx="215.2" cy="180.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="215.2" y="171.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1688</text>
+<circle cx="352.4" cy="138.4" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="352.4" y="129.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2125</text>
+<circle cx="489.6" cy="129.2" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="489.6" y="120.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2221</text>
+<circle cx="626.8" cy="124.3" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="626.8" y="115.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2272</text>
+<circle cx="764.0" cy="121.8" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="112.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2298</text>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,142.4 215.2,125.5 352.4,120.8 489.6,120.0 626.8,119.6 764.0,119.4"/>
+<circle cx="78.0" cy="142.4" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="133.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2083</text>
+<circle cx="215.2" cy="125.5" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="215.2" y="116.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2260</text>
+<circle cx="352.4" cy="120.8" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="352.4" y="111.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2309</text>
+<circle cx="489.6" cy="120.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="489.6" y="111.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2317</text>
+<circle cx="626.8" cy="119.6" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="626.8" y="110.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2321</text>
+<circle cx="764.0" cy="119.4" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2324</text>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">2D Convolution Multiply-Accumulate (KMACs): Direct/im2col vs. Separable</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">48x48 image: rank-1 separable factorization reduces O(K^2) MACs to O(2K)</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Direct / im2col (KMACs)</text>
+<rect x="273" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="291" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Separable 1D (KMACs)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">38.2</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">76.5</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">115</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">153</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Multiply-Accumulates (x1,000, lower is better)</text>
+<rect x="114.2" y="304.9" width="48.0" height="31.1" rx="3" fill="#38bdf8"/>
+<text x="138.2" y="298.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">19.0</text>
+<rect x="166.2" y="314.7" width="48.0" height="21.3" rx="3" fill="#34d399"/>
+<text x="190.2" y="308.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">13.0</text>
+<text x="164.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">3x3</text>
+<rect x="286.8" y="256.9" width="48.0" height="79.1" rx="3" fill="#38bdf8"/>
+<text x="310.8" y="250.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">48.4</text>
+<rect x="338.8" y="303.0" width="48.0" height="33.0" rx="3" fill="#34d399"/>
+<text x="362.8" y="297.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">20.2</text>
+<text x="336.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">5x5</text>
+<rect x="459.2" y="194.8" width="48.0" height="141.2" rx="3" fill="#38bdf8"/>
+<text x="483.2" y="188.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">86.4</text>
+<rect x="511.2" y="292.7" width="48.0" height="43.3" rx="3" fill="#34d399"/>
+<text x="535.2" y="286.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">26.5</text>
+<text x="509.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">7x7</text>
+<rect x="631.8" y="124.1" width="48.0" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="655.8" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">130</text>
+<rect x="683.8" y="284.2" width="48.0" height="51.8" rx="3" fill="#34d399"/>
+<text x="707.8" y="278.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">31.7</text>
+<text x="681.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">9x9</text>
+</svg>

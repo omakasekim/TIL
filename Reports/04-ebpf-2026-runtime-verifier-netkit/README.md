@@ -1,5 +1,7 @@
 # eBPF Systems Architecture: Verifier Diagnostics, Runtime Live-Patching, `netkit` & `bpf_arena`
 
+> **Level:** PhD Year 1 / Kernel Programmability & Security Research
+
 ## 1. Technical Overview
 
 eBPF bridges the kernel/user-space paradox—combining kernel-level visibility and native JIT speed with user-space programmability—under static Verifier safety (`RFC 9669` BPF ISA, `CO-RE` + `BTF` cross-kernel portability).

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Yao&#x27;s Garbled Circuits: Classic 4-Row vs. Free-XOR Ciphertexts</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">W-bit Millionaires&#x27; Comparator (A &gt; B): Free-XOR eliminates 100% of XOR gate tables</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Classic 4-Row Garbling</text>
+<rect x="266" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="284" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Free-XOR Garbling</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">185</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">371</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">556</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">741</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">128-bit Ciphertexts in Garbled Tables</text>
+<rect x="114.2" y="313.1" width="48.0" height="22.9" rx="3" fill="#38bdf8"/>
+<text x="138.2" y="307.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">68.0</text>
+<rect x="166.2" y="330.6" width="48.0" height="5.4" rx="3" fill="#34d399"/>
+<text x="190.2" y="324.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="164.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">4-bit</text>
+<rect x="286.8" y="286.1" width="48.0" height="49.9" rx="3" fill="#38bdf8"/>
+<text x="310.8" y="280.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">148</text>
+<rect x="338.8" y="325.2" width="48.0" height="10.8" rx="3" fill="#34d399"/>
+<text x="362.8" y="319.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">32.0</text>
+<text x="336.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">8-bit</text>
+<rect x="459.2" y="232.1" width="48.0" height="103.9" rx="3" fill="#38bdf8"/>
+<text x="483.2" y="226.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">308</text>
+<rect x="511.2" y="314.4" width="48.0" height="21.6" rx="3" fill="#34d399"/>
+<text x="535.2" y="308.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">64.0</text>
+<text x="509.2" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">16-bit</text>
+<rect x="631.8" y="124.1" width="48.0" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="655.8" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">628</text>
+<rect x="683.8" y="292.8" width="48.0" height="43.2" rx="3" fill="#34d399"/>
+<text x="707.8" y="286.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">128</text>
+<text x="681.8" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">32-bit</text>
+</svg>

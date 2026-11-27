@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Consensus Message Overhead: Basic Paxos vs. Multi-Paxos (50 Slots)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Amortizing Phase 1 across a stable leader cuts steady-state messages by ~49%</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Basic Paxos (msgs/slot)</text>
+<rect x="273" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="291" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Multi-Paxos (msgs/slot)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">8.26</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">16.5</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">24.8</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">33.0</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Messages per Committed Slot</text>
+<rect x="143.0" y="245.2" width="48.0" height="90.8" rx="3" fill="#38bdf8"/>
+<text x="167.0" y="239.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">12.0</text>
+<rect x="195.0" y="289.7" width="48.0" height="46.3" rx="3" fill="#34d399"/>
+<text x="219.0" y="283.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">6.12</text>
+<text x="193.0" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">3 Nodes</text>
+<rect x="373.0" y="184.7" width="48.0" height="151.3" rx="3" fill="#38bdf8"/>
+<text x="397.0" y="178.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">20.0</text>
+<rect x="425.0" y="258.8" width="48.0" height="77.2" rx="3" fill="#34d399"/>
+<text x="449.0" y="252.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">10.2</text>
+<text x="423.0" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">5 Nodes</text>
+<rect x="603.0" y="124.1" width="48.0" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="627.0" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">28.0</text>
+<rect x="655.0" y="227.9" width="48.0" height="108.1" rx="3" fill="#34d399"/>
+<text x="679.0" y="221.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">14.3</text>
+<text x="653.0" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">7 Nodes</text>
+</svg>

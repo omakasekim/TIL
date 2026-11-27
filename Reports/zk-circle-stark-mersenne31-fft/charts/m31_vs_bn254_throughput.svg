@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380">
+<rect width="760" height="380" rx="12" fill="#0f172a"/>
+<rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
+<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Field Multiply-Add Throughput: Mersenne-31 vs. 256-bit BN254</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">50,000 sequential field multiply-add operations in CPython</text>
+<line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="253.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1.62</text>
+<line x1="76" y1="191.0" x2="728" y2="191.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="195.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">3.24</text>
+<line x1="76" y1="132.5" x2="728" y2="132.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="136.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">4.86</text>
+<line x1="76" y1="74.0" x2="728" y2="74.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="66" y="78.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">6.49</text>
+<text x="18" y="191.0" transform="rotate(-90 18 191.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Throughput (M ops/s)</text>
+<rect x="203.0" y="104.5" width="72.0" height="203.5" rx="4" fill="#38bdf8"/>
+<text x="239.0" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">5.64</text>
+<text x="239.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Mersenne-31 (31-bit)</text>
+<rect x="529.0" y="230.1" width="72.0" height="77.9" rx="4" fill="#34d399"/>
+<text x="565.0" y="223.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">2.16</text>
+<text x="565.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">BN254 Scalar (254-bit)</text>
+</svg>

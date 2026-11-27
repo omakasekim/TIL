@@ -1,5 +1,7 @@
 # Linux Kernel `v6.17–v7.2`: CPU Mitigations Grouping & Proxy Execution
 
+> **Level:** Master's Year 2 / Kernel Systems Research
+
 ## 1. Technical Overview
 
 This report analyzes and models two architectural changes introduced in Linux `v6.17` onward:

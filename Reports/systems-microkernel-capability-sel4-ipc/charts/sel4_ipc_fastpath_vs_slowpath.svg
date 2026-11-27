@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">seL4 Synchronous IPC: Fastpath (&lt;=4 words) vs Slowpath Cycles</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Register-only fastpath avoids IPC buffer copy and full scheduler overhead</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Standard Call/Reply</text>
+<rect x="245" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="263" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">With Cap Transfer (GRANT)</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">489</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">977</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1466</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">1954</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">CPU Cycles (Modeled)</text>
+<rect x="96.1" y="311.1" width="37.4" height="24.9" rx="3" fill="#38bdf8"/>
+<text x="114.8" y="305.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">195</text>
+<rect x="137.5" y="235.2" width="37.4" height="100.8" rx="3" fill="#34d399"/>
+<text x="156.2" y="229.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">788</text>
+<text x="135.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">1w</text>
+<rect x="211.1" y="310.4" width="37.4" height="25.6" rx="3" fill="#38bdf8"/>
+<text x="229.8" y="304.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">200</text>
+<rect x="252.5" y="231.6" width="37.4" height="104.4" rx="3" fill="#34d399"/>
+<text x="271.2" y="225.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">816</text>
+<text x="250.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">2w</text>
+<rect x="326.1" y="309.1" width="37.4" height="26.9" rx="3" fill="#38bdf8"/>
+<text x="344.8" y="303.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">210</text>
+<rect x="367.5" y="224.4" width="37.4" height="111.6" rx="3" fill="#34d399"/>
+<text x="386.2" y="218.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">872</text>
+<text x="365.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">4w</text>
+<rect x="441.1" y="228.0" width="37.4" height="108.0" rx="3" fill="#38bdf8"/>
+<text x="459.8" y="222.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">844</text>
+<rect x="482.5" y="210.1" width="37.4" height="125.9" rx="3" fill="#34d399"/>
+<text x="501.2" y="204.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">984</text>
+<text x="480.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">8w</text>
+<rect x="556.1" y="199.4" width="37.4" height="136.6" rx="3" fill="#38bdf8"/>
+<text x="574.8" y="193.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1068</text>
+<rect x="597.5" y="181.5" width="37.4" height="154.5" rx="3" fill="#34d399"/>
+<text x="616.2" y="175.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1208</text>
+<text x="595.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">16w</text>
+<rect x="671.1" y="142.0" width="37.4" height="194.0" rx="3" fill="#38bdf8"/>
+<text x="689.8" y="136.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1516</text>
+<rect x="712.5" y="124.1" width="37.4" height="211.9" rx="3" fill="#34d399"/>
+<text x="731.2" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1656</text>
+<text x="710.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">32w</text>
+</svg>

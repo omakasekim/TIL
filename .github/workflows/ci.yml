@@ -41,10 +41,10 @@ jobs:
           echo "Repository hygiene check completed successfully."
 
   # ===========================================================================
-  # 1b. Python Reports, Graduate PoCs & Benchmarks Verification
+  # 1b. Python Reports PoCs & Benchmarks Verification (185 Modules)
   # ===========================================================================
   python-reports-and-graduate:
-    name: Reports & Graduate PoCs (Python -W error)
+    name: Technical Reports PoCs & Benchmarks (Python 3.12 -W error)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -55,7 +55,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run all PoCs, regenerate SVG charts, and run -W error unit tests
+      - name: Run all 185 Reports PoCs, regenerate SVG charts, and run -W error unit tests
         run: python3 scripts/verify_all.py
 
   # ===========================================================================

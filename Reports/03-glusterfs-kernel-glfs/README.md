@@ -1,5 +1,7 @@
 # GlusterFS in the Kernel (`glfs.ko`): Zero-Server-Change FUSE-to-Kernel Porting
 
+> **Level:** Master's Year 2 / Kernel Filesystems & Storage Research
+
 ## 1. Technical Overview
 
 Unlike NFS/SMB (server-managed placement) or CephFS/Lustre (dedicated MDS), GlusterFS delegates placement (`DHT`), replication (`AFR`), and erasure coding (`EC`) entirely to the client `xlator` graph. Moving the client from FUSE into an out-of-tree kernel module (`glfs.ko`) removes `/dev/fuse` IPC, daemon wakeups, and context switches while keeping existing GlusterFS `v11.2` servers unmodified.

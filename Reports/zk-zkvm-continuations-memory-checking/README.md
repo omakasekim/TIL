@@ -1,0 +1,51 @@
+# zkVM Continuations & Offline Read/Write Memory Checking
+
+> **Level:** PhD Year 5
+
+## 1. Technical Overview
+
+Proving long general-purpose VM executions monolithically exhausts prover RAM and serializes proving time. Modern zkVMs solve this by combining **continuations** with **offline memory checking**:
+
+- **Fixed-Size Continuation Segments:** A long execution trace is partitioned into $K$ independent fixed-cycle shards, each binding its initial and final architectural state (`PC`, register digest) so segments can be proven in parallel and aggregated in a binary tree.
+- **Offline Memory Checking (Spice / Lasso Style):** Every memory access records a `(addr, val, timestamp)` tuple into a Read Set ($RS$) and Write Set ($WS$) with strictly increasing timestamps. Global RAM consistency across all shards reduces to a single multiset grand-product equality over $\mathbb{F}_p$:
+  $$\prod_{t \in IS} H_{\alpha,\gamma}(t) \cdot \prod_{t \in WS} H_{\alpha,\gamma}(t) \equiv \prod_{t \in RS} H_{\alpha,\gamma}(t) \cdot \prod_{t \in FS} H_{\alpha,\gamma}(t) \pmod{p}$$
+- **Cross-Segment Homomorphism:** Each shard independently computes its partial grand products $\prod RS_i$ and $\prod WS_i$; the aggregator multiplies them in $O(K)$ field operations without re-inspecting individual RAM accesses.
+
+```mermaid
+flowchart LR
+    T["960-Cycle zkVM Trace"] --> S0["Shard 0 (state_0 -> state_1)"]
+    T --> S1["Shard 1 (state_1 -> state_2)"]
+    T --> SK["Shard K-1 (state_{K-1} -> final)"]
+    S0 --> GP["Cross-Shard Grand Product: prod(IS)*prod(WS) == prod(RS)*prod(FS)"]
+    S1 --> GP
+    SK --> GP
+    GP --> V["Verified Continuation Receipt"]
+```
+
+---
+
+## 2. Proof-of-Concept & Verification
+
+```bash
+python3 Reports/zk-zkvm-continuations-memory-checking/poc.py
+python3 -W error -m unittest discover -s Reports/zk-zkvm-continuations-memory-checking -v
+```
+
+---
+
+## 3. Benchmark Results & Visual Analysis
+
+### 3.1 Monolithic vs. Sharded Continuation Proving (960 Cycles, 16-Word RAM)
+
+| Partitioning Strategy | Shards ($K$) | Peak Cycles / Shard | Peak Prover RAM (KB) | Parallel Makespan (ms) | Total CPU Time (ms) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `Monolithic (960)` | 1 | 960 | 3,840 | `0.432` | `0.417` |
+| `4 Shards (240)` | 4 | 240 | 960 | `0.173` | `0.371` |
+| `8 Shards (120)` | 8 | 120 | 480 | **`0.167`** | `0.352` |
+| `16 Shards (60)` | 16 | 60 | **240** | `0.264` | `0.350` |
+
+- **Soundness Check:** Forging a single memory read value in any shard breaks the global multiset grand product and is rejected (`forged_read_rejected = true`).
+
+![Continuation Peak Prover RAM](charts/continuation_peak_ram.svg)
+
+![Continuation Latency](charts/continuation_latency.svg)

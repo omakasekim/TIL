@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
+<rect width="800" height="410" rx="12" fill="#0f172a"/>
+<rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">MoE Expert Token Distribution: Collapsed vs. Aux-Balanced (128 Tokens)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Switch auxiliary loss L_aux = E * sum(f_i * P_i) restores uniform load (~16 tokens/expert)</text>
+<rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
+<text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Collapsed Router</text>
+<rect x="224" y="60" width="12" height="12" rx="3" fill="#34d399"/>
+<text x="242" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Aux-Balanced Router</text>
+<line x1="78" y1="336.0" x2="768" y2="336.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="340.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
+<line x1="78" y1="273.5" x2="768" y2="273.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="277.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">20.4</text>
+<line x1="78" y1="211.0" x2="768" y2="211.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="215.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">40.7</text>
+<line x1="78" y1="148.5" x2="768" y2="148.5" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="152.5" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">61.1</text>
+<line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
+<text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">81.4</text>
+<text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Assigned Tokens</text>
+<rect x="92.1" y="124.1" width="27.0" height="211.9" rx="3" fill="#38bdf8"/>
+<text x="105.6" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">69.0</text>
+<rect x="123.1" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="136.7" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="121.1" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E0</text>
+<rect x="178.3" y="167.1" width="27.0" height="168.9" rx="3" fill="#38bdf8"/>
+<text x="191.8" y="161.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">55.0</text>
+<rect x="209.4" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="222.9" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="207.4" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E1</text>
+<rect x="264.6" y="329.9" width="27.0" height="6.1" rx="3" fill="#38bdf8"/>
+<text x="278.1" y="323.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">2</text>
+<rect x="295.6" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="309.1" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="293.6" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E2</text>
+<rect x="350.8" y="332.9" width="27.0" height="3.1" rx="3" fill="#38bdf8"/>
+<text x="364.3" y="326.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1</text>
+<rect x="381.9" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="395.4" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="379.9" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E3</text>
+<rect x="437.1" y="336.0" width="27.0" height="1.0" rx="3" fill="#38bdf8"/>
+<text x="450.6" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0</text>
+<rect x="468.1" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="481.6" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="466.1" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E4</text>
+<rect x="523.3" y="332.9" width="27.0" height="3.1" rx="3" fill="#38bdf8"/>
+<text x="536.9" y="326.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1</text>
+<rect x="554.4" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="567.9" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="552.4" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E5</text>
+<rect x="609.6" y="336.0" width="27.0" height="1.0" rx="3" fill="#38bdf8"/>
+<text x="623.1" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0</text>
+<rect x="640.6" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="654.1" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="638.6" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E6</text>
+<rect x="695.8" y="336.0" width="27.0" height="1.0" rx="3" fill="#38bdf8"/>
+<text x="709.4" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0</text>
+<rect x="726.9" y="286.9" width="27.0" height="49.1" rx="3" fill="#34d399"/>
+<text x="740.4" y="280.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">16.0</text>
+<text x="724.9" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">E7</text>
+</svg>
