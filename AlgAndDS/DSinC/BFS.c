@@ -52,7 +52,7 @@ element dequeue(QueueType *q)
 {
 	if(is_empty(q)){
 		printf("Queue is empty \n");
-		return;
+		return -1;
 	}
 	q->front = (q->front + 1) % MAX_QUEUE_SIZE;
 	return q->queue[q->front];

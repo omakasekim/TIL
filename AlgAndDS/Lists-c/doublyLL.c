@@ -92,6 +92,12 @@ void append(struct Node** head_ref, int new_data){
 
     struct Node* temp = *head_ref;
 
+    if(temp == NULL){          // empty list: the new node becomes the head
+        new_node->prev = NULL;
+        *head_ref = new_node;
+        return;
+    }
+
     while(temp->next != NULL){
         temp = temp->next;
     }

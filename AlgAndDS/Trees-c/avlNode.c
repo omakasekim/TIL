@@ -27,7 +27,7 @@ struct avl_node* rotate_right(struct avl_node *parent);
 struct avl_node* minValueNode(struct avl_node *node);
 struct avl_node* avl_delete(struct avl_node *root, int key);
 
-void main()
+int main(void)
 {
 }
 

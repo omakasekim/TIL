@@ -74,7 +74,7 @@ int delete_max_heap(HeapType *h)
 	return result;
 }
 
-void main()
+int main(void)
 {
 	HeapType heap;
 	init(&heap);

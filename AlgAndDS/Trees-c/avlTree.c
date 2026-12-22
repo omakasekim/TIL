@@ -116,7 +116,7 @@ struct avl_node* avl_add(struct avl_node** root, int new_key)
 	return *root;
 }
 
-void main()
+int main(void)
 {
 	avl_add(&root, 7);
 	avl_add(&root, 8);
