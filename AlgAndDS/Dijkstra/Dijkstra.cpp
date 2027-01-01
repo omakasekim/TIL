@@ -3,8 +3,10 @@
 #include <list>
 #include <stdio.h>
 #include <queue>
+#include <vector>
+#include <functional>
 
-#define INF 9999999
+#define INF 1000000000
 using namespace std;
 int N,M;
 list< pair<int, int> > *adj;
@@ -26,20 +28,22 @@ void Dijkstra(){
     vector<int> distance(N, INF);
 
     int source = 0;
-    DJK.push(make_pair(source, 0));
+    DJK.push(make_pair(0, source)); // (distance, vertex): the nearest vertex comes out first
     distance[source] = 0;
 
     while (!DJK.empty())
     {
-        int source = DJK.top().first;
+        int source = DJK.top().second;
+        int reached = DJK.top().first;
         DJK.pop();
+        if (reached > distance[source]) continue; // a shorter way was found since it was pushed
 
         for (list< pair<int, int> >::iterator i=adj[source].begin(); i != adj[source].end(); i++)
         {
             int dest = (*i).first;
             int weight = (*i).second; 
             
-            if(compare(&distance[dest], distance[source], weight)) DJK.push(make_pair(dest, distance[dest]));
+            if(compare(&distance[dest], distance[source], weight)) DJK.push(make_pair(distance[dest], dest));
         }
     }
 

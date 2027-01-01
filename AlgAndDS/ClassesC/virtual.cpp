@@ -25,7 +25,7 @@ public:
     }
 };
 
-void main() {
+int main() {
     Parent* p = new Parent;
     Child* c = new Child;
     

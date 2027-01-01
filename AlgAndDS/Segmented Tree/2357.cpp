@@ -2,6 +2,8 @@
 #include<vector>
 #include<cmath>
 #include<cstdio>
+#include<cstdint>
+#include<algorithm>
 using namespace std;
 
 int N,M;

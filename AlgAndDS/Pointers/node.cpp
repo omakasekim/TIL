@@ -26,14 +26,14 @@ struct Node {
             strcpy(name, n.name);
             age = n.age;
         }
-        return *this;
         }
+        return *this;
     }
 
     ~Node(){
         //destructor
         if(name != 0){
-            delete name;
+            delete[] name;
         }
     }
     //A special pointer "this" is used. Each object can access its own address through the pointer this so that *this is the object itself.

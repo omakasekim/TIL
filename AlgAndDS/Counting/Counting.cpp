@@ -31,7 +31,7 @@ int main(void){
 	
 	for(int i =0;i<K;i++){
 	count = 0;
-	if(query[i][0]<query[i][1]){
+	if(query[i][0]<=query[i][1]){
 	
 	for(int j = query[i][0]; j<=query[i][1];j++){
 		count += B[j-1];

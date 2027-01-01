@@ -34,15 +34,13 @@ int main() {
 	for (int i = 0; i < N; i++) {
 		string str;
 		cin >> str >> v[i];
+		tree[c] = {{-1,-1},v[i]};
 		node.push({-v[i],{v[i],c++}});
 	}
 	scanf("%d", &total);
 
-	int ind = N, idx = 0;
-	while (ind) {
-		idx++;
-		ind /= 2;
-	}
+	int idx = 1; // bits of a fixed-length code: the smallest idx with 2^idx >= N
+	while ((1 << idx) < N) idx++;
 	printf("%d\n", total*idx);
 
 	while (node.size()>1) {
@@ -52,11 +50,6 @@ int main() {
 		node.pop();
 		Right = node.top();
 		node.pop();
-
-		if(Left.second.first != 0)
-			tree[Left.second.second] = {{-1,-1},Left.second.first};
-		if(Right.second.first != 0)
-			tree[Right.second.second] = {{-1,-1},Right.second.first};
 
 		tree[c] = {{Left.second.second,Right.second.second},0};
 		node.push({Left.first+Right.first,{0, c++}});

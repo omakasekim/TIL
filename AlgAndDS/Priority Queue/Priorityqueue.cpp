@@ -59,7 +59,7 @@ void maxHeapify(int arr[], int idx){
 }
 
 void buildMaxHeap(int arr[]){
-	for(int i = heapsize/2; i<=1; i--){
+	for(int i = heapsize/2; i>=1; i--){
 		maxHeapify(arr,i);
 	}
 }

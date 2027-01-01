@@ -4,6 +4,8 @@
 #include <string>
 #include <sstream>
 #include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
 
 std::string toString(int &i){
 	std::stringstream ss;
@@ -19,16 +21,16 @@ void bracOrder(int i, int j, int n, int* bracket,
     if (i == j) {
         std::string temp = toString(b);
 		b++;
-        result += temp;
+        result += temp + " ";
         return;
     }
  
-    result += '(';
+    result += "( ";
     bracOrder(i, *((bracket + i * n) + j), n,
                      bracket, b);
     bracOrder(*((bracket + i * n) + j) + 1, j, n,
                      bracket, b);
-    result += ')';
+    result += ") ";
 }
  
 int matrixOrder(int p[], int n, int a)
@@ -66,7 +68,7 @@ int main()
 	int alpha = 1;
 	int A;
 	scanf("%d",&A);
-	int* arr = (int*)malloc(sizeof(int)*A+1);
+	int* arr = (int*)malloc(sizeof(int)*(A+1));
 	for(int i = 0; i < A+1; i++)
 		scanf("%d", &arr[i]);
 	int res = matrixOrder(arr, A+1, alpha);

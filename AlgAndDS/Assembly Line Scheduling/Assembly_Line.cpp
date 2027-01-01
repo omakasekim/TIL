@@ -15,7 +15,7 @@ int compare(int j, int k)
 	return j < k ? 1 : 2;
 }
 
-int AssemblyLine(int** a, int** t, int *e, int *x, int N, int** retrace)
+void AssemblyLine(int** a, int** t, int *e, int *x, int N, int** retrace)
 {
 	int T1[N], T2[N], idx;
 	

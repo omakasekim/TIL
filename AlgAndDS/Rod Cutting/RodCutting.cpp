@@ -4,8 +4,8 @@
 #include <limits.h>
 
 void RodCutting(int* arr, int len) {
-	int* rod = (int*)malloc(sizeof(int)*len+1); 
-	int* sub = (int*)malloc(sizeof(int)*len+1); 
+	int* rod = (int*)malloc(sizeof(int)*(len+1)); 
+	int* sub = (int*)malloc(sizeof(int)*(len+1)); 
 	rod[0] = 0;
 	for (int i = 1; i <= len; i++) {
 		int q = INT_MIN;
