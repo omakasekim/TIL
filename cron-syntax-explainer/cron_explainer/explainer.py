@@ -17,7 +17,7 @@ class CronSchedule:
     months: Set[int]
     days_of_week: Set[int]
     raw_expression: str
-    is_dom_wildcard: bool
+    is_dom_wildcard: bool  # the field starts with "*", as in "*" or "*/2"
     is_dow_wildcard: bool
     fields: Tuple[str, ...] = ()
     special: Optional[str] = None
@@ -35,10 +35,9 @@ class _FieldSpec:
 
 
 MAX_EXPRESSION_LENGTH = 1024
-# Any combination of month, day-of-month and day-of-week that can occur at
-# all occurs within eight years (February 29 skips 2100, 2200, 2300), so a
-# search that finds nothing within this horizon will never find anything.
-SEARCH_HORIZON_DAYS = 366 * 9
+# Dates and weekdays repeat every 400 years (146097 days, a whole number of
+# weeks), so a search that finds nothing in that time will never find anything.
+SEARCH_HORIZON_DAYS = 146_097
 
 _NUMBER = re.compile(r"[0-9]+\Z")
 _NAME = re.compile(r"[A-Z]+\Z")
@@ -50,6 +49,9 @@ class POSIXCronEngine:
     Supports step expressions, ranges, lists, month and weekday names,
     the Vixie special strings (@daily, @hourly, ...) and the POSIX
     day-of-month / day-of-week union rule with leap year compensation.
+    Steps are not part of POSIX; as in Vixie cron and cronie, a day field that
+    starts with "*" does not count as restricted for the union rule, so with
+    "*/2" in one day field both day fields have to match.
     """
     MONTH_MAP = {"JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
                  "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12}
@@ -192,8 +194,8 @@ class POSIXCronEngine:
             months=parsed[3],
             days_of_week=parsed[4],
             raw_expression=expression,
-            is_dom_wildcard=(parts[2] == "*"),
-            is_dow_wildcard=(parts[4] == "*"),
+            is_dom_wildcard=parts[2].startswith("*"),
+            is_dow_wildcard=parts[4].startswith("*"),
             fields=tuple(parts),
             special=special,
         )
@@ -208,7 +210,11 @@ class POSIXCronEngine:
                 return f"every {spec.name}"
             return f"{spec.prefix} every {spec.name}"
         if kind == "every":
-            return f"every {shape[1]} {spec.plural}"
+            text = f"every {shape[1]} {spec.plural}"
+            if spec.name in ("minute", "hour") and (spec.max_val + 1) % shape[1]:
+                # "*/45" runs at minutes 0 and 45, not every 45 minutes.
+                text += f" from {spec.name} 0 of each {'hour' if spec.name == 'minute' else 'day'}"
+            return text
         if kind == "range":
             _, start, end, step = shape
             text = f"from {spec.name} {start} through {end}"
@@ -236,8 +242,9 @@ class POSIXCronEngine:
             return "Runs once at system startup."
         clauses = [cls._describe_field(p, spec) for p, spec in zip(parts, cls.FIELD_SPECS)]
         sentence = ", ".join(clauses[:-1]) + ", and " + clauses[-1]
-        if not parts[2] == "*" and not parts[4] == "*":
-            sentence += " (either day condition is enough)"
+        if parts[2] != "*" and parts[4] != "*":
+            both = parts[2].startswith("*") or parts[4].startswith("*")
+            sentence += " (both day conditions must hold)" if both else " (either day condition is enough)"
         return f"Runs {sentence}."
 
     # --------------------------------------------------------------- recurrence
@@ -249,24 +256,29 @@ class POSIXCronEngine:
         dow_match = cron_dow in schedule.days_of_week
         if not schedule.is_dom_wildcard and not schedule.is_dow_wildcard:
             return dom_match or dow_match
-        if not schedule.is_dom_wildcard:
-            return dom_match
-        if not schedule.is_dow_wildcard:
-            return dow_match
-        return True
+        return dom_match and dow_match
 
     @classmethod
     def next_occurrences(cls, schedule: CronSchedule, start_dt: datetime.datetime,
                          count: int = 5) -> List[datetime.datetime]:
         """Calculates exact subsequent firing timestamps according to POSIX specification.
 
-        Raises ValueError for @reboot schedules and for schedules that can never
-        fire (for example "0 0 30 2 *").
+        Raises ValueError for @reboot schedules, for schedules that can never
+        fire (for example "0 0 30 2 *") and for runs after the year 9999.
         """
         if schedule.is_reboot:
             raise CronSyntaxError("@reboot has no calendar occurrences")
         if count < 0:
             raise ValueError("count must be non-negative")
+        try:
+            return cls._search(schedule, start_dt, count)
+        except OverflowError:
+            raise CronSyntaxError(
+                f"schedule {schedule.raw_expression!r} has no further run before the year 10000") from None
+
+    @classmethod
+    def _search(cls, schedule: CronSchedule, start_dt: datetime.datetime,
+                count: int) -> List[datetime.datetime]:
         tz = start_dt.tzinfo
         hours = sorted(schedule.hours)
         minutes = sorted(schedule.minutes)

@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "json-schema-infer"
-version = "0.1.0"
+version = "0.1.1"
 description = "Automatic JSON Schema generator from JSON instances"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+json-schema-infer = "json_schema_infer.cli:main"

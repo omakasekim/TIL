@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sys-metric-daemon"
-version = "0.1.0"
+version = "0.1.1"
 description = "Minimalist standalone system telemetry collector exporting Prometheus-compatible metrics"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+sys-metrics = "sys_metrics.cli:main"

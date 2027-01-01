@@ -1,6 +1,6 @@
 import math
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List
 from pra_containment.model import ControlConfiguration, RiskModel
 
 def pearson_correlation(x: List[float], y: List[float]) -> float:
@@ -40,7 +40,13 @@ def sobol_sensitivity(
     """
     Variance-based global sensitivity analysis using Saltelli-Jansen Monte Carlo estimator.
     Computes first-order indices S_i and total-effect indices S_Ti without external dependencies.
+    Both are separate estimates with their own sampling error, so for a small index S_i can come
+    out slightly above S_Ti.
     """
+    if n_samples < 2:
+        raise ValueError("n_samples must be at least 2.")
+    if model.ccf_beta > 0.0:
+        raise ValueError("Sobol indices need independent inputs; a common-cause shock (ccf_beta > 0) correlates them.")
     rng_a = random.Random(seed)
     rng_b = random.Random(seed + 100_007)
 
@@ -50,10 +56,7 @@ def sobol_sensitivity(
 
     def eval_chain(inputs: Dict[str, List[float]], idx: int) -> float:
         row = {k: inputs[k][idx] for k in inputs}
-        prod = 1.0
-        for stage in model.stages:
-            prod *= stage.evaluate_prob(row)
-        return prod
+        return model.chain_probability([stage.evaluate_prob(row) for stage in model.stages])
 
     ya = [eval_chain(inputs_a, i) for i in range(n_samples)]
     yb = [eval_chain(inputs_b, i) for i in range(n_samples)]
@@ -65,24 +68,22 @@ def sobol_sensitivity(
 
     results: Dict[str, Dict[str, float]] = {}
 
-    for i, p in enumerate(param_names):
+    for p in param_names:
         # Construct A_B(i): matrix A with column p from matrix B
         y_ab_i = []
         for row_idx in range(n_samples):
             row = {k: inputs_a[k][row_idx] for k in param_names}
             row[p] = inputs_b[p][row_idx]
-            prod = 1.0
-            for stage in model.stages:
-                prod *= stage.evaluate_prob(row)
-            y_ab_i.append(prod)
+            y_ab_i.append(model.chain_probability([stage.evaluate_prob(row) for stage in model.stages]))
 
         # Saltelli (2010) first-order estimator: S_i = (1/N * sum(y_b * (y_ab_i - y_a))) / Var(Y)
-        num_s_i = sum(yb[j] * (y_ab_i[j] - ya[j]) for j in range(n_samples)) / n_samples
+        # Subtracting the mean from y_b does not change the expectation but lowers the noise.
+        num_s_i = sum((yb[j] - mean_y) * (y_ab_i[j] - ya[j]) for j in range(n_samples)) / n_samples
         s_i = max(0.0, min(1.0, num_s_i / var_y))
 
         # Jansen (1999) total-effect estimator: S_Ti = (1 / (2*N) * sum((y_a - y_ab_i)^2)) / Var(Y)
         num_s_ti = sum((ya[j] - y_ab_i[j]) ** 2 for j in range(n_samples)) / (2.0 * n_samples)
-        s_ti = max(s_i, min(1.0, num_s_ti / var_y))
+        s_ti = min(1.0, num_s_ti / var_y)
 
         results[p] = {
             "first_order": round(s_i, 5),

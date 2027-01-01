@@ -1,7 +1,15 @@
 import math
 import re
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from collections import deque
+from dataclasses import dataclass
+from typing import Deque, Iterable, List, Optional, Tuple
+
+@dataclass
+class WindowScore:
+    window_index: int
+    event_count: int
+    z_score: Optional[float]  # None until there are enough earlier windows
+    is_anomaly: bool
 
 @dataclass
 class AnomalyPoint:
@@ -74,15 +82,24 @@ class PageHinkleyCUSUM:
 class LogAnomalyDetector:
     """
     Detects log volume and distributional anomalies using EWMA control charts,
-    Page-Hinkley CUSUM changepoint detection, and invariant template abstraction.
+    Page-Hinkley CUSUM changepoint detection, rolling z-scores, and invariant
+    template abstraction.
     """
     IP_REGEX = re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b")
     HEX_REGEX = re.compile(r"\b0x[0-9a-fA-F]+\b")
     NUM_REGEX = re.compile(r"\b[0-9]+\b")
 
-    def __init__(self, ewma_alpha: float = 0.2, l_sigma: float = 3.0, cusum_threshold: float = 15.0):
+    def __init__(self, ewma_alpha: float = 0.2, l_sigma: float = 3.0, cusum_threshold: float = 15.0,
+                 z_threshold: float = 2.5, window: int = 30, min_history: int = 5):
+        if not z_threshold > 0:
+            raise ValueError("z_threshold must be positive")
+        if not 2 <= min_history <= window:
+            raise ValueError("min_history must be at least 2 and at most window")
         self.ewma_chart = EWMAControlChart(alpha=ewma_alpha, l_sigma=l_sigma)
-        self.cusum = PageHinkleyCUSUM(threshold=cusum_threshold)
+        self.cusum_threshold = cusum_threshold
+        self.z_threshold = z_threshold
+        self.window = window
+        self.min_history = min_history
 
     @classmethod
     def extract_template(cls, log_line: str) -> str:
@@ -91,17 +108,38 @@ class LogAnomalyDetector:
         s = cls.NUM_REGEX.sub("<NUM>", s)
         return s
 
+    def evaluate_counts(self, counts: Iterable[int]) -> List[WindowScore]:
+        """
+        Scores each count against the mean and population standard deviation of
+        the (up to `window`) counts before it. The count itself is left out of
+        its own baseline: included, |z| could never exceed sqrt(n - 1), so a
+        spike in a short series would be missed. Sigma is taken as at least one
+        event, so a flat history does not divide by zero.
+        """
+        history: Deque[float] = deque(maxlen=self.window)
+        scores: List[WindowScore] = []
+        for idx, count in enumerate(counts):
+            z: Optional[float] = None
+            if len(history) >= self.min_history:
+                mean = sum(history) / len(history)
+                sigma = math.sqrt(sum((x - mean) ** 2 for x in history) / len(history))
+                z = (count - mean) / max(sigma, 1.0)
+            scores.append(WindowScore(idx, count, z, z is not None and abs(z) >= self.z_threshold))
+            history.append(float(count))
+        return scores
+
     def analyze_stream(self, series: List[int], baseline_window: int = 30) -> List[AnomalyPoint]:
         if len(series) < baseline_window:
             baseline = [float(x) for x in series]
         else:
             baseline = [float(x) for x in series[:baseline_window]]
         self.ewma_chart.fit_baseline(baseline)
+        cusum = PageHinkleyCUSUM(threshold=self.cusum_threshold)
 
-        points = []
+        points: List[AnomalyPoint] = []
         for idx, count in enumerate(series):
             ewma_val, ucl, lcl, is_ewma = self.ewma_chart.step(float(count))
-            is_cusum = self.cusum.step(float(count))
+            is_cusum = cusum.step(float(count))
             points.append(AnomalyPoint(
                 index=idx,
                 count=count,

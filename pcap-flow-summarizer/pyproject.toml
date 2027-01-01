@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pcap-flow-summarizer"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pure Python PCAP packet dissector and network conversation flow summarizer"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+pcap-flow = "pcap_flow.cli:main"

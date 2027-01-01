@@ -13,12 +13,12 @@ It requires no external dependencies (like pyOpenSSL or cryptography), operating
 - Zero Runtime Dependencies: Operates exclusively with Python standard libraries.
 - Multi-Endpoint Inspection: Scans domains, IPv4 and IPv6 addresses (`[::1]:8443`), and custom TCP ports one after another.
 - Expiration Threshold Warning: Configurable days-remaining alert threshold (e.g., 30, 45, or 60 days), applied to the earliest expiry anywhere in the presented chain.
-- Chain Checks: Issuer/subject linkage, validity of every certificate, CA basic constraints, path length limits, and signature verification for RSA PKCS#1 v1.5 (SHA-1/224/256/384/512) and ECDSA P-256/P-384, implemented with the standard library only.
+- Chain Checks: Issuer/subject linkage, validity of every certificate, CA basic constraints, path length limits, and signature verification for RSA PKCS#1 v1.5 (SHA-1/224/256/384/512) and ECDSA P-256/P-384, implemented with the standard library only. For a host, the chain is the one the server sends; Python 3.9 and older cannot read it, and there it is completed from `--cafile`.
 - Hostname Coverage: RFC 6125 style matching of SAN DNS and IP entries (single left-most wildcard label, CN only when no DNS SAN exists).
 - Expired and Untrusted Certificates Still Reported: When verification fails, the certificate is fetched again without verification so its expiry and chain are still shown, together with the verification error.
 - Local Files: Inspect PEM bundles (leaf first) or DER files with `--file`.
 - JSON Output: `--json` prints one object per target.
-- Automation and CI/CD Friendly: Returns deterministic exit codes (0 when every target is OK, 1 otherwise).
+- Automation and CI/CD Friendly: Returns deterministic exit codes (0 when every target is OK, 1 otherwise, 2 for wrong options).
 - Diagnostic Error Reporting: Captures handshake timeouts, DNS resolution failures, invalid ports, and untrusted certificate authority errors.
 - Hardened DER Parsing: Malformed, truncated or oversized input is rejected with an error row instead of a crash; lengths over 4 octets, high tag numbers, truncated or non-minimal OIDs and malformed times are refused.
 
@@ -80,7 +80,7 @@ tests/fixtures/expired_chain.pem EXPIRED    -539d        old.example.test       
 cert-sentinel --file tests/fixtures/ec_chain.pem --json
 ```
 
-Each object contains `host`, `port`, `status`, `error`, `common_name`, `organization`, `issuer`, `serial_number`, `signature_algorithm`, `san`, `not_before`, `not_after`, `days_remaining`, `is_expired`, `clock_skew_warning`, `hostname_match`, `verify_error`, `chain_not_after`, `chain_days_remaining`, `chain` (per certificate: `subject`, `issuer`, `not_after`, `days_remaining`, `is_ca`, `signature_algorithm`, `signature_valid`) and `chain_issues`. `signature_valid` is `null` when the issuer is not in the presented chain or the algorithm (for example RSA-PSS or Ed25519) is not supported.
+Each object contains `host`, `port`, `status`, `error`, `common_name`, `organization`, `issuer`, `serial_number`, `signature_algorithm`, `san`, `not_before`, `not_after`, `days_remaining`, `is_expired`, `clock_skew_warning`, `hostname_match`, `verify_error`, `chain_not_after`, `chain_days_remaining`, `chain` (per certificate: `subject`, `issuer`, `not_after`, `days_remaining`, `is_ca`, `signature_algorithm`, `signature_valid`) and `chain_issues`. In an `ERROR` object, `days_remaining` and `is_expired` are `null`. `signature_valid` is `null` when the issuer is not in the presented chain or the algorithm (for example RSA-PSS or Ed25519) is not supported.
 
 ### Options
 
@@ -103,7 +103,9 @@ from cert_sentinel import CertificateChecker
 checker = CertificateChecker(timeout=5.0)
 info = checker.check_host("example.com", 443)
 
-if info.is_expired:
+if info.error:
+    print(f"Could not check {info.hostname}: {info.error}")
+elif info.is_expired:
     print(f"Alert: Certificate for {info.hostname} expired {abs(info.days_remaining)} days ago!")
 elif info.days_remaining < 30:
     print(f"Warning: {info.hostname} certificate expires in {info.days_remaining} days.")

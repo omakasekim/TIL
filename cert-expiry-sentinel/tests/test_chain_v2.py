@@ -329,6 +329,69 @@ class TestFilesAndCli(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(out.count("ERROR"), 2)
 
+    def test_cafile_that_cannot_be_used(self):
+        for path in ("/nonexistent/ca.pem", __file__):
+            with self.assertRaises(SystemExit) as caught:
+                run_cli(["--cafile", path, "localhost:1"])
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_error_row_is_not_called_expired(self):
+        _, out, _ = run_cli(["bad:port", "--json"])
+        report = json.loads(out)[0]
+        self.assertEqual((report["status"], report["is_expired"]), ("ERROR", None))
+
+    def test_certificate_text_cannot_forge_rows(self):
+        der = fixture("leaf.der").replace(b"leaf.example.test", b"x\n\x1b[2Jok OK 999d ", 1)
+        self.assertEqual(len(der), len(fixture("leaf.der")))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "a.der")
+            with open(path, "wb") as fh:
+                fh.write(der)
+            _, out, _ = run_cli(["--file", path])
+        self.assertIn("x\\n\\x1b[2Jok OK 999d", out)
+        self.assertNotIn("\x1b", out)
+
+
+class TestUncommonInput(unittest.TestCase):
+    def test_malformed_san_is_an_error(self):
+        good = fixture("leaf.der")
+        entry = b"\x82\x11leaf.example.test"
+        self.assertIn(entry, good)
+        for bad in (b"\x82\x11le\xfff.example.test", b"\x87\x11leaf.example.test", b"\x82\x7fleaf.example.test"):
+            with self.subTest(bad=bad[:5]):
+                with self.assertRaises(ValueError):
+                    parse_certificate(good.replace(entry, bad))
+
+    def test_international_host_names(self):
+        self.assertTrue(hostname_matches("bücher.example", ["xn--bcher-kva.example"]))
+        self.assertTrue(hostname_matches("www.BÜCHER.example", ["*.xn--bcher-kva.example"]))
+        self.assertFalse(hostname_matches("bucher.example", ["xn--bcher-kva.example"]))
+        self.assertFalse(hostname_matches("ü" * 80 + ".example", ["*.example"]))
+
+    def test_compressed_ec_keys(self):
+        checked = 0
+        for cert, issuer in zip(parsed("ec_chain.pem"), parsed("ec_chain.pem")[1:]):
+            curve = CURVES[issuer.public_key["curve"]]
+            point = issuer.public_key["point"]
+            short = bytes([2 + point[-1] % 2]) + point[1:1 + curve.size]
+            self.assertEqual(curve.decode_point(short), curve.decode_point(point))
+            other = bytes([short[0] ^ 1]) + short[1:]
+            hash_name = {"ecdsa-with-SHA256": "sha256", "ecdsa-with-SHA384": "sha384"}[cert.signature_algorithm_name]
+            self.assertTrue(verify_ecdsa(curve, short, hash_name, cert.tbs_raw, cert.signature))
+            self.assertFalse(verify_ecdsa(curve, other, hash_name, cert.tbs_raw, cert.signature))
+            checked += 1
+        self.assertGreater(checked, 0)
+        no_root = next(x for x in range(2, 50) if pow(x ** 3 - 3 * x + CURVES["P-256"].b, (CURVES["P-256"].p - 1) // 2,
+                                                       CURVES["P-256"].p) != 1)
+        with self.assertRaises(ValueError):
+            CURVES["P-256"].decode_point(b"\x02" + no_root.to_bytes(32, "big"))
+
+    def test_trusted_certificate_block(self):
+        der = fixture("leaf.der")
+        body = base64.encodebytes(der + b"\x30\x03\x0c\x01x")
+        pem = b"-----BEGIN TRUSTED CERTIFICATE-----\n" + body + b"-----END TRUSTED CERTIFICATE-----\n"
+        self.assertEqual(load_certificates(pem), [der])
+
 
 @unittest.skipUnless(OPENSSL, "openssl not installed")
 class TestLiveHandshake(unittest.TestCase):
@@ -408,6 +471,11 @@ class TestLiveHandshake(unittest.TestCase):
         self.assertEqual(info.chain_days_remaining, 1)  # the CA expires first
         self.assertEqual(info.status(30), "WARN")
         self.assertEqual(info.status(0), "OK")
+
+    def test_chain_sent_by_the_server_is_read_without_cafile(self):
+        info = CertificateChecker(timeout=5).check_host("localhost", self.serve("good"))
+        self.assertEqual([link.subject for link in info.chain], ["CN=localhost", "CN=Live Test CA"])
+        self.assertEqual(info.chain_days_remaining, 1)
 
     def test_untrusted_still_reports_expiry(self):
         port = self.serve("soon")

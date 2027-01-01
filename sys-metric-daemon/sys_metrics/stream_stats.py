@@ -1,5 +1,4 @@
 import math
-from typing import Optional, Tuple
 
 class WelfordAccumulator:
     """
@@ -32,10 +31,23 @@ class WelfordAccumulator:
     def std_dev(self) -> float:
         return math.sqrt(self.variance())
 
+    def skewness(self) -> float:
+        """Population skewness m3 / m2^1.5; 0 if all values are equal."""
+        return math.sqrt(self.count) * self.M3 / self.M2 ** 1.5 if self.M2 > 0 else 0.0
+
+    def kurtosis(self) -> float:
+        """Population excess kurtosis m4 / m2^2 - 3, which is 0 for a normal
+        distribution; 0 if all values are equal."""
+        return self.count * self.M4 / self.M2 ** 2 - 3.0 if self.M2 > 0 else 0.0
+
 class PageHinkleyDetector:
     """
     Sequential Page-Hinkley cumulative sum (CUSUM) test for detecting
-    abrupt changepoints and mean shifts in system telemetry streams.
+    abrupt upward shifts of the mean in system telemetry streams.
+
+    add(x) returns True while the values have exceeded their exponentially
+    weighted mean (weight alpha on the past) by more than threshold in total,
+    after delta is taken off each. A downward shift is not reported.
     """
     def __init__(self, delta: float = 0.05, threshold: float = 15.0, alpha: float = 0.99):
         self.delta = delta

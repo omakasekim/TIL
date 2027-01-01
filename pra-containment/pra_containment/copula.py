@@ -1,6 +1,6 @@
 import math
 import random
-from typing import List, Tuple
+from typing import List
 
 def cholesky(A: List[List[float]]) -> List[List[float]]:
     """Cholesky-Banachiewicz decomposition of a symmetric positive-definite matrix A = L * L^T."""
@@ -29,12 +29,19 @@ class GaussianCopula:
     marginals through the standard normal CDF.
     """
     def __init__(self, corr_matrix: List[List[float]]):
+        for i, row in enumerate(corr_matrix):
+            if len(row) != len(corr_matrix) or abs(row[i] - 1.0) > 1e-12:
+                raise ValueError("Correlation matrix must be square with ones on the diagonal.")
+            if any(abs(row[j] - corr_matrix[j][i]) > 1e-12 for j in range(i)):
+                raise ValueError("Correlation matrix must be symmetric.")
         self.corr_matrix = corr_matrix
         self.dim = len(corr_matrix)
         self.cholesky_l = cholesky(self.corr_matrix)
 
     @classmethod
     def exchangeable(cls, dim: int, rho: float) -> "GaussianCopula":
+        if dim < 2:
+            raise ValueError("An exchangeable copula needs at least 2 dimensions.")
         if not (-1.0 / (dim - 1) < rho < 1.0):
             raise ValueError(f"Correlation rho={rho} must satisfy -1/(dim-1) < rho < 1 for positive definiteness.")
         corr = [[rho if i != j else 1.0 for j in range(dim)] for i in range(dim)]

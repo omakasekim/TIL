@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jwt-audit-toolkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Offline JWT debugger and vulnerability scanner for algorithm confusion and weak secrets"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+jwt-audit = "jwt_audit.cli:main"

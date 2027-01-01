@@ -4,7 +4,7 @@ Space-efficient probabilistic set filter with binary persistence.
 
 ## Overview
 
-A Bloom Filter is a space-efficient probabilistic data structure used to test whether an element is a member of a set. False positive matches are possible, but false negatives are impossible. `bloom-filter-cli` provides an implementation supporting configurable false-positive boundaries and bytearray serialization.
+A Bloom Filter is a space-efficient probabilistic data structure used to test whether an element is a member of a set. False positive matches are possible, but false negatives are impossible as long as you remove only items that were added. `bloom-filter-cli` provides an implementation supporting configurable false-positive boundaries and bytearray serialization.
 
 ## Mathematical Formulation
 
@@ -22,8 +22,8 @@ Where $h_1(x)$ is the first 64 bits of the item's SHA-256 digest and $h_2(x)$ is
 
 - Optimal Parameter Derivation: Calculates minimal bit allocation based on capacity and target error rate.
 - Kirsch-Mitzenmacher Double-Hashing: Derives $k$ independent hash functions without computing $k$ separate digests.
-- Counting Filter: 4-bit counters (saturating at 15) allow removal as well as insertion.
-- Binary Persistence: Checksummed file format with atomic saves; corrupt or forged files are rejected.
+- Counting Filter: 4-bit counters (saturating at 15) allow removal as well as insertion. Removing an item that was never added, but tests as present by chance, lowers counters of other items and can make those test as absent.
+- Binary Persistence: Checksummed file format with atomic saves; corrupt or malformed files are rejected. The checksum (CRC-32) finds accidental damage and does not prove who wrote a file.
 - Merging and Cardinality Estimates: Union of compatible filters and a Swamidass-Baldi estimate of distinct items.
 - Zero Dependencies: Pure Python standard library implementation.
 
@@ -62,11 +62,11 @@ bloom-filter check all.cbf zed alice --json
 | `create FILE [--capacity N] [--fp-rate P] [--force]` | Create an empty filter file; refuses to overwrite without `--force` | 0, or 2 on error |
 | `add FILE [ITEM ...] [--stdin]` | Add items (one per line with `--stdin`) | 0, or 2 on error |
 | `check FILE [ITEM ...] [--stdin] [--json]` | Membership test | 0 if every item may be present, 1 if any is absent |
-| `remove FILE [ITEM ...] [--stdin] [--json]` | Decrement counters for each item | 0 if every item was present, 1 otherwise |
+| `remove FILE [ITEM ...] [--stdin] [--json]` | Decrement counters for each item | 0 if every item tested as present, 1 otherwise |
 | `stats FILE [--json]` | Parameters, fill ratio, saturated counters, cardinality estimate | 0 |
 | `merge OUT IN IN... [--force]` | Union of filters with the same counter and hash count | 0, or 2 if incompatible |
 
-Corrupt, truncated or foreign files, invalid parameters and missing items all produce `error: ...` on stderr and exit status 2.
+`check` and `remove` print one line for each item given, in order; an item given twice to `remove` is removed twice. Corrupt, truncated or foreign files, invalid parameters and missing items all produce `error: ...` on stderr and exit status 2.
 
 ### File format
 

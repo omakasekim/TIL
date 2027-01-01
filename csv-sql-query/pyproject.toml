@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csv-sql-query"
-version = "0.1.0"
+version = "0.1.1"
 description = "Direct ANSI SQL query executor over CSV and TSV files via in-memory SQLite"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+csv-sql = "csv_sql.cli:main"

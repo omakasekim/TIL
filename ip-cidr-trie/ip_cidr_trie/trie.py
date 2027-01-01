@@ -1,5 +1,5 @@
+import ipaddress
 import socket
-import struct
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -19,34 +19,38 @@ class PatriciaTrie:
     Practical Algorithm to Retrieve Information Coded in Alphanumeric (Patricia Trie).
     Implements radix path compression for high-throughput longest prefix matching (LPM)
     across both IPv4 (32-bit) and IPv6 (128-bit) routing tables,
-    plus route aggregation (CIDR supernetting).
+    plus route aggregation (CIDR supernetting). Each address family has a tree
+    of its own, so an IPv4 rule never matches an IPv6 address.
     """
     def __init__(self):
-        self.root = PatriciaNode(bit_prefix="")
+        self.root = PatriciaNode(bit_prefix="")  # IPv4
+        self.root_v6 = PatriciaNode(bit_prefix="")
+
+    def _root(self, max_bits: int) -> PatriciaNode:
+        return self.root if max_bits == 32 else self.root_v6
 
     @staticmethod
     def ip_to_bitstring(ip_str: str) -> Tuple[str, int]:
-        """Converts an IPv4 or IPv6 address to its full bit representation."""
-        if ":" in ip_str:
-            raw = socket.inet_pton(socket.AF_INET6, ip_str)
-            bits = "".join(f"{b:08b}" for b in raw)
-            return bits, 128
-        else:
-            raw = socket.inet_pton(socket.AF_INET, ip_str)
-            bits = "".join(f"{b:08b}" for b in raw)
-            return bits, 32
+        """Converts an IPv4 or IPv6 address to its full bit representation.
+        Raises ValueError if it is neither."""
+        family = socket.AF_INET6 if ":" in ip_str else socket.AF_INET
+        try:
+            raw = socket.inet_pton(family, ip_str)
+        except OSError as exc:
+            raise ValueError(f"invalid IP address {ip_str!r}") from exc
+        return "".join(f"{b:08b}" for b in raw), len(raw) * 8
 
     def insert(self, cidr: str, value: Any = True):
-        if "/" in cidr:
-            ip_str, p_len_str = cidr.split("/", 1)
-            p_len = int(p_len_str)
-        else:
-            ip_str = cidr
-            p_len = 128 if ":" in cidr else 32
-
+        """Adds a rule, or replaces the value of an equal one. Address bits after
+        the prefix length are ignored. Raises ValueError for an invalid CIDR."""
+        ip_str, slash, p_len_str = cidr.partition("/")
         full_bits, max_bits = self.ip_to_bitstring(ip_str)
-        prefix_bits = full_bits[:p_len]
-        self._insert_bits(self.root, prefix_bits, value)
+        p_len = max_bits
+        if slash:
+            if not (p_len_str.isascii() and p_len_str.isdigit()) or int(p_len_str) > max_bits:
+                raise ValueError(f"invalid prefix length in {cidr!r} (0 to {max_bits})")
+            p_len = int(p_len_str)
+        self._insert_bits(self._root(max_bits), full_bits[:p_len], value)
 
     def _insert_bits(self, node: PatriciaNode, bits: str, value: Any):
         if not bits:
@@ -91,8 +95,8 @@ class PatriciaTrie:
                 split_node.is_terminal = True
 
     def find_longest_prefix(self, ip_str: str) -> Optional[Any]:
-        full_bits, _ = self.ip_to_bitstring(ip_str)
-        curr = self.root
+        full_bits, max_bits = self.ip_to_bitstring(ip_str)
+        curr = self._root(max_bits)
         last_match = curr.value if curr.is_terminal else None
         offset = 0
 
@@ -113,8 +117,10 @@ class PatriciaTrie:
 
     @classmethod
     def aggregate_routes(cls, cidrs: List[str]) -> List[str]:
-        """Performs route summarization / supernetting across adjacent subnets."""
-        import ipaddress
+        """Performs route summarization / supernetting across adjacent subnets.
+        Returns the IPv4 networks first, then the IPv6 ones."""
         nets = [ipaddress.ip_network(c, strict=False) for c in cidrs]
-        collapsed = ipaddress.collapse_addresses(nets)
-        return [str(net) for net in collapsed]
+        return [str(net) for version in (4, 6)
+                for net in ipaddress.collapse_addresses(n for n in nets if n.version == version)]
+
+RadixTrie = PatriciaTrie

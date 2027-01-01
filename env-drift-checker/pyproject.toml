@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "env-drift-checker"
-version = "0.1.0"
+version = "0.1.1"
 description = "Detects secret drift and missing variables between environment templates and runtime configs"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+env-drift = "env_drift.cli:main"

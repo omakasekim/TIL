@@ -10,7 +10,7 @@ from cron_explainer.cli import main as cli_main
 
 
 def brute_force(schedule, start, count):
-    """Reference implementation: test every minute one at a time."""
+    """Reference implementation: test every minute of every matching day."""
     out = []
     curr = start.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
     limit = curr + datetime.timedelta(days=366 * 2)
@@ -20,14 +20,12 @@ def brute_force(schedule, start, count):
         dow = cron_dow in schedule.days_of_week
         if not schedule.is_dom_wildcard and not schedule.is_dow_wildcard:
             day_ok = dom or dow
-        elif not schedule.is_dom_wildcard:
-            day_ok = dom
-        elif not schedule.is_dow_wildcard:
-            day_ok = dow
         else:
-            day_ok = True
-        if (day_ok and curr.month in schedule.months and curr.hour in schedule.hours
-                and curr.minute in schedule.minutes):
+            day_ok = dom and dow
+        if not (day_ok and curr.month in schedule.months):
+            curr = curr.replace(hour=0, minute=0) + datetime.timedelta(days=1)
+            continue
+        if curr.hour in schedule.hours and curr.minute in schedule.minutes:
             out.append(curr)
         curr += datetime.timedelta(minutes=1)
     return out
@@ -128,6 +126,13 @@ class TestParsing(unittest.TestCase):
             POSIXCronEngine.parse(None)
 
 
+class TestUnevenSteps(unittest.TestCase):
+    def test_steps_that_restart(self):
+        self.assertIn("every 45 minutes from minute 0 of each hour,", explain_cron("*/45 * * * *"))
+        self.assertIn("every 5 hours from hour 0 of each day,", explain_cron("0 */5 * * *"))
+        self.assertIn("Runs every 15 minutes, every 6 hours,", explain_cron("*/15 */6 * * *"))
+
+
 class TestRecurrence(unittest.TestCase):
     def test_impossible_schedule_raises_instead_of_looping(self):
         s = POSIXCronEngine.parse("0 0 30 2 *")
@@ -141,6 +146,33 @@ class TestRecurrence(unittest.TestCase):
         s = POSIXCronEngine.parse("0 0 29 2 *")
         runs = POSIXCronEngine.next_occurrences(s, datetime.datetime(2096, 3, 1), count=1)
         self.assertEqual(runs, [datetime.datetime(2104, 2, 29)])
+
+    def test_step_over_all_days_needs_both_day_fields(self):
+        # cronie and Vixie cron: a field that starts with "*" is not "restricted".
+        start = datetime.datetime(2027, 1, 1)
+        runs = POSIXCronEngine.next_occurrences(POSIXCronEngine.parse("0 0 */2 * MON"), start, 4)
+        self.assertEqual([(r.month, r.day) for r in runs], [(1, 11), (1, 25), (2, 1), (2, 15)])
+        runs = POSIXCronEngine.next_occurrences(POSIXCronEngine.parse("0 0 13 * */5"), start, 3)
+        # */5 stands for Sunday and Friday.
+        thirteenths = [datetime.date(y, m, 13) for y in (2027, 2028) for m in range(1, 13)]
+        self.assertEqual([r.date() for r in runs], [d for d in thirteenths if d.isoweekday() in (5, 7)][:3])
+        self.assertIn("both day conditions must hold", explain_cron("0 0 */2 * MON"))
+        self.assertIn("either day condition is enough", explain_cron("0 0 1 * MON"))
+
+    def test_rare_date_is_found(self):
+        # Monday February 1 or 29: up to 12 years apart around 2100.
+        run = POSIXCronEngine.next_occurrences(
+            POSIXCronEngine.parse("0 0 */28 2 1"), datetime.datetime(2088, 2, 2), 1)[0]
+        day = datetime.date(2088, 2, 3)
+        while not (day.month == 2 and day.day in (1, 29) and day.weekday() == 0):
+            day += datetime.timedelta(days=1)
+        self.assertEqual(run.date(), day)
+
+    def test_end_of_the_calendar(self):
+        s = POSIXCronEngine.parse("0 0 * * *")
+        for start in (datetime.datetime(9999, 12, 31, 12), datetime.datetime(9999, 12, 31, 23, 59)):
+            with self.assertRaisesRegex(CronSyntaxError, "year 10000"):
+                POSIXCronEngine.next_occurrences(s, start, 1)
 
     def test_count_zero_and_negative(self):
         s = POSIXCronEngine.parse("* * * * *")

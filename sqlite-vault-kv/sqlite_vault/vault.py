@@ -3,7 +3,11 @@ import hmac
 import os
 import sqlite3
 import time
-from typing import Dict, List, Optional, Tuple
+from contextlib import contextmanager
+from typing import Iterator, List, Optional, Tuple
+
+class VaultError(ValueError):
+    """Wrong passphrase, changed data, or a file that is not a vault."""
 
 class HKDF:
     """
@@ -36,15 +40,45 @@ class HKDF:
 class EncryptedVault:
     """
     Zero-dependency transactional SQLite key-value vault.
-    Implements RFC 5869 HKDF key derivation, CTR-SHA256 authenticated encryption,
-    and atomic passphrase rotation.
+    Implements RFC 5869 HKDF key derivation, CTR-SHA256 encryption with an
+    HMAC-SHA256 tag (encrypt-then-MAC), and atomic passphrase rotation.
+    Key names are stored in the clear.
     """
     CURRENT_VERSION = 1
+    BAD_ENTRY = "Cryptographic verification failed: invalid passphrase or tampered ciphertext"
 
     def __init__(self, db_path: str, passphrase: str):
         self.db_path = db_path
         self.passphrase = passphrase.encode("utf-8")
+        self._passphrase_checked = False
         self._init_db()
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Connection that is always closed; database errors become a VaultError."""
+        try:
+            conn = sqlite3.connect(self.db_path, isolation_level=None)
+            try:
+                # Overwrite replaced data, so that old ciphertexts do not stay in the file.
+                conn.execute("PRAGMA secure_delete=ON")
+                yield conn
+            finally:
+                conn.close()
+        except sqlite3.Error as exc:
+            raise VaultError(f"Cannot use vault file {self.db_path}: {exc}") from exc
+
+    @contextmanager
+    def _write_transaction(self) -> Iterator[sqlite3.Connection]:
+        """Keeps other writers out from the start, and is undone on any error."""
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
 
     def _derive_keys(self, salt: bytes, key_name: str) -> Tuple[bytes, bytes]:
         # PBKDF2 stretching to prevent brute force
@@ -55,8 +89,12 @@ class EncryptedVault:
         return enc_key, mac_key
 
     def _init_db(self):
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute("PRAGMA journal_mode=WAL")
+        with self._connection() as conn:
+            if conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+                # Vaults of version 0.1.0 kept recent changes in a second file.
+                conn.execute("PRAGMA journal_mode=DELETE").fetchone()
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vault'").fetchone():
+                return
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS vault (
                     key TEXT PRIMARY KEY,
@@ -67,86 +105,98 @@ class EncryptedVault:
                     updated_at REAL NOT NULL
                 )
             """)
-            conn.commit()
 
     @staticmethod
     def _keystream_xor(data: bytes, key: bytes, nonce: bytes) -> bytes:
-        keystream = b""
-        counter = 0
-        while len(keystream) < len(data):
-            ctr_block = counter.to_bytes(4, "big")
-            keystream += hashlib.sha256(key + nonce + ctr_block).digest()
-            counter += 1
-        return bytes([b ^ k for b, k in zip(data, keystream[:len(data)])])
+        prefix = hashlib.sha256(key + nonce)
+        blocks = []
+        for counter in range((len(data) + 31) // 32):
+            block = prefix.copy()
+            block.update(counter.to_bytes(4, "big"))
+            blocks.append(block.digest())
+        keystream = b"".join(blocks)[:len(data)]
+        return (int.from_bytes(data, "big") ^ int.from_bytes(keystream, "big")).to_bytes(len(data), "big")
 
-    def set(self, key: str, value: str):
+    def _seal(self, key: str, value: str) -> Tuple[bytes, bytes, bytes]:
+        """Returns (salt, nonce + ciphertext, tag), with a fresh salt and nonce on every call."""
         salt = os.urandom(16)
         nonce = os.urandom(16)
         enc_key, mac_key = self._derive_keys(salt, key)
-        val_bytes = value.encode("utf-8")
+        payload = nonce + self._keystream_xor(value.encode("utf-8"), enc_key, nonce)
+        return salt, payload, hmac.new(mac_key, salt + payload, hashlib.sha256).digest()
 
-        ct = self._keystream_xor(val_bytes, enc_key, nonce)
-        payload = nonce + ct
-        tag = hmac.new(mac_key, salt + payload, hashlib.sha256).digest()
+    def _open(self, key: str, salt: bytes, payload: bytes, tag: bytes, version: int) -> str:
+        if version != self.CURRENT_VERSION:
+            raise VaultError(f"Entry has unsupported format version {version}")
+        if not all(isinstance(part, bytes) for part in (salt, payload, tag)) or len(payload) < 16:
+            raise VaultError("Corrupt vault entry")
+        enc_key, mac_key = self._derive_keys(salt, key)
+        computed_tag = hmac.new(mac_key, salt + payload, hashlib.sha256).digest()
+        if not hmac.compare_digest(tag, computed_tag):
+            raise VaultError(self.BAD_ENTRY)
+        return self._keystream_xor(payload[16:], enc_key, payload[:16]).decode("utf-8")
 
-        now = time.time()
-        with sqlite3.connect(self.db_path) as conn:
+    def _check_passphrase(self, conn: sqlite3.Connection) -> None:
+        """
+        Refuses a passphrase that opens none of the oldest entries: a mistyped
+        one would otherwise write entries that the right one cannot read.
+        """
+        if self._passphrase_checked:
+            return
+        rows = conn.execute(
+            "SELECT key, salt, ciphertext, tag, version FROM vault ORDER BY updated_at, key LIMIT 3").fetchall()
+        for row in rows:
+            try:
+                self._open(*row)
+                break
+            except VaultError:
+                continue
+        else:
+            if rows:
+                raise VaultError(self.BAD_ENTRY)
+        self._passphrase_checked = bool(rows)
+
+    def set(self, key: str, value: str):
+        sealed = self._seal(key, value)
+        with self._write_transaction() as conn:
+            self._check_passphrase(conn)
             conn.execute(
                 """
                 INSERT OR REPLACE INTO vault (key, salt, ciphertext, tag, version, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (key, salt, payload, tag, self.CURRENT_VERSION, now),
+                (key, *sealed, self.CURRENT_VERSION, time.time()),
             )
-            conn.commit()
 
     def get(self, key: str) -> Optional[str]:
-        with sqlite3.connect(self.db_path) as conn:
-            cur = conn.execute("SELECT salt, ciphertext, tag FROM vault WHERE key = ?", (key,))
-            row = cur.fetchone()
-            if not row:
-                return None
-            salt, payload, tag = row
-            if len(payload) < 16:
-                raise ValueError("Corrupt vault payload: insufficient length for nonce")
-            nonce = payload[:16]
-            ct = payload[16:]
-
-            enc_key, mac_key = self._derive_keys(salt, key)
-            computed_tag = hmac.new(mac_key, salt + payload, hashlib.sha256).digest()
-            if not hmac.compare_digest(tag, computed_tag):
-                raise ValueError("Cryptographic verification failed: invalid passphrase or tampered ciphertext")
-
-            decrypted = self._keystream_xor(ct, enc_key, nonce)
-            return decrypted.decode("utf-8")
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT key, salt, ciphertext, tag, version FROM vault WHERE key = ?", (key,)).fetchone()
+        return None if row is None else self._open(*row)
 
     def rekey(self, new_passphrase: str):
-        """Atomically re-encrypts all vault entries under a new master passphrase."""
-        keys = self.list_keys()
-        items = {}
-        for k in keys:
-            items[k] = self.get(k)
-
-        # Temporarily switch passphrase and update in single transaction
-        self.passphrase = new_passphrase.encode("utf-8")
-        with sqlite3.connect(self.db_path) as conn:
-            for k, val in items.items():
-                if val is not None:
-                    salt = os.urandom(16)
-                    nonce = os.urandom(16)
-                    enc_key, mac_key = self._derive_keys(salt, k)
-                    val_bytes = val.encode("utf-8")
-                    ct = self._keystream_xor(val_bytes, enc_key, nonce)
-                    payload = nonce + ct
-                    tag = hmac.new(mac_key, salt + payload, hashlib.sha256).digest()
-                    now = time.time()
-                    conn.execute(
-                        "UPDATE vault SET salt = ?, ciphertext = ?, tag = ?, updated_at = ? WHERE key = ?",
-                        (salt, payload, tag, now, k),
-                    )
-            conn.commit()
+        """
+        Atomically re-encrypts all vault entries under a new master passphrase.
+        When an entry cannot be read, nothing changes. The old passphrase still
+        opens copies of the file that were made before.
+        """
+        new_vault = EncryptedVault.__new__(EncryptedVault)
+        new_vault.passphrase = new_passphrase.encode("utf-8")
+        with self._write_transaction() as conn:
+            rows = conn.execute("SELECT key, salt, ciphertext, tag, version FROM vault").fetchall()
+            for row in rows:
+                sealed = new_vault._seal(row[0], self._open(*row))
+                conn.execute(
+                    "UPDATE vault SET salt = ?, ciphertext = ?, tag = ?, updated_at = ? WHERE key = ?",
+                    (*sealed, time.time(), row[0]),
+                )
+        self.passphrase = new_vault.passphrase
+        self._passphrase_checked = bool(rows)
+        with self._connection() as conn:
+            # Drops free pages, where version 0.1.0 left old ciphertexts.
+            conn.execute("VACUUM")
 
     def list_keys(self) -> List[str]:
-        with sqlite3.connect(self.db_path) as conn:
-            cur = conn.execute("SELECT key FROM vault ORDER BY key ASC")
-            return [r[0] for r in cur.fetchall()]
+        with self._connection() as conn:
+            self._check_passphrase(conn)
+            return [r[0] for r in conn.execute("SELECT key FROM vault ORDER BY key ASC")]

@@ -8,12 +8,12 @@ import ssl
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Tuple
 
-from .asn1 import ParsedCertificate, format_name, parse_certificate
+from .asn1 import ASN1Parser, ParsedCertificate, format_name, parse_certificate
 from .crypto import verify_signature
 
 _EPOCH_MIN = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
 _PEM_RE = re.compile(
-    rb"-----BEGIN (?:X509 |TRUSTED )?CERTIFICATE-----(.*?)-----END (?:X509 |TRUSTED )?CERTIFICATE-----",
+    rb"-----BEGIN (X509 |TRUSTED )?CERTIFICATE-----(.*?)-----END (?:X509 |TRUSTED )?CERTIFICATE-----",
     re.S)
 MAX_CHAIN_LENGTH = 16
 MAX_FILE_SIZE = 4 << 20
@@ -83,7 +83,7 @@ class CertInfo:
             "not_before": ts(self.not_before),
             "not_after": ts(self.not_after),
             "days_remaining": None if self.error else self.days_remaining,
-            "is_expired": self.is_expired,
+            "is_expired": None if self.error else self.is_expired,
             "clock_skew_warning": self.clock_skew_warning,
             "hostname_match": self.hostname_match,
             "verify_error": self.verify_error,
@@ -107,11 +107,15 @@ def load_certificates(data: bytes) -> List[bytes]:
     blocks = _PEM_RE.findall(data)
     if blocks:
         ders = []
-        for block in blocks[:MAX_CHAIN_LENGTH + 1]:
+        for kind, block in blocks[:MAX_CHAIN_LENGTH + 1]:
             try:
-                ders.append(base64.b64decode(b"".join(block.split()), validate=True))
+                der = base64.b64decode(b"".join(block.split()), validate=True)
             except binascii.Error as exc:
                 raise ValueError(f"invalid base64 in PEM block: {exc}") from exc
+            if kind == b"TRUSTED " and der:
+                # OpenSSL puts its own trust settings after the certificate.
+                der = ASN1Parser.read_element(der, 0)[3]
+            ders.append(der)
         if len(ders) > MAX_CHAIN_LENGTH:
             raise ValueError(f"more than {MAX_CHAIN_LENGTH} certificates in bundle")
         return ders
@@ -129,6 +133,12 @@ def hostname_matches(hostname: str, san_list: Sequence[str], common_name: str = 
     host = hostname.strip().rstrip(".").lower()
     if host.startswith("[") and host.endswith("]"):
         host = host[1:-1]
+    if not host.isascii():
+        try:
+            # Certificates hold the "xn--" form, which is also what is sent to the server.
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return False
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
@@ -321,6 +331,18 @@ class CertificateChecker:
             cur = nxt[1]
         return chain
 
+    @staticmethod
+    def _presented_chain(ssock: ssl.SSLSocket) -> List[bytes]:
+        """Certificates sent by the server, or nothing when this Python cannot tell."""
+        getter = getattr(ssock, "get_unverified_chain", None)  # Python 3.13 and later
+        if getter:
+            return [bytes(c) for c in getter()]
+        # Python 3.10 to 3.12 have the same call one level down.
+        getter = getattr(getattr(ssock, "_sslobj", None), "get_unverified_chain", None)
+        if getter is None:
+            return []
+        return [ssl.PEM_cert_to_DER_cert(c.public_bytes()) for c in getter() or []]
+
     def _handshake(self, context: ssl.SSLContext, hostname: str, port: int) -> Tuple[bytes, List[bytes]]:
         # Never negotiate below TLS 1.2, also for the unverified second fetch.
         context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -329,12 +351,8 @@ class CertificateChecker:
                 der_cert = ssock.getpeercert(binary_form=True)
                 if not der_cert:
                     raise ValueError("Peer did not provide a binary DER certificate")
-                getter = getattr(ssock, "get_unverified_chain", None)
-                if getter:
-                    chain = [bytes(c) for c in getter()]
-                else:
-                    chain = self._chain_from_cafile(der_cert)
-                return der_cert, chain or [der_cert]
+                chain = self._presented_chain(ssock) or self._chain_from_cafile(der_cert)
+                return der_cert, chain
 
     def check_host(self, hostname: str, port: int = 443) -> CertInfo:
         verify_error = None

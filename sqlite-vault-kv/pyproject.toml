@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sqlite-vault-kv"
-version = "0.1.0"
+version = "0.1.1"
 description = "Lightweight encrypted key-value store backed by SQLite with PBKDF2 and HMAC authentication"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+vault-kv = "sqlite_vault.cli:main"

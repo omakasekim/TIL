@@ -38,6 +38,12 @@ def _label(info: CertInfo) -> str:
     return f"{host}:{info.port}"
 
 
+def _clean(text: str) -> str:
+    """Certificate text as one harmless line: control characters are shown as escapes."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape", "backslashreplace").decode("ascii")
+                   for c in text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="cert-expiry-sentinel",
@@ -55,7 +61,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not args.hosts and not args.file:
         parser.error("give at least one host or --file")
-    checker = CertificateChecker(timeout=args.timeout, cafile=args.cafile)
+    try:
+        checker = CertificateChecker(timeout=args.timeout, cafile=args.cafile)
+    except OSError as exc:  # missing file, or no certificate in it
+        parser.error(f"cannot use --cafile {args.cafile}: {exc}")
 
     results = []
     for item in args.hosts:
@@ -78,12 +87,12 @@ def main(argv=None):
     print("-" * 95)
     for info in results:
         if info.error:
-            print(f"{_label(info):<30} {'ERROR':<10} {'N/A':<12} {'N/A':<25} {info.error}")
+            print(f"{_label(info):<30} {'ERROR':<10} {'N/A':<12} {'N/A':<25} {_clean(info.error)}")
             continue
         status = info.status(args.warn_days)
         exp_str = info.not_after.strftime("%Y-%m-%d %H:%M UTC")
         print(f"{_label(info):<30} {status:<10} {str(info.days_remaining) + 'd':<12} "
-              f"{info.common_name[:24]:<25} {exp_str}")
+              f"{_clean(info.common_name)[:24]:<25} {exp_str}")
         notes = []
         if info.verify_error:
             notes.append(f"verification failed: {info.verify_error}")
@@ -94,7 +103,7 @@ def main(argv=None):
                          f"({info.chain_not_after:%Y-%m-%d})")
         notes.extend(info.chain_issues)
         for note in notes:
-            print(f"    - {note}")
+            print(f"    - {_clean(note)}")
 
     return 1 if has_warnings else 0
 

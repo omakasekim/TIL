@@ -10,7 +10,7 @@ from .model import (
 )
 from .sensitivity import compute_quantiles_table, sobol_sensitivity
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = [
     "Stage",
     "ControlConfiguration",

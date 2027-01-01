@@ -9,8 +9,9 @@ When developing microservices, frontend applications, or agentic workflows, exte
 ## Features
 
 - Pure Standard Library: Built on Python's `http.server` without external frameworks (like Flask or FastAPI).
-- JSON Declarative Routing: Define status codes, response headers, and JSON response bodies in a single file.
-- Fast Local Mocking: Binds instantly to localhost ports for automated integration testing.
+- JSON Declarative Routing: Define status codes, response headers, and JSON response bodies in a single file, or inline on the command line.
+- Path Parameters: `/users/{id}` or `/users/{id:[0-9]+}`; `{id}` inside a body string is replaced by the value from the URL.
+- Fast Local Mocking: Binds to `127.0.0.1` only and answers requests concurrently, for automated integration testing.
 
 ## Installation
 
@@ -38,6 +39,20 @@ Output:
 {"status": "healthy"}
 ```
 
+`--routes` takes inline JSON (text that starts with `{`) or the path of a JSON file. `--port 0` picks a free port and prints it. Ctrl+C stops the server with exit status 0; bad routes or a port in use print `error: ...` and exit with status 2.
+
+Each route is an object with optional `status` (200 to 599, default 200), `headers` and `body` (any JSON value, default `{}`). A route answers every HTTP method in the same way; the first route that matches wins, and an unknown path gets 404.
+
+```json
+{
+  "/v1/users/{id:[0-9]+}": {
+    "status": 200,
+    "headers": {"X-Request-Id": "demo"},
+    "body": {"id": "{id}", "username": "alice"}
+  }
+}
+```
+
 ## Python API Usage
 
 ```python
@@ -51,8 +66,10 @@ routes = {
 }
 
 server = MockServer(routes, port=9000)
-# server.run()
+server.run()  # serves until interrupted
 ```
+
+In a test, call `httpd = server.create_server()` and run `httpd.serve_forever()` in a thread. `MockServer(..., latency_mean_ms=50, chaos_fail_rate=0.1)` adds a random delay with a 50 ms mean (exponential distribution) and answers about one request in ten with status 500.
 
 ## Running Tests
 

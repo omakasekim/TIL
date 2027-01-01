@@ -91,8 +91,17 @@ class Curve:
         return self._to_affine(R)
 
     def decode_point(self, data: bytes) -> Tuple[int, int]:
+        if len(data) == 1 + self.size and data[0] in (0x02, 0x03):
+            x = int.from_bytes(data[1:], "big")
+            # p % 4 == 3 for both curves, so this power is a square root if there is one.
+            y = pow(x * x * x + self.a * x + self.b, (self.p + 1) // 4, self.p)
+            if y % 2 != data[0] % 2:
+                y = self.p - y
+            if x >= self.p or not self.on_curve((x, y)):
+                raise ValueError("EC public key is not on the curve")
+            return (x, y)
         if len(data) != 1 + 2 * self.size or data[0] != 0x04:
-            raise ValueError("only uncompressed EC points are supported")
+            raise ValueError("unknown EC point encoding")
         x = int.from_bytes(data[1:1 + self.size], "big")
         y = int.from_bytes(data[1 + self.size:], "big")
         if not (0 <= x < self.p and 0 <= y < self.p) or not self.on_curve((x, y)):

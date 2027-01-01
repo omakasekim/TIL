@@ -60,21 +60,21 @@ def cmd_add(args):
 
 def cmd_check(args):
     bf = BloomFilter.load(args.file)
-    results = {item: bf.contains(item) for item in _items(args)}
+    results = [(item, bf.contains(item)) for item in _items(args)]
     _emit(args, {"file": args.file,
-                 "results": [{"item": k, "maybe_present": v} for k, v in results.items()]},
-          [f"{'maybe' if v else 'absent'}\t{k}" for k, v in results.items()])
-    return 0 if all(results.values()) else 1
+                 "results": [{"item": k, "maybe_present": v} for k, v in results]},
+          [f"{'maybe' if v else 'absent'}\t{k}" for k, v in results])
+    return 0 if all(v for _, v in results) else 1
 
 
 def cmd_remove(args):
     bf = BloomFilter.load(args.file)
-    results = {item: bf.remove(item) for item in _items(args)}
+    results = [(item, bf.remove(item)) for item in _items(args)]
     bf.save(args.file)
     _emit(args, {"file": args.file,
-                 "results": [{"item": k, "removed": v} for k, v in results.items()]},
-          [f"{'removed' if v else 'absent'}\t{k}" for k, v in results.items()])
-    return 0 if all(results.values()) else 1
+                 "results": [{"item": k, "removed": v} for k, v in results]},
+          [f"{'removed' if v else 'absent'}\t{k}" for k, v in results])
+    return 0 if all(v for _, v in results) else 1
 
 
 def cmd_stats(args):

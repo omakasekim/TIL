@@ -81,6 +81,16 @@ class TestProperties(unittest.TestCase):
         fp = sum(bf.contains(f"outsider-{i}") for i in range(probes))
         self.assertLess(fp / probes, 0.02)
 
+    def test_reported_rate_follows_the_counters(self):
+        bf = CountingBloomFilter(1000, 0.01)
+        for _ in range(5000):
+            bf.add("same")
+        self.assertLess(bf.theoretical_fp_rate(), 1e-9)
+        for i in range(2000):
+            bf.add(f"in{i}")
+        hits = sum(bf.contains(f"out{i}") for i in range(10000))
+        self.assertAlmostEqual(bf.theoretical_fp_rate(), hits / 10000, delta=0.02)
+
     def test_remove_restores_counters(self):
         bf = CountingBloomFilter(capacity=500, false_positive_rate=0.01)
         bf.add("keep")
@@ -184,6 +194,9 @@ class TestSerialization(unittest.TestCase):
             with self.subTest(case=name):
                 with self.assertRaises(BloomFormatError):
                     CountingBloomFilter.from_bytes(forge(fields, payload))
+        # One counter leaves no step for the second hash.
+        with self.assertRaises(BloomFormatError):
+            CountingBloomFilter.from_bytes(forge((MAGIC, 1, 1, 0, 1, 10, 0.01, 0), b"\x01"))
         # Odd counter count: the unused high nibble of the last byte must be zero.
         with self.assertRaises(BloomFormatError):
             CountingBloomFilter.from_bytes(forge((MAGIC, 1, 3, 0, 63, 10, 0.01, 0),
@@ -233,6 +246,24 @@ class TestCli(unittest.TestCase):
         self.assertEqual(stats["items_added"], 3)
         self.assertEqual(stats["capacity"], 500)
 
+    def test_repeated_items_are_reported_one_by_one(self):
+        run_cli(["create", self.path])
+        run_cli(["add", self.path, "a"])
+        self.assertEqual(run_cli(["remove", self.path, "a", "a"])[:2], (1, "removed\ta\nabsent\ta\n"))
+        self.assertEqual(run_cli(["check", self.path, "a", "a"])[:2], (1, "absent\ta\nabsent\ta\n"))
+
+    @unittest.skipUnless(os.name == "posix", "needs POSIX permissions and links")
+    def test_saving_keeps_permissions_and_links(self):
+        run_cli(["create", self.path])
+        os.chmod(self.path, 0o640)
+        link = os.path.join(self.tmp.name, "link.cbf")
+        os.symlink("set.cbf", link)
+        self.assertEqual(run_cli(["add", link, "zed"])[0], 0)
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(run_cli(["check", self.path, "zed"])[0], 0)
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o640)
+        self.assertEqual(sorted(os.listdir(self.tmp.name)), ["link.cbf", "set.cbf"])
+
     def test_merge(self):
         other = os.path.join(self.tmp.name, "other.cbf")
         out_path = os.path.join(self.tmp.name, "merged.cbf")
@@ -260,6 +291,11 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 2)
         code, _, err = run_cli(["create", self.path + "2", "--fp-rate", "2"])
         self.assertEqual(code, 2)
+        for options in (["--capacity", "1" + "0" * 400],
+                        ["--capacity", str(1 << 65), "--fp-rate", "0.9999999999999999"]):
+            code, _, err = run_cli(["create", self.path + "2", *options])
+            self.assertEqual(code, 2)
+            self.assertIn("error: capacity", err)
 
 
 if __name__ == "__main__":

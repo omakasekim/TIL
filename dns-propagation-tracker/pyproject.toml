@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dns-propagation-tracker"
-version = "0.1.0"
+version = "0.1.1"
 description = "Multi-resolver DNS query tool comparing resolution across global public resolvers"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+dns-track = "dns_tracker.cli:main"

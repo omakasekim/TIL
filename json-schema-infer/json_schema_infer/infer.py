@@ -1,5 +1,6 @@
-import json
-from typing import Any, Dict, List, Set, Union
+import math
+import re
+from typing import Any, Dict, Iterable, List
 
 
 class TypeLattice:
@@ -18,69 +19,101 @@ class TypeLattice:
         return "anyOf"
 
 
+UUID_REGEX = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.IGNORECASE)
+URI_REGEX = re.compile(
+    r"[a-z][a-z0-9+.-]*://(?:[a-z0-9._~:/?#\[\]@!$&'()*+,;=-]|%[0-9a-f]{2})+", re.IGNORECASE)
+EMAIL_REGEX = re.compile(
+    r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+    r"@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+", re.IGNORECASE)
+
+
+def infer_format(text: str) -> str:
+    """The JSON Schema format that text has, or '' if none is recognised."""
+    if UUID_REGEX.fullmatch(text):
+        return "uuid"
+    if URI_REGEX.fullmatch(text):
+        return "uri"
+    if EMAIL_REGEX.fullmatch(text):
+        return "email"
+    return ""
+
+
+def join_schemas(schemas: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    The least schema made by infer_schema that accepts whatever any of the given
+    ones accepts. {} stands for 'no value seen' (the items of an empty array)
+    and is the neutral element. Each type appears at most once in an anyOf.
+    """
+    merged: Dict[str, Dict[str, Any]] = {}  # one variant for each type, in order of appearance
+    for schema in schemas:
+        for variant in schema.get("anyOf", [schema] if schema else []):
+            kind = variant["type"]
+            for known in merged:
+                if TypeLattice.unify_types(known, kind) != "anyOf":
+                    merged[known] = _join_same_type(merged[known], variant)
+                    break
+            else:
+                merged[kind] = variant
+    variants = list(merged.values())
+    if not variants:
+        return {}
+    return variants[0] if len(variants) == 1 else {"anyOf": variants}
+
+
+def _join_same_type(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
+    kind = TypeLattice.unify_types(a["type"], b["type"])
+    out: Dict[str, Any] = {"type": kind}
+    if kind in ("integer", "number"):
+        if "minimum" in a and "minimum" in b:
+            out["minimum"] = min(a["minimum"], b["minimum"])
+            out["maximum"] = max(a["maximum"], b["maximum"])
+    elif kind == "string":
+        # A format holds only if every string has it.
+        if "format" in a and a["format"] == b.get("format"):
+            out["format"] = a["format"]
+    elif kind == "array":
+        out["items"] = join_schemas([a["items"], b["items"]])
+    elif kind == "object":
+        properties = dict(a["properties"])
+        for name, schema in b["properties"].items():
+            properties[name] = join_schemas([properties[name], schema]) if name in properties else schema
+        out["properties"] = properties
+        out["required"] = sorted(set(a["required"]) & set(b["required"]))
+    return out
+
+
 def infer_schema(data: Any, track_bounds: bool = True) -> Dict[str, Any]:
+    """
+    Infers a draft-07 schema that accepts data. The elements of an array are
+    joined into one 'items' schema: bounds cover all numbers, and an object
+    property is required only if every object in the array has it.
+    Raises TypeError for a value that JSON cannot hold.
+    """
     if data is None:
         return {"type": "null"}
     elif isinstance(data, bool):
         return {"type": "boolean"}
-    elif isinstance(data, int):
-        schema = {"type": "integer"}
-        if track_bounds:
-            schema["minimum"] = data
-            schema["maximum"] = data
-        return schema
-    elif isinstance(data, float):
-        schema = {"type": "number"}
+    elif isinstance(data, (int, float)):
+        schema: Dict[str, Any] = {"type": "integer" if isinstance(data, int) else "number"}
+        if schema["type"] == "number" and not math.isfinite(data):
+            raise ValueError(f"JSON has no number for {data}")
         if track_bounds:
             schema["minimum"] = data
             schema["maximum"] = data
         return schema
     elif isinstance(data, str):
         schema = {"type": "string"}
-        if "@" in data and "." in data and " " not in data:
-            schema["format"] = "email"
-        elif data.startswith("http://") or data.startswith("https://"):
-            schema["format"] = "uri"
-        elif len(data) == 36 and data.count("-") == 4:
-            schema["format"] = "uuid"
+        fmt = infer_format(data)
+        if fmt:
+            schema["format"] = fmt
         return schema
-    elif isinstance(data, list):
-        if not data:
-            return {"type": "array", "items": {}}
-        item_schemas = [infer_schema(x, track_bounds=track_bounds) for x in data]
-        
-        # Check if all items share the exact same primitive type
-        types = [s.get("type") for s in item_schemas]
-        if all(t == types[0] and t is not None for t in types):
-            merged_items = {"type": types[0]}
-            if types[0] in ["integer", "number"] and track_bounds:
-                mins = [s["minimum"] for s in item_schemas if "minimum" in s]
-                maxs = [s["maximum"] for s in item_schemas if "maximum" in s]
-                if mins and maxs:
-                    merged_items["minimum"] = min(mins)
-                    merged_items["maximum"] = max(maxs)
-            elif types[0] == "string":
-                formats = {s.get("format") for s in item_schemas if "format" in s}
-                if len(formats) == 1:
-                    merged_items["format"] = list(formats)[0]
-            return {"type": "array", "items": merged_items}
-
-        # Deduplicate anyOf schemas
-        unique_schemas = []
-        seen = []
-        for s in item_schemas:
-            rep = json.dumps(s, sort_keys=True)
-            if rep not in seen:
-                seen.append(rep)
-                unique_schemas.append(s)
-        return {"type": "array", "items": {"anyOf": unique_schemas}}
+    elif isinstance(data, (list, tuple)):
+        items: List[Dict[str, Any]] = [infer_schema(x, track_bounds=track_bounds) for x in data]
+        return {"type": "array", "items": join_schemas(items)}
     elif isinstance(data, dict):
-        properties = {}
-        for k, v in data.items():
-            properties[k] = infer_schema(v, track_bounds=track_bounds)
         return {
             "type": "object",
-            "properties": properties,
-            "required": sorted(list(data.keys())),
+            "properties": {k: infer_schema(v, track_bounds=track_bounds) for k, v in data.items()},
+            "required": sorted(data),
         }
-    return {"type": "any"}
+    raise TypeError(f"not a JSON value: {type(data).__name__}")

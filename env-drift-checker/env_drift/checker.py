@@ -24,23 +24,40 @@ class EnvDriftChecker:
     Audits environment variables against reference templates using
     semantic type lattices and cross-variable dependency constraints.
     """
-    ENV_VAR_REGEX = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+    ENV_VAR_REGEX = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)$", re.DOTALL)
+    COMMENT_REGEX = re.compile(r"\s#.*$", re.DOTALL)
+    # A quoted value may span lines and be followed by a comment. Inside double
+    # quotes a backslash escapes the next character.
+    QUOTED_REGEX = re.compile(
+        r"""\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')[^\S\n]*(?:\s\#[^\n]*)?(?=\n|$)""", re.DOTALL)
 
     @classmethod
     def parse_env_file(cls, path: Path) -> Dict[str, str]:
-        if not path.exists():
-            return {}
+        """
+        Reads KEY=value lines, with or without 'export'. A '#' after a space
+        starts a comment unless it is inside quotes. The text is UTF-8, or
+        UTF-16 if it starts with a byte order mark. Raises OSError if the file
+        cannot be read.
+        """
+        data = path.read_bytes()
+        encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+        text = data.decode(encoding, errors="replace").replace("\r\n", "\n")
         vars_dict = {}
-        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            m = cls.ENV_VAR_REGEX.match(line)
+        pos = 0
+        while pos < len(text):
+            end = text.find("\n", pos)
+            if end < 0:
+                end = len(text)
+            m = cls.ENV_VAR_REGEX.match(text[pos:end])
             if m:
-                val = m.group(2).strip()
-                if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == chr(39) and val[-1] == chr(39))):
-                    val = val[1:-1]
+                quoted = cls.QUOTED_REGEX.match(text, pos + m.start(2))
+                if quoted:
+                    val = quoted.group(1) if quoted.group(1) is not None else quoted.group(2)
+                    end = quoted.end()
+                else:
+                    val = cls.COMMENT_REGEX.sub("", m.group(2)).strip()
                 vars_dict[m.group(1)] = val
+            pos = end + 1
         return vars_dict
 
     @classmethod
@@ -62,17 +79,13 @@ class EnvDriftChecker:
 
         # Type lattice verification
         mismatches: List[TypeMismatch] = []
-        for k in (tpl_keys & tgt_keys):
+        for k in sorted(tpl_keys & tgt_keys):
             tpl_val = tpl[k]
             tgt_val = tgt[k]
             if tpl_val and tgt_val:
-                exp_type = TypeLattice.infer(tpl_val)
-                act_type = TypeLattice.infer(tgt_val)
-                if exp_type != act_type:
-                    # Allow PORT to count as INTEGER
-                    if exp_type == SemanticType.PORT and act_type == SemanticType.INTEGER:
-                        continue
-                    mismatches.append(TypeMismatch(k, exp_type, act_type, tgt_val))
+                if not TypeLattice.accepts(tpl_val, tgt_val):
+                    mismatches.append(
+                        TypeMismatch(k, TypeLattice.infer(tpl_val), TypeLattice.infer(tgt_val), tgt_val))
 
         # Relational dependency check: if key X is truthy or present, keys [Y, Z] must be present
         dep_violations: List[str] = []

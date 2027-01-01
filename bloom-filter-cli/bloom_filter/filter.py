@@ -1,8 +1,9 @@
 import hashlib
 import math
 import os
+import secrets
+import shutil
 import struct
-import tempfile
 import zlib
 from typing import Dict, List, Union
 
@@ -17,6 +18,7 @@ _HEADER = struct.Struct(">4sBBHQQdQ")
 _CRC = struct.Struct(">I")
 MAX_COUNTERS = 1 << 31  # 1 GiB of nibble counters
 MAX_HASHES = 255
+MAX_U64 = (1 << 64) - 1  # largest capacity and count that the header can hold
 COUNTER_MAX = 15
 
 
@@ -37,6 +39,8 @@ class CountingBloomFilter:
     def __init__(self, capacity: int = 10_000, false_positive_rate: float = 0.01):
         if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
             raise ValueError("capacity must be a positive integer")
+        if capacity > MAX_U64:
+            raise ValueError(f"capacity must not exceed {MAX_U64}")
         if not isinstance(false_positive_rate, (int, float)) or isinstance(false_positive_rate, bool):
             raise ValueError("false_positive_rate must be a number")
         if not (0.0 < false_positive_rate < 1.0) or not math.isfinite(false_positive_rate):
@@ -158,11 +162,10 @@ class CountingBloomFilter:
     # --------------------------------------------------------- statistics
 
     def theoretical_fp_rate(self) -> float:
-        """Computes instantaneous false positive probability based on current occupancy."""
-        if self.count == 0:
-            return 0.0
-        exponent = -1.0 * (self.k * self.count) / self.m
-        return (1.0 - math.exp(exponent)) ** self.k
+        """Computes instantaneous false positive probability based on current occupancy:
+        the chance that k random counters are all non-zero. Adding an item again
+        does not change it."""
+        return (self.nonzero_counters() / self.m) ** self.k
 
     def nonzero_counters(self) -> int:
         return sum(bytes(self.storage).translate(_NONZERO_TABLE))
@@ -199,7 +202,7 @@ class CountingBloomFilter:
 
     def to_bytes(self) -> bytes:
         header = _HEADER.pack(MAGIC, FORMAT_VERSION, self.k, 0, self.m,
-                              self.capacity, self.fp_rate, self.count)
+                              self.capacity, self.fp_rate, min(self.count, MAX_U64))
         body = header + bytes(self.storage)
         return body + _CRC.pack(zlib.crc32(body) & 0xFFFFFFFF)
 
@@ -215,7 +218,7 @@ class CountingBloomFilter:
             raise BloomFormatError(f"unsupported format version {version}")
         if reserved != 0:
             raise BloomFormatError("reserved header field is not zero")
-        if not 1 <= m <= MAX_COUNTERS:
+        if not 2 <= m <= MAX_COUNTERS:
             raise BloomFormatError(f"counter count {m} out of range")
         if k < 1:
             raise BloomFormatError("hash count must be at least 1")
@@ -246,13 +249,16 @@ class CountingBloomFilter:
         return bf
 
     def save(self, path: str) -> None:
-        """Atomically writes the filter to path."""
-        directory = os.path.dirname(os.path.abspath(path))
-        fd, tmp = tempfile.mkstemp(prefix=".bloom-", dir=directory)
+        """Atomically writes the filter to path. A symbolic link is followed, and
+        a file that exists keeps its permissions."""
+        target = os.path.realpath(path)
+        tmp = os.path.join(os.path.dirname(target), f".bloom-{secrets.token_hex(8)}")
         try:
-            with os.fdopen(fd, "wb") as fh:
+            with open(tmp, "xb") as fh:
                 fh.write(self.to_bytes())
-            os.replace(tmp, path)
+            if os.path.exists(target):
+                shutil.copymode(target, tmp)
+            os.replace(tmp, target)
         except BaseException:
             if os.path.exists(tmp):
                 os.unlink(tmp)

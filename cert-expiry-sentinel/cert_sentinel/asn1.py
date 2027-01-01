@@ -214,6 +214,24 @@ class ASN1Parser:
         return raw.decode("utf-8", errors="replace")
 
     @classmethod
+    def general_names(cls, raw: bytes) -> List[str]:
+        """DNS names and IP addresses of a SAN extension value. Raises ValueError when malformed."""
+        names: List[str] = []
+        seq, end, _ = cls.expect(raw, 0, ASN1Tag.SEQUENCE)
+        if end != len(raw):
+            raise ValueError("Trailing data after subjectAltName")
+        for tag, val, _ in cls.children(seq):
+            if tag == 0x82:  # dNSName
+                if not val.isascii():
+                    raise ValueError("Non-ASCII bytes in a dNSName")
+                names.append(val.decode("ascii"))
+            elif tag == 0x87:  # iPAddress
+                if len(val) not in (4, 16):
+                    raise ValueError(f"iPAddress entry of {len(val)} bytes")
+                names.append(str(ipaddress.ip_address(val)))
+        return names
+
+    @classmethod
     def parse_san_extension(cls, raw: bytes) -> List[str]:
         """Parses raw GeneralNames sequence inside Subject Alternative Name (SAN) extension."""
         names: List[str] = []
@@ -351,7 +369,7 @@ def _parse_extensions(raw_value: bytes, cert_fields: dict) -> None:
             raise ValueError(f"Duplicate extension {oid}")
         cert_fields["extensions"][oid] = critical
         if oid == "2.5.29.17":
-            cert_fields["san_list"] = ASN1Parser.parse_san_extension(nval)
+            cert_fields["san_list"] = ASN1Parser.general_names(nval)
         elif oid == "2.5.29.19":
             bc, _, _ = ASN1Parser.expect(nval, 0, ASN1Tag.SEQUENCE)
             for btag, bval, _ in ASN1Parser.children(bc):

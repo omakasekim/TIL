@@ -1,13 +1,14 @@
 import os
 import shutil
-import time
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 from .stream_stats import PageHinkleyDetector, WelfordAccumulator
 
 class MetricCollector:
     """
     Real-time system telemetry collector with online EWMA smoothing,
     streaming variance estimators, and Page-Hinkley saturation detection.
+    These three describe the samples that one collector has taken so far, one
+    for each call of get_load_metrics.
     """
     def __init__(self, ewma_alpha: float = 0.3):
         self.ewma_alpha = ewma_alpha

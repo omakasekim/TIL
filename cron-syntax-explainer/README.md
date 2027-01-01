@@ -9,11 +9,11 @@ UNIX cron syntax (e.g., `*/15 9-17 * * 1-5`) is compact but prone to misinterpre
 ## Features
 
 - 5-Field Parsing: Decomposes minute, hour, day-of-month, month, and day-of-week fields.
-- Step Values: Explains step intervals (e.g., `*/10` -> `every 10 minutes`).
+- Step Values: Explains step intervals (e.g., `*/10` -> `every 10 minutes`, and `*/45` -> `every 45 minutes from minute 0 of each hour`, as it runs at minutes 0 and 45).
 - Ranges and Lists: Accurately articulates ranges (`9-17` -> `from hour 9 through 17`) and comma-separated lists.
 - Names and Sunday as 7: Month (`JAN`-`DEC`) and weekday (`SUN`-`SAT`) names in any case, including inside ranges; `7` means Sunday in values and ranges (`5-7`).
 - Special Strings: `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight`, `@hourly` and `@reboot`.
-- Next Run Prediction: Lists upcoming run times using the POSIX rule that a restricted day-of-month and a restricted day-of-week match if either matches; schedules that can never fire (such as `0 0 30 2 *`) are reported instead of looping forever.
+- Next Run Prediction: Lists upcoming run times using the POSIX rule that a restricted day-of-month and a restricted day-of-week match if either matches. As in Vixie cron and cronie, a day field that starts with `*`, such as `*/2`, does not count as restricted: `0 0 */2 * MON` runs on Mondays with an odd date. Schedules that can never fire (such as `0 0 30 2 *`) are reported instead of looping forever.
 - Strict Validation: Out-of-range values, reversed ranges, zero or oversized steps, empty list elements, non-ASCII digits and expressions over 1024 characters raise `CronSyntaxError` (a `ValueError` subclass).
 - Zero Dependencies: Pure Python standard library implementation.
 

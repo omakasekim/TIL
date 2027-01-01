@@ -4,9 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "git-squash-helper"
-version = "0.1.0"
+version = "0.1.1"
 description = "Conventional commit generator and branch squash assistant for clean atomic PR histories"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 dependencies = []
+
+[project.scripts]
+git-squash = "git_squash.cli:main"

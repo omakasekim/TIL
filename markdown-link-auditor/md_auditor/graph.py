@@ -22,29 +22,41 @@ class TarjanSCC:
                 self._strongconnect(node)
         return [scc for scc in self.sccs if len(scc) > 1]
 
-    def _strongconnect(self, u: str):
+    def _enter(self, u: str):
         self.indices[u] = self.index
         self.lowlink[u] = self.index
         self.index += 1
         self.stack.append(u)
         self.on_stack[u] = True
 
-        for v in self.adj.get(u, set()):
-            if v not in self.indices:
-                self._strongconnect(v)
-                self.lowlink[u] = min(self.lowlink[u], self.lowlink[v])
-            elif self.on_stack[v]:
-                self.lowlink[u] = min(self.lowlink[u], self.indices[v])
-
-        if self.lowlink[u] == self.indices[u]:
-            scc = []
-            while True:
-                w = self.stack.pop()
-                self.on_stack[w] = False
-                scc.append(w)
-                if w == u:
+    def _strongconnect(self, root: str):
+        # Explicit stack instead of recursion: a long chain of "next page"
+        # links would exceed the recursion limit.
+        self._enter(root)
+        work = [(root, iter(self.adj.get(root, ())))]
+        while work:
+            u, neighbours = work[-1]
+            for v in neighbours:
+                if v not in self.indices:
+                    self._enter(v)
+                    work.append((v, iter(self.adj.get(v, ()))))
                     break
-            self.sccs.append(scc)
+                if self.on_stack[v]:
+                    self.lowlink[u] = min(self.lowlink[u], self.indices[v])
+            else:
+                work.pop()
+                if work:
+                    parent = work[-1][0]
+                    self.lowlink[parent] = min(self.lowlink[parent], self.lowlink[u])
+                if self.lowlink[u] == self.indices[u]:
+                    scc = []
+                    while True:
+                        w = self.stack.pop()
+                        self.on_stack[w] = False
+                        scc.append(w)
+                        if w == u:
+                            break
+                    self.sccs.append(scc)
 
 class DocumentationGraph:
     """
