@@ -91,6 +91,7 @@ class PaxosCluster:
     _round_counter: int = 0
     _active_leader: Optional[int] = None
     _leader_ballot: Optional[Ballot] = None
+    _leader_values: Dict[int, str] = field(default_factory=dict)  # slot -> value sent under _leader_ballot
 
     def __post_init__(self) -> None:
         if not self.acceptors:
@@ -151,7 +152,9 @@ class PaxosCluster:
         return None
 
     def elect_multi_paxos_leader(self, leader_id: int) -> bool:
-        """Run Phase 1 once for Multi-Paxos leader election."""
+        """Run Phase 1 once for Multi-Paxos leader election. A crashed node cannot win."""
+        if not self.acceptors[leader_id].alive:
+            return False
         ballot = self.next_ballot(leader_id)
         self.total_rtts += 1
         promises = 0
@@ -170,15 +173,24 @@ class PaxosCluster:
             return False
         self._active_leader = leader_id
         self._leader_ballot = ballot
+        self._leader_values = {}
         # Replay any previously accepted slots under the new leader ballot
         for s, (_, av) in sorted(recovered.items()):
             self.propose_multi_paxos(s, av)
         return True
 
     def propose_multi_paxos(self, slot: int, value: str) -> Optional[str]:
-        """Steady-state Multi-Paxos: skip Phase 1 and commit in 1 RTT."""
-        if self._leader_ballot is None:
+        """Steady-state Multi-Paxos: skip Phase 1 and commit in 1 RTT.
+
+        A ballot may carry only one value per slot, so a slot this leader already
+        proposed keeps its first value, and that value is what gets returned. A
+        crashed leader sends nothing and returns None.
+        """
+        if self._leader_ballot is None or self._active_leader is None:
             raise RuntimeError("No Multi-Paxos leader elected")
+        if not self.acceptors[self._active_leader].alive:
+            return None
+        value = self._leader_values.setdefault(slot, value)
         self.total_rtts += 1
         accepts = 0
         for acc in self.acceptors:

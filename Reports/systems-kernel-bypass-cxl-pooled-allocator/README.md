@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart LR
-    APP["User-Space Workload (Skewed Zipf Accesses)"] --> LOCAL["Local DRAM Tier (85 ns)"]
+    APP["User-Space Workload (Skewed Hot/Cold Accesses)"] --> LOCAL["Local DRAM Tier (85 ns)"]
     APP -->|Direct CXL.mem Load/Store| POOL["CXL 3.0 Type-3 Shared Slab Pool (210 ns)"]
     POOL -->|Async Epoch Promotion| LOCAL
     POOL --- H2["Host 2 / Host 3 / Host 4 Dynamic Slab Leases"]
@@ -31,7 +31,9 @@ python3 -W error -m unittest discover -s Reports/systems-kernel-bypass-cxl-poole
 
 ## 3. Benchmark Results & Visual Analysis
 
-### 3.1 Effective Memory Access Latency Across Local DRAM Working-Set Ratios (6,000 Zipf Accesses)
+### 3.1 Effective Memory Access Latency Across Local DRAM Working-Set Ratios (6,000 Accesses, 85% to the Hottest 25% of Pages)
+
+Simulated with the fixed latencies above. Background promotion copies are not charged to any access.
 
 | Local DRAM Ratio | Static Partition Avg (ns) | Kernel Fault Migrate Avg (ns) | Kernel-Bypass CXL Avg (ns) | Kernel-Bypass CXL p99 (ns) |
 | :--- | ---: | ---: | ---: | ---: |

@@ -10,8 +10,12 @@ Implements:
    invariant prod(IS) * prod(WS) == prod(RS) * prod(FS) over F_p at a
    Fiat-Shamir random challenge (gamma, alpha).
 3. zkVM Continuations: partitions long execution traces into fixed-cycle
-   segments (shards), commits to inter-segment register/PC state digests,
-   and aggregates cross-segment memory-checking grand products in parallel.
+   segments (shards) that carry register/PC digests of their first and last state
+   and a commitment to their memory log, and aggregates the per-segment grand
+   products.
+
+The receipts are computed in the clear: the SNARK that would prove each segment's
+instructions and products is not modelled.
 """
 
 from __future__ import annotations
@@ -45,7 +49,8 @@ class TraceStep:
     cycle: int
     pc: int
     op: str
-    regs_hash: str
+    start_hash: str  # PC and registers before the step
+    regs_hash: str  # PC and registers after the step
     mem_read: MemTuple | None
     mem_write: MemTuple | None
 
@@ -55,13 +60,16 @@ def hash_state(pc: int, regs: Sequence[int]) -> str:
     return h.hexdigest()[:16]
 
 
+INITIAL_REGS = (0, 1, 7, 0)  # r0=acc, r3=tmp; r1 and r2 are not used by the program
+
+
 def execute_zkvm_program(num_iters: int, mem_size: int = 16) -> Tuple[List[TraceStep], List[MemTuple], List[MemTuple]]:
     """Execute a stateful memory-intensive loop program on the toy zkVM.
 
-    Program computes a running prefix-sum and XOR-hash across RAM[0..mem_size-1]
-    for `num_iters` iterations, producing dense reads and writes.
+    Program folds RAM[0..mem_size-1] into a running 16-bit sum and writes it back for
+    `num_iters` iterations, producing dense reads and writes.
     """
-    regs = [0, 1, 7, 0]  # r0=acc, r1=idx, r2=stride, r3=tmp
+    regs = list(INITIAL_REGS)
     mem = [i * 3 + 1 for i in range(mem_size)]
     ts = [0] * mem_size
 
@@ -69,6 +77,7 @@ def execute_zkvm_program(num_iters: int, mem_size: int = 16) -> Tuple[List[Trace
     trace: List[TraceStep] = []
     cycle = 0
     pc = 0
+    state = hash_state(pc, regs)
 
     for step_idx in range(num_iters):
         addr = step_idx % mem_size
@@ -84,11 +93,13 @@ def execute_zkvm_program(num_iters: int, mem_size: int = 16) -> Tuple[List[Trace
                 cycle=cycle,
                 pc=pc,
                 op="LOAD",
+                start_hash=state,
                 regs_hash=hash_state(pc + 1, regs),
                 mem_read=MemTuple(addr, old_val, old_ts),
                 mem_write=MemTuple(addr, old_val, new_ts),
             )
         )
+        state = trace[-1].regs_hash
         pc += 1
 
         # 2. ADD/MIX r0 = (r0 + r3 + step_idx) mod 65536
@@ -99,11 +110,13 @@ def execute_zkvm_program(num_iters: int, mem_size: int = 16) -> Tuple[List[Trace
                 cycle=cycle,
                 pc=pc,
                 op="MIX",
+                start_hash=state,
                 regs_hash=hash_state(pc + 1, regs),
                 mem_read=None,
                 mem_write=None,
             )
         )
+        state = trace[-1].regs_hash
         pc += 1
 
         # 3. STORE [addr], r0
@@ -118,11 +131,13 @@ def execute_zkvm_program(num_iters: int, mem_size: int = 16) -> Tuple[List[Trace
                 cycle=cycle,
                 pc=pc,
                 op="STORE",
+                start_hash=state,
                 regs_hash=hash_state(0, regs),
                 mem_read=MemTuple(addr, prev_val, prev_ts),
                 mem_write=MemTuple(addr, regs[0], store_ts),
             )
         )
+        state = trace[-1].regs_hash
         pc = 0
 
     final_set = [MemTuple(addr=a, val=mem[a], ts=ts[a]) for a in range(mem_size)]
@@ -142,8 +157,24 @@ def grand_product(tuples: Sequence[MemTuple], alpha: int, gamma: int) -> int:
     return acc
 
 
-def derive_mem_challenges(tag: str) -> Tuple[int, int]:
-    d = hashlib.sha256(tag.encode()).digest()
+def commit_tuples(*sets: Sequence[MemTuple]) -> str:
+    h = hashlib.sha256()
+    for tuples in sets:
+        h.update(f"[{len(tuples)}]".encode())
+        for t in tuples:
+            h.update(f"{t.addr},{t.val},{t.ts};".encode())
+    return h.hexdigest()
+
+
+def derive_mem_challenges(
+    log_commits: Sequence[str], init_set: Sequence[MemTuple], final_set: Sequence[MemTuple]
+) -> Tuple[int, int]:
+    """Challenges for all segments, bound to every tuple of every memory log.
+
+    With challenges known in advance, a false read could be balanced by a second one.
+    """
+    h = hashlib.sha256("|".join([*log_commits, commit_tuples(init_set, final_set)]).encode())
+    d = h.digest()
     alpha = (int.from_bytes(d[:8], "big") % (MOD - 2)) + 2
     gamma = (int.from_bytes(d[8:16], "big") % (MOD - 2)) + 2
     return alpha, gamma
@@ -155,9 +186,24 @@ class SegmentReceipt:
     start_state: str
     end_state: str
     cycles: int
+    log_commit: str
     rs_product: int
     ws_product: int
     prove_ms: float
+
+
+def memory_log_is_well_formed(chunk: Sequence[TraceStep]) -> bool:
+    """Local rules: each access writes back to the address it read, later than it read it,
+    and a LOAD leaves the value unchanged."""
+    for s in chunk:
+        r, w = s.mem_read, s.mem_write
+        if r is None and w is None:
+            continue
+        if r is None or w is None or r.addr != w.addr or w.ts <= r.ts:
+            return False
+        if s.op == "LOAD" and r.val != w.val:
+            return False
+    return True
 
 
 def prove_continuations(
@@ -166,54 +212,59 @@ def prove_continuations(
     final_set: Sequence[MemTuple],
     segment_size: int,
 ) -> Tuple[List[SegmentReceipt], bool]:
-    """Prove trace via fixed-size continuation segments and verify global memory consistency."""
-    alpha, gamma = derive_mem_challenges(f"zkvm-cont:{len(trace)}:{len(init_set)}")
-    receipts: List[SegmentReceipt] = []
-
-    prev_end_state = "GENESIS"
-    for seg_id, start in enumerate(range(0, len(trace), segment_size)):
-        chunk = trace[start : start + segment_size]
+    """Build one receipt per fixed-size segment and verify global memory consistency."""
+    chunks = [trace[start : start + segment_size] for start in range(0, len(trace), segment_size)]
+    logs = []
+    commits: List[str] = []
+    times: List[float] = []
+    for chunk in chunks:
         t0 = time.perf_counter()
+        if not memory_log_is_well_formed(chunk):
+            return [], False
         rs = [s.mem_read for s in chunk if s.mem_read is not None]
         ws = [s.mem_write for s in chunk if s.mem_write is not None]
-        # Verify timestamp monotonicity locally inside each segment
-        for r, w in zip(rs, ws):
-            if w.ts <= r.ts:
-                return receipts, False
+        logs.append((rs, ws))
+        commits.append(commit_tuples(rs, ws))
+        times.append((time.perf_counter() - t0) * 1000.0)
+
+    alpha, gamma = derive_mem_challenges(commits, init_set, final_set)
+    receipts: List[SegmentReceipt] = []
+    for seg_id, (chunk, (rs, ws)) in enumerate(zip(chunks, logs)):
+        t0 = time.perf_counter()
         rs_prod = grand_product(rs, alpha, gamma)
         ws_prod = grand_product(ws, alpha, gamma)
-        prove_ms = (time.perf_counter() - t0) * 1000.0
-        end_state = chunk[-1].regs_hash
+        times[seg_id] += (time.perf_counter() - t0) * 1000.0
         receipts.append(
             SegmentReceipt(
                 segment_id=seg_id,
-                start_state=prev_end_state,
-                end_state=end_state,
+                start_state=chunk[0].start_hash,
+                end_state=chunk[-1].regs_hash,
                 cycles=len(chunk),
+                log_commit=commits[seg_id],
                 rs_product=rs_prod,
                 ws_product=ws_prod,
-                prove_ms=prove_ms,
+                prove_ms=times[seg_id],
             )
         )
-        prev_end_state = end_state
-
-    return receipts, verify_continuations(receipts, init_set, final_set, alpha, gamma)
+    return receipts, verify_continuations(receipts, init_set, final_set)
 
 
 def verify_continuations(
     receipts: Sequence[SegmentReceipt],
     init_set: Sequence[MemTuple],
     final_set: Sequence[MemTuple],
-    alpha: int,
-    gamma: int,
 ) -> bool:
     """Verify state handoff chain and global offline memory-checking multiset equality."""
-    if not receipts:
+    if not receipts or receipts[0].start_state != hash_state(0, INITIAL_REGS):
         return False
     for i in range(1, len(receipts)):
         if receipts[i].start_state != receipts[i - 1].end_state:
             return False
+    addrs = [t.addr for t in init_set]
+    if len(set(addrs)) != len(addrs) or [t.addr for t in final_set] != addrs or any(t.ts != 0 for t in init_set):
+        return False
 
+    alpha, gamma = derive_mem_challenges([r.log_commit for r in receipts], init_set, final_set)
     total_rs = 1
     total_ws = 1
     for r in receipts:
@@ -225,6 +276,9 @@ def verify_continuations(
     return lhs == rhs
 
 
+PEAK_RAM_KB_PER_CYCLE = 4  # assumed size of the trace witness
+
+
 def run_benchmarks() -> Dict[str, object]:
     """Benchmark monolithic vs continuation-sharded proving memory and parallel latency."""
     trace, init_set, final_set = execute_zkvm_program(num_iters=320, mem_size=16)  # 960 cycles
@@ -234,11 +288,13 @@ def run_benchmarks() -> Dict[str, object]:
         receipts, ok = prove_continuations(trace, init_set, final_set, segment_size=seg_size)
         assert ok
         peak_segment_cycles = max(r.cycles for r in receipts)
-        # Parallel makespan = max segment prove time + O(log K) tree aggregation overhead
-        parallel_makespan_ms = max(r.prove_ms for r in receipts) + 0.015 * len(receipts)
+        # With one worker per segment: the slowest segment, then the measured aggregation
+        t0 = time.perf_counter()
+        assert verify_continuations(receipts, init_set, final_set)
+        aggregate_ms = (time.perf_counter() - t0) * 1000.0
+        parallel_makespan_ms = max(r.prove_ms for r in receipts) + aggregate_ms
         total_cpu_ms = sum(r.prove_ms for r in receipts)
-        # Peak prover RAM scales linearly with segment_size (say 4 KB/cycle trace witness)
-        peak_ram_kb = peak_segment_cycles * 4
+        peak_ram_kb = peak_segment_cycles * PEAK_RAM_KB_PER_CYCLE
         rows.append(
             {
                 "label": label,
@@ -253,30 +309,31 @@ def run_benchmarks() -> Dict[str, object]:
     # Soundness check: forge a single memory read value
     tampered_trace = list(trace)
     orig = tampered_trace[3]
-    assert orig.mem_read is not None
+    assert orig.mem_read is not None and orig.mem_write is not None
     tampered_trace[3] = TraceStep(
         cycle=orig.cycle,
         pc=orig.pc,
         op=orig.op,
+        start_hash=orig.start_hash,
         regs_hash=orig.regs_hash,
         mem_read=MemTuple(orig.mem_read.addr, orig.mem_read.val + 1, orig.mem_read.ts),
-        mem_write=orig.mem_write,
+        mem_write=MemTuple(orig.mem_read.addr, orig.mem_read.val + 1, orig.mem_write.ts),
     )
     _, tampered_ok = prove_continuations(tampered_trace, init_set, final_set, segment_size=120)
     assert not tampered_ok
 
     charts_dir = Path(__file__).parent / "charts"
     bar_chart(
-        title="zkVM Continuations: Peak Prover RAM Footprint by Shard Size",
-        subtitle="960-cycle stateful execution split across independent continuation segments",
+        title="zkVM Continuations: Estimated Peak Prover RAM by Shard Size",
+        subtitle="960-cycle execution split into segments, at an assumed 4 KB of trace per cycle",
         labels=[r["label"] for r in rows],
         values=[r["peak_ram_kb"] for r in rows],
-        y_label="Peak Prover RAM (KB)",
+        y_label="Estimated Peak Prover RAM (KB)",
         out_path=charts_dir / "continuation_peak_ram.svg",
     )
     grouped_bar_chart(
         title="zkVM Continuations: Parallel Makespan vs Total CPU Time",
-        subtitle="Sharding reduces wall-clock latency while preserving offline memory soundness",
+        subtitle="Segments run one after another; makespan = slowest segment + measured aggregation",
         categories=[r["label"] for r in rows],
         series=[
             ("Parallel Makespan (ms)", [r["parallel_ms"] for r in rows]),

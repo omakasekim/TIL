@@ -25,7 +25,7 @@ class TestBytecodeVM(unittest.TestCase):
         self.assertEqual(env["acc"], 121392)
         self.assertGreater(ops, 100)
 
-    def test_vm_faster_than_ast_on_loop(self) -> None:
+    def test_vm_matches_ast_on_longer_loop(self) -> None:
         prog = poc.build_fib_mod_program(1000)
         code, slots = poc.BytecodeCompiler().compile(prog)
         locs, _ = poc.run_vm(code, len(slots))

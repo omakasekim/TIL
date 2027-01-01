@@ -2,12 +2,12 @@
 """Year 4 Module 12: NLP — Byte-Pair Encoding (BPE) Tokenizer & Okapi BM25 Ranking.
 
 Implements from scratch (pure Python stdlib):
-1. Byte-Pair Encoding (BPE) subword tokenizer: learns frequent adjacent symbol
-   merges from a training corpus, encodes arbitrary text into subword tokens,
-   and guarantees lossless round-trip decoding.
+1. Byte-Pair Encoding (BPE) subword tokenizer over characters: learns frequent
+   adjacent symbol merges from a training corpus and encodes text into subword
+   tokens that decode back to exactly the same text, case and spacing included.
 2. Okapi BM25 retrieval scorer (with TF saturation k1=1.5 and document-length
-   normalization b=0.75) vs. classical TF-IDF cosine similarity on a technical
-   corpus, evaluated via Mean Reciprocal Rank (MRR) and Recall@3.
+   normalization b=0.75) vs. raw TF-IDF sums and TF-IDF cosine similarity on a
+   technical corpus, evaluated via Mean Reciprocal Rank (MRR) and Precision@1.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -39,7 +39,7 @@ class BPETokenizer:
     def train(self, texts: List[str], num_merges: int = 80) -> None:
         word_freqs: Counter[Tuple[str, ...]] = Counter()
         for txt in texts:
-            for word in txt.lower().split():
+            for word in txt.split():
                 word_freqs[tuple(list(word) + [self.EOW])] += 1
 
         self.merges = []
@@ -72,7 +72,7 @@ class BPETokenizer:
         self.merge_ranks = {pair: idx for idx, pair in enumerate(self.merges)}
 
     def encode_word(self, word: str) -> List[str]:
-        syms = list(word.lower()) + [self.EOW]
+        syms = list(word) + [self.EOW]
         while len(syms) > 1:
             pairs = [(syms[i], syms[i + 1]) for i in range(len(syms) - 1)]
             ranked = [(self.merge_ranks[p], p) for p in pairs if p in self.merge_ranks]
@@ -93,15 +93,16 @@ class BPETokenizer:
         return syms
 
     def encode(self, text: str) -> List[str]:
+        """Encode text; spaces separate words, every other character is kept inside them."""
+        if self.EOW in text:
+            raise ValueError(f"Text must not contain the reserved end-of-word marker {self.EOW!r}")
         tokens: List[str] = []
-        for w in text.split():
+        for w in text.split(" "):
             tokens.extend(self.encode_word(w))
         return tokens
 
     def decode(self, tokens: List[str]) -> str:
-        joined = "".join(tokens)
-        words = [w for w in joined.split(self.EOW) if w]
-        return " ".join(words)
+        return " ".join("".join(tokens).split(self.EOW)[:-1])
 
 
 def _tokenize_words(text: str) -> List[str]:
@@ -109,7 +110,7 @@ def _tokenize_words(text: str) -> List[str]:
 
 
 class RetrievalEngine:
-    """Okapi BM25 and TF-IDF Cosine document ranker."""
+    """Okapi BM25, raw TF-IDF sum and TF-IDF cosine document ranker."""
 
     def __init__(self, docs: List[str], k1: float = 1.5, b: float = 0.75) -> None:
         self.docs = docs
@@ -141,6 +142,16 @@ class RetrievalEngine:
                 denom = f + self.k1 * (1.0 - self.b + self.b * (dl / self.avgdl))
                 s += idf * (f * (self.k1 + 1.0)) / denom
             scores.append((idx, s))
+        scores.sort(key=lambda x: (-x[1], x[0]))
+        return scores
+
+    def rank_raw_tfidf(self, query: str) -> List[Tuple[int, float]]:
+        """Sum of tf * idf over the query terms: no saturation, no length normalization."""
+        q_terms = _tokenize_words(query)
+        scores = [
+            (idx, sum(tf[t] * (math.log((self.N + 1.0) / (self.df[t] + 1.0)) + 1.0) for t in q_terms if t in tf))
+            for idx, tf in enumerate(self.tfs)
+        ]
         scores.sort(key=lambda x: (-x[1], x[0]))
         return scores
 
@@ -196,7 +207,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    merge_counts = [0, 20, 40, 80, 140, 200]
+    merge_counts = [0, 20, 40, 60, 80, 100]  # no pair occurs twice after 100 merges
     sample_text = " ".join(CORPUS[:10])
     word_count = len(sample_text.split())
     tok_counts: List[float] = []
@@ -205,8 +216,9 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     for m in merge_counts:
         bpe = BPETokenizer()
         bpe.train(CORPUS[:10], num_merges=m)
+        assert len(bpe.merges) == m
         encoded = bpe.encode(sample_text)
-        assert bpe.decode(encoded) == sample_text.lower()
+        assert bpe.decode(encoded) == sample_text
         tok_counts.append(float(len(encoded)))
         tokens_per_word.append(round(len(encoded) / word_count, 2))
 
@@ -220,32 +232,25 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     )
 
     eng = RetrievalEngine(CORPUS)
-    bm25_rrs: List[float] = []
-    tfidf_rrs: List[float] = []
-    bm25_top1 = 0
-    tfidf_top1 = 0
-    for q, target_doc in QUERIES:
-        b_rank = [d for d, _ in eng.rank_bm25(q)].index(target_doc) + 1
-        t_rank = [d for d, _ in eng.rank_tfidf(q)].index(target_doc) + 1
-        bm25_rrs.append(1.0 / b_rank)
-        tfidf_rrs.append(1.0 / t_rank)
-        if b_rank == 1:
-            bm25_top1 += 1
-        if t_rank == 1:
-            tfidf_top1 += 1
 
-    bm25_mrr = round(sum(bm25_rrs) / len(bm25_rrs), 4)
-    tfidf_mrr = round(sum(tfidf_rrs) / len(tfidf_rrs), 4)
-    bm25_p1 = round(bm25_top1 / len(QUERIES) * 100.0, 1)
-    tfidf_p1 = round(tfidf_top1 / len(QUERIES) * 100.0, 1)
+    def evaluate(ranker: Callable[[str], List[Tuple[int, float]]]) -> Tuple[float, float]:
+        """Return (MRR, Precision@1 in percent) over QUERIES."""
+        ranks = [[d for d, _ in ranker(q)].index(target) + 1 for q, target in QUERIES]
+        mrr = round(sum(1.0 / r for r in ranks) / len(ranks), 4)
+        return mrr, round(sum(r == 1 for r in ranks) / len(ranks) * 100.0, 1)
+
+    bm25_mrr, bm25_p1 = evaluate(eng.rank_bm25)
+    raw_mrr, raw_p1 = evaluate(eng.rank_raw_tfidf)
+    tfidf_mrr, tfidf_p1 = evaluate(eng.rank_tfidf)
 
     grouped_bar_chart(
-        title="Retrieval Quality: Okapi BM25 vs. Raw TF-IDF Cosine (With Spam Doc)",
-        subtitle="BM25 TF saturation + length normalization resists keyword-stuffed long documents",
+        title="Retrieval Quality: Okapi BM25 vs. TF-IDF Cosine vs. Raw TF-IDF (With Spam Doc)",
+        subtitle="Raw TF-IDF ranks the keyword-stuffed document first for one query; both length-normalized scores do not",
         categories=["MRR (x100)", "Precision@1 (%)"],
         series=[
             ("Okapi BM25", [round(bm25_mrr * 100, 1), bm25_p1]),
             ("TF-IDF Cosine", [round(tfidf_mrr * 100, 1), tfidf_p1]),
+            ("Raw TF-IDF Sum", [round(raw_mrr * 100, 1), raw_p1]),
         ],
         y_label="Score (higher is better)",
         out_path=out_dir / "bm25_vs_tfidf_retrieval.svg",
@@ -253,7 +258,14 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     return {
         "bpe": {"merges": merge_counts, "total_tokens": tok_counts, "tokens_per_word": tokens_per_word},
-        "retrieval": {"bm25_mrr": bm25_mrr, "tfidf_mrr": tfidf_mrr, "bm25_p1_pct": bm25_p1, "tfidf_p1_pct": tfidf_p1},
+        "retrieval": {
+            "bm25_mrr": bm25_mrr,
+            "tfidf_mrr": tfidf_mrr,
+            "raw_tfidf_mrr": raw_mrr,
+            "bm25_p1_pct": bm25_p1,
+            "tfidf_p1_pct": tfidf_p1,
+            "raw_tfidf_p1_pct": raw_p1,
+        },
     }
 
 

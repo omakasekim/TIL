@@ -34,6 +34,44 @@ class TestTLS13Handshake(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertEqual(len(a), 16)
 
+    def test_dh_group_is_a_safe_prime_with_prime_order_generator(self) -> None:
+        def is_prime(n: int) -> bool:
+            d, s = n - 1, 0
+            while d % 2 == 0:
+                d //= 2
+                s += 1
+            for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+                x = pow(a, d, n)
+                if x in (1, n - 1):
+                    continue
+                for _ in range(s - 1):
+                    x = x * x % n
+                    if x == n - 1:
+                        break
+                else:
+                    return False
+            return True
+
+        q = (poc.DH_P - 1) // 2
+        self.assertEqual(poc.DH_P.bit_length(), 256)
+        self.assertTrue(is_prime(poc.DH_P))
+        self.assertTrue(is_prime(q))
+        self.assertEqual(pow(poc.DH_G, q, poc.DH_P), 1)
+
+    def test_key_schedule_matches_rfc_vectors(self) -> None:
+        # RFC 8448 section 3: early secret without PSK, and the "derived" secret after it
+        early = poc.hkdf_extract(b"", b"\x00" * 32)
+        self.assertEqual(early.hex(), "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a")
+        derived = poc.derive_secret(early, "derived", b"")
+        self.assertEqual(derived.hex(), "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba")
+        # RFC 5869 test case 1
+        prk = poc.hkdf_extract(bytes(range(13)), b"\x0b" * 22)
+        okm = poc.hkdf_expand(prk, bytes(range(0xF0, 0xFA)), 42)
+        self.assertEqual(
+            okm.hex(),
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -168,14 +168,13 @@ def solve_path_constraints(constraints: List[PathConstraint]) -> Optional[Tuple[
                 if (-e.c) % e.ax != 0:
                     return None
                 x = (-e.c) // e.ax
-            elif e.az == 0 and e.ay != 0 and x is not None:
-                rem = -(e.ax * x + e.c)
+            elif e.az == 0 and e.ay != 0 and (x is not None or e.ax == 0):
+                rem = -(e.ax * (x or 0) + e.c)
                 if rem % e.ay != 0:
                     return None
                 y = rem // e.ay
-            elif e.az != 0 and y is not None:
-                xv = x if x is not None else 0
-                rem = -(e.ax * xv + e.ay * y + e.c)
+            elif e.az != 0 and (x is not None or e.ax == 0) and (y is not None or e.ay == 0):
+                rem = -(e.ax * (x or 0) + e.ay * (y or 0) + e.c)
                 if rem % e.az != 0:
                     return None
                 z = rem // e.az

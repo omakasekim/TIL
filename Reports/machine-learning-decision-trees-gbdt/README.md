@@ -6,7 +6,7 @@
 
 Tree ensembles dominate tabular machine learning by combining weak axis-aligned decision trees through two distinct bias–variance reduction strategies:
 
-1. **CART Regression Tree:** Recursively partitions feature space to minimize sum of squared errors (variance reduction). Shallow trees underfit (high bias); deep trees overfit (high variance).
+1. **CART Regression Tree:** Recursively partitions feature space to minimize sum of squared errors (variance reduction), testing every boundary between distinct feature values. Shallow trees underfit (high bias); deep trees overfit (high variance).
 2. **Random Forest (Bagging + Feature Subsampling):** Trains $M$ independent deep trees on bootstrap resamples with random feature subsets ($\sqrt{d}$), averaging predictions to cancel variance without increasing bias.
 3. **Gradient Boosted Decision Trees (GBDT):** Trains shallow trees sequentially, where tree $m$ fits the negative gradient of the loss with respect to the current ensemble (for L2 loss, the residual $r_i^{(m)} = y_i - \hat{y}_i^{(m-1)}$), updating $\hat{y} \leftarrow \hat{y} + \eta h_m(x)$.
 
@@ -37,11 +37,11 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/machine-lea
 
 | Model | Hyperparameters | Test MSE | Test $R^2$ |
 | :--- | :--- | ---: | ---: |
-| Single CART Tree | `max_depth=4` | 1.4330 | 0.6358 |
-| Random Forest | `20 trees, max_depth=5` | 0.8235 | 0.7907 |
-| **GBDT** | `30 trees, max_depth=3, lr=0.2` | **0.2292** | **0.9417** |
+| Single CART Tree | `max_depth=4` | 1.1501 | 0.7077 |
+| Random Forest | `20 trees, max_depth=5` | 0.7413 | 0.8116 |
+| **GBDT** | `30 trees, max_depth=3, lr=0.2` | **0.2574** | **0.9346** |
 
-GBDT reduces test MSE by **6.25× vs. a single CART tree** and **3.59× vs. Random Forest**, driving test $R^2$ from `0.6358` to `0.9417` over 30 boosting rounds.
+GBDT reduces test MSE by **4.47× vs. a single CART tree** and **2.88× vs. Random Forest**, driving test $R^2$ from `0.7077` to `0.9346` over 30 boosting rounds.
 
 ![Tree Models Test MSE](charts/tree_models_test_mse.svg)
 

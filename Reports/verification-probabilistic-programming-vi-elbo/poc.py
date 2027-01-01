@@ -7,7 +7,7 @@ Implements:
 2. Evidence Lower Bound (ELBO) maximization for mean-field Gaussian variational
    family q(z; mu, log_sigma) = N(mu, exp(log_sigma)^2) using three estimators:
    - Score-Function BBVI (REINFORCE): E[grad log q(z) * (log p(x,z) - log q(z))].
-   - BBVI with Optimal Control Variate (baseline subtraction) to cut variance.
+   - BBVI with a leave-one-out control variate (baseline subtraction) to cut variance.
    - Pathwise Reparameterization Trick (z = mu + sigma * eps, eps ~ N(0,1)).
 3. Measures gradient estimator variance, ELBO convergence, and exact KL(q || p)
    divergence to the analytical posterior across optimization steps.
@@ -71,7 +71,23 @@ class BayesianModel:
         return post_mu, math.sqrt(post_var)
 
 
-def estimate_gradient_variance(
+def score_gradient(scores: List[float], weights: List[float], control_variate: bool) -> float:
+    """Average score * weight, optionally with a leave-one-out baseline per sample.
+
+    The baseline of sample i is the mean weight of the other samples. It is independent of
+    score i, whose mean is zero, so the estimate stays unbiased. The mean over all samples
+    would not do: it shrinks the expected gradient by the factor (1 - 1/n).
+    """
+    n = len(weights)
+    if not control_variate:
+        return sum(s * w for s, w in zip(scores, weights)) / n
+    if n < 2:
+        raise ValueError("The leave-one-out baseline needs at least two samples")
+    total = sum(weights)
+    return sum(s * (w - (total - w) / (n - 1)) for s, w in zip(scores, weights)) / n
+
+
+def sample_mu_gradients(
     model: BayesianModel,
     mu: float,
     log_sig: float,
@@ -79,8 +95,8 @@ def estimate_gradient_variance(
     mc_samples: int = 8,
     trials: int = 60,
     seed: int = 123,
-) -> float:
-    """Measure empirical variance of the d(ELBO)/d(mu) gradient estimator."""
+) -> List[float]:
+    """Draw `trials` independent estimates of d(ELBO)/d(mu)."""
     rng = random.Random(seed)
     sig = math.exp(log_sig)
     grads: List[float] = []
@@ -103,13 +119,21 @@ def estimate_gradient_variance(
                 w = model.log_joint(z) - log_normal_pdf(z, mu, sig)
                 scores.append(score_mu)
                 weights.append(w)
-            if method == "bbvi_cv":
-                baseline = sum(weights) / mc_samples
-                g_mu = sum(s * (w - baseline) for s, w in zip(scores, weights)) / mc_samples
-            else:
-                g_mu = sum(s * w for s, w in zip(scores, weights)) / mc_samples
-            grads.append(g_mu)
+            grads.append(score_gradient(scores, weights, control_variate=method == "bbvi_cv"))
+    return grads
 
+
+def estimate_gradient_variance(
+    model: BayesianModel,
+    mu: float,
+    log_sig: float,
+    method: str,
+    mc_samples: int = 8,
+    trials: int = 60,
+    seed: int = 123,
+) -> float:
+    """Measure empirical variance of the d(ELBO)/d(mu) gradient estimator."""
+    grads = sample_mu_gradients(model, mu, log_sig, method, mc_samples, trials, seed)
     mean_g = sum(grads) / len(grads)
     return sum((g - mean_g) ** 2 for g in grads) / len(grads)
 
@@ -161,9 +185,8 @@ def optimize_vi(
                 s_mu_list.append(u / sig)
                 s_ls_list.append(u * u - 1.0)
                 w_list.append(model.log_joint(z) - log_normal_pdf(z, mu, sig))
-            baseline = (sum(w_list) / mc_samples) if method == "bbvi_cv" else 0.0
-            g_mu = sum(s * (w - baseline) for s, w in zip(s_mu_list, w_list)) / mc_samples
-            g_ls = sum(s * (w - baseline) for s, w in zip(s_ls_list, w_list)) / mc_samples
+            g_mu = score_gradient(s_mu_list, w_list, control_variate=method == "bbvi_cv")
+            g_ls = score_gradient(s_ls_list, w_list, control_variate=method == "bbvi_cv")
 
         # Gradient clipping for numerical stability on high-variance REINFORCE
         g_mu = max(-25.0, min(25.0, g_mu))
@@ -212,7 +235,7 @@ def run_benchmarks() -> Dict[str, object]:
     charts_dir = Path(__file__).parent / "charts"
     bar_chart(
         title="ELBO Gradient Estimator Variance: BBVI vs Control Variate vs Pathwise",
-        subtitle="Pathwise reparameterization reduces gradient variance by orders of magnitude",
+        subtitle="Empirical variance at mu = 1, sigma = 1 with 8 samples per estimate (lower is better)",
         labels=[r["method"] for r in summary],
         values=[r["grad_var"] for r in summary],
         y_label="Var(d ELBO / d mu)",
@@ -231,6 +254,7 @@ def run_benchmarks() -> Dict[str, object]:
     return {
         "exact_posterior": {"mu": round(post_mu, 4), "sigma": round(post_sig, 4)},
         "summary": summary,
+        "kl_curves": kl_curves,
     }
 
 

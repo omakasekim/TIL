@@ -40,7 +40,8 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 ## Key Takeaways
 
 - **Banker's Algorithm** guarantees deadlock-freedom at all times by rejecting unsafe requests (`59.69%` denied at 3 locks, dropping to `14.97%` at 12 locks), at the cost of requiring upfront maximum-claim declarations.
-- **Wait-For Graph Detection** allows optimistic concurrency without maximum-claim declarations, resolving deadlocks (`12.5%–42.5%` incidence) via cycle detection and minimal victim rollbacks.
+- **Wait-For Graph Detection** allows optimistic concurrency without maximum-claim declarations, resolving deadlocks (`12.5%–42.5%` incidence) via cycle detection and one rollback per cycle (the lowest-numbered process is the victim).
+- **Deadlock rate is not monotonic in the pool size:** each lock has one holder, so with 3 locks at most 3 of the 8 processes can be part of a cycle. Over 6,000 trials the rate is about the same at 3 and 5 locks (37%) and then falls (25% at 8, 14% at 12); the gap between 35.00% and 42.50% above is the noise of 80 trials.
 
 ## Verification
 

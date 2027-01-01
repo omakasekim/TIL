@@ -3,8 +3,7 @@
 
 Implements:
 1. Exact pure-Python complex statevector simulator for n-qubit parameterized
-   quantum circuits (2^n amplitudes): R_y(theta), R_z(phi), and CNOT entangling
-   layers in a Hardware-Efficient Ansatz (HEA).
+   quantum circuits (2^n amplitudes): R_y(theta) and CNOT entangling layers in a Hardware-Efficient Ansatz (HEA).
 2. VQE Ground-State Optimization with Exact Parameter-Shift Rule Gradients:
    dE/dtheta_k = 0.5 * (E(theta_k + pi/2) - E(theta_k - pi/2))
    for the 2-qubit Transverse-Field Ising Hamiltonian H = -Z_0 Z_1 - 0.5*(X_0 + X_1),
@@ -12,8 +11,8 @@ Implements:
 3. Barren Plateau Empirical Scaling Study (McClean et al. / Cerezo et al.):
    Measures gradient variance Var[dC/dtheta_0] across random parameter
    initializations for n in {2, 3, 4, 5, 6, 7} qubits, contrasting:
-   - Global Cost Function C_G = 1 - |<0^n|psi(theta)>|^2 (exponential decay ~ 2^{-n})
-   - Local Cost Function  C_L = 1 - (1/n) sum_j <Z_j> (polynomially bounded variance!)
+   - Global Cost Function C_G = 1 - |<0^n|psi(theta)>|^2 (exponential decay, ~3x per added qubit)
+   - Local Cost Function  C_L = 0.5 * (1 - (1/n) sum_j <Z_j>) (slower, polynomial decay)
 """
 
 from __future__ import annotations
@@ -131,7 +130,7 @@ def run_vqe_ising(steps: int = 60, lr: float = 0.4, seed: int = 42) -> Tuple[Lis
     return energies, energies[-1]
 
 
-def measure_barren_plateau(n_qubits: int, depth: int = 2, samples: int = 40, seed: int = 42) -> Tuple[float, float]:
+def measure_barren_plateau(n_qubits: int, depth: int = 2, samples: int = 1000, seed: int = 42) -> Tuple[float, float]:
     """Estimate Var[dC/dtheta_0] via Parameter-Shift Rule for Global vs. Local cost."""
     rng = random.Random(seed + n_qubits * 17)
     n_params = n_qubits * depth
@@ -165,7 +164,7 @@ def run_benchmarks() -> Dict[str, object]:
     # 2. Barren plateau scaling across n in {2, 3, 4, 5, 6, 7} qubits (depth = 2)
     bp_rows: List[Dict[str, object]] = []
     for n in (2, 3, 4, 5, 6, 7):
-        var_g, var_l = measure_barren_plateau(n_qubits=n, depth=2, samples=40, seed=42)
+        var_g, var_l = measure_barren_plateau(n_qubits=n, depth=2, samples=1000, seed=42)
         bp_rows.append(
             {
                 "n_qubits": n,
@@ -194,7 +193,7 @@ def main() -> None:
 
     line_chart(
         title="Barren Plateau Scaling: -log10(Var[dC/dtheta]) vs. Qubit Count",
-        subtitle="Higher = steeper exponential gradient vanishing (Global cost decays ~2^-n; Local avoids plateau)",
+        subtitle="Higher = steeper exponential gradient vanishing (Global cost decays ~3^-n; Local avoids plateau)",
         x_labels=[f"n={r['n_qubits']}" for r in res["barren_plateau_rows"]],
         series=[
             ("Global Cost (-log10 Var)", [r["neg_log10_global_var"] for r in res["barren_plateau_rows"]]),

@@ -28,6 +28,21 @@ class TestBPEAndBM25(unittest.TestCase):
         ranked = eng.rank_bm25("register allocation graph coloring")
         self.assertEqual(ranked[0][0], 0)
 
+    def test_bpe_roundtrip_keeps_case_and_whitespace(self) -> None:
+        bpe = poc.BPETokenizer()
+        bpe.train(poc.CORPUS[:10], num_merges=100)
+        for text in ("Hello World", "two  spaces", " lead and trail ", "tab\there\nnewline", "naïve café", ""):
+            self.assertEqual(bpe.decode(bpe.encode(text)), text)
+        with self.assertRaises(ValueError):
+            bpe.encode("reserved </w> marker")
+
+    def test_raw_tfidf_falls_for_keyword_spam(self) -> None:
+        eng = poc.RetrievalEngine(poc.CORPUS)
+        query = "register allocation graph coloring"
+        self.assertEqual(eng.rank_raw_tfidf(query)[0][0], 10)
+        self.assertEqual(eng.rank_bm25(query)[0][0], 0)
+        self.assertEqual(eng.rank_tfidf(query)[0][0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -38,5 +38,17 @@ class TestLearnedIndexRMI(unittest.TestCase):
         self.assertLess(r_tot, b_tot)
 
 
+    def test_btree_size_counts_every_child_pointer_once(self) -> None:
+        # 8,192 keys: 256 leaf pages, 8 inner nodes, 1 root -> 256 + 8 separator entries of 16 bytes
+        bt = poc.BPlusTreeIndex(list(range(8192)), fanout=32)
+        self.assertEqual(bt.memory_bytes(), (256 + 8) * 16)
+
+    def test_lognormal_keys_keep_their_long_tail(self) -> None:
+        keys = poc.generate_datasets(n=4096, seed=7)["Lognormal"]
+        self.assertEqual(len(keys), 4096)
+        # For a lognormal with sigma 0.8 the top 1% starts near 6 times the median
+        self.assertGreater(keys[-1], 6 * keys[len(keys) // 2])
+
+
 if __name__ == "__main__":
     unittest.main()

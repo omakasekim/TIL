@@ -43,6 +43,8 @@ python3 -W error -m unittest discover -s Reports/pqc-lattice-bkz-lll-basis-reduc
 | 10 | 12947.88 | 24.54 | 24.54 | 0.9745 | 0.9745 | 282 | 298 | 13.177 | 15.710 |
 | 12 | 11525.19 | 29.93 | 29.93 | 0.9951 | 0.9951 | 439 | 89 | 32.246 | 35.720 |
 
+In all four lattices LLL alone already finds a shortest vector (checked by full enumeration), so BKZ-6 cannot shorten $b_0$ and the two columns agree; lattices this small do not show BKZ's advantage. BKZ-6 inserts vectors only at $n = 10$, further down the basis. The orthogonality defect $\prod \|b_i\| / \det(L)$ is 1.57, 2.39, 5.27 and 7.73 after LLL, and 1.57, 2.39, 5.57 and 7.73 after BKZ-6.
+
 ![Lattice Norm Reduction](charts/lattice_norm_reduction.svg)
 
 ![Lattice Root Hermite Factor](charts/lattice_hermite_factor.svg)

@@ -5,10 +5,11 @@ Implements:
 1. Real small prime-order 2-cycle of elliptic curves (E_1 / F_p, E_2 / F_q)
    where |E_1(F_p)| = q and |E_2(F_q)| = p (both prime), with full affine point
    addition, doubling, and scalar multiplication.
-2. Incrementally Verifiable Computation (IVC) folding/recursion loop alternating
+2. The accumulation loop of Incrementally Verifiable Computation (IVC), alternating
    between E_1 (whose scalar field is F_q, native to E_2's base field) and E_2
-   (whose scalar field is F_p, native to E_1's base field).
-3. Constraint-count benchmark comparing Native Cycle-of-Curves recursion vs.
+   (whose scalar field is F_p, native to E_1's base field). The verifier circuits
+   that would prove each step are not built.
+3. Constraint-count estimate comparing Native Cycle-of-Curves recursion vs.
    Single-Curve Non-Native Field Arithmetic (limb-decomposed bigint emulation
    with carry propagation and range checks).
 """
@@ -140,63 +141,67 @@ def find_curve_2cycle(start_p: int = 191) -> Tuple[EllipticCurve, EllipticCurve]
 class IVCAccumulator:
     step: int
     state_z: int
-    comm_e1: Tuple[int, int]  # commitment on E_1 (coordinates in F_p -> verified in E_2 circuit)
-    comm_e2: Tuple[int, int]  # commitment on E_2 (coordinates in F_q -> verified in E_1 circuit)
+    comm_e1: Point  # commitment on E_1 (coordinates in F_p -> verified in E_2 circuit)
+    comm_e2: Point  # commitment on E_2 (coordinates in F_q -> verified in E_1 circuit)
     scalar_e1: int  # running scalar in F_q
     scalar_e2: int  # running scalar in F_p
 
 
+def _challenge(tag: str, step: int, acc: Point, step_comm: Point, order: int) -> int:
+    """Nonzero folding challenge bound to the accumulator and the new commitment."""
+    digest = hashlib.sha256(f"{tag}:{step}:{acc}:{step_comm}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") % (order - 1) + 1
+
+
+def _coordinates(pt: Point) -> Tuple[int, int]:
+    """Affine coordinates; infinity becomes (0, 0), which is on neither curve."""
+    return pt if pt is not None else (0, 0)
+
+
+def decide(e1: EllipticCurve, e2: EllipticCurve, acc: IVCAccumulator) -> bool:
+    """Final decider: open both accumulators with one scalar multiplication each.
+
+    This covers the commitments only. That every state follows from the previous one would
+    have to be proved by the verifier circuits, which this simulator does not build.
+    """
+    ok_e1 = e1.mul(acc.scalar_e1, e1.generator) == acc.comm_e1
+    ok_e2 = e2.mul(acc.scalar_e2, e2.generator) == acc.comm_e2
+    return ok_e1 and ok_e2
+
+
 def run_cycle_ivc(e1: EllipticCurve, e2: EllipticCurve, steps: int, z0: int = 7) -> Tuple[IVCAccumulator, bool]:
-    """Execute an alternating cycle-of-curves IVC proof over `steps` iterations."""
-    g1 = e1.generator
-    g2 = e2.generator
-    h1 = e1.mul(3, g1)
-    h2 = e2.mul(5, g2)
-    assert h1 is not None and h2 is not None
-
-    acc_s1 = 1 % e1.order
-    acc_s2 = 1 % e2.order
-    acc_c1 = g1
-    acc_c2 = g2
-    z = z0
-
+    """Accumulate commitments to `steps` iterations, alternating between the two curves."""
+    acc = IVCAccumulator(0, z0 % e1.p, e1.generator, e2.generator, 1, 1)
     for step in range(1, steps + 1):
         # Application step function F(z) = (z^2 + step) mod p
-        z_next = (z * z + step) % e1.p
+        acc.state_z = (acc.state_z * acc.state_z + step) % e1.p
         # Step commitment on E_1 (scalar in F_q)
-        w1 = (z_next % (e1.order - 1)) + 1
-        c1_step = e1.mul(w1, g1)
-        assert c1_step is not None
-        # Fiat-Shamir folding challenge r1 in F_q
-        r1 = (int.from_bytes(hashlib.sha256(f"e1:{step}:{c1_step}".encode()).digest()[:4], "big") % (e1.order - 1)) + 1
-        acc_c1 = e1.add(acc_c1, e1.mul(r1, c1_step))
-        acc_s1 = (acc_s1 + r1 * w1) % e1.order
-        assert acc_c1 is not None
+        w1 = (acc.state_z % (e1.order - 1)) + 1
+        c1_step = e1.mul(w1, e1.generator)
+        r1 = _challenge("e1", step, acc.comm_e1, c1_step, e1.order)
+        acc.comm_e1 = e1.add(acc.comm_e1, e1.mul(r1, c1_step))
+        acc.scalar_e1 = (acc.scalar_e1 + r1 * w1) % e1.order
 
-        # Deferred verification of E_1's folding check happens natively in E_2's scalar field F_p!
-        # Commit E_1's point coordinates (x, y in F_p) as scalars on E_2
-        w2 = (acc_c1[0] + 2 * acc_c1[1]) % e2.order
-        c2_step = e2.mul(w2 if w2 else 1, g2)
-        assert c2_step is not None
-        r2 = (int.from_bytes(hashlib.sha256(f"e2:{step}:{c2_step}".encode()).digest()[:4], "big") % (e2.order - 1)) + 1
-        acc_c2 = e2.add(acc_c2, e2.mul(r2, c2_step))
-        acc_s2 = (acc_s2 + r2 * (w2 if w2 else 1)) % e2.order
-        assert acc_c2 is not None
-        z = z_next
-
-    # Final decider checks both accumulators in O(1) independent of `steps`
-    ok_e1 = e1.mul(acc_s1, g1) == acc_c1
-    ok_e2 = e2.mul(acc_s2, g2) == acc_c2
-    acc = IVCAccumulator(steps, z, acc_c1, acc_c2, acc_s1, acc_s2)
-    return acc, (ok_e1 and ok_e2)
+        # E_1's folding check is native in E_2's scalar field F_p, so the coordinates of the
+        # new accumulator (x, y in F_p) are committed as a scalar on E_2
+        x, y = _coordinates(acc.comm_e1)
+        w2 = (x + 2 * y) % e2.order or 1
+        c2_step = e2.mul(w2, e2.generator)
+        r2 = _challenge("e2", step, acc.comm_e2, c2_step, e2.order)
+        acc.comm_e2 = e2.add(acc.comm_e2, e2.mul(r2, c2_step))
+        acc.scalar_e2 = (acc.scalar_e2 + r2 * w2) % e2.order
+        acc.step = step
+    return acc, decide(e1, e2, acc)
 
 
 def estimate_verifier_constraints(scalar_bits: int, limb_bits: int = 64) -> Dict[str, int]:
-    """Compare R1CS constraints for 1 recursive elliptic-curve scalar-mul verifier step.
+    """Estimate R1CS constraints for 1 recursive elliptic-curve scalar-mul verifier step.
 
-    Native cycle-of-curves: each field mul = 1 constraint; point add = 6 constraints.
-    Non-native arithmetic: 256-bit field split into L = ceil(256/limb_bits) limbs:
-      schoolbook limb mul (L^2) + modular reduction (L^2 + 2L) + range checks (L * limb_bits / 2).
+    Both count 1.5 * bits point operations of 4 field muls each, plus 2 * bits for the scalar.
+    Native cycle-of-curves: each field mul = 1 constraint.
+    Non-native arithmetic with L = ceil(bits / limb_bits) limbs: each field mul = 2 * L^2
+    (limb product and modular quotient) + 12 * L (carry and range checks), and the scalar
+    bits cost L times as much.
     """
     limbs = (scalar_bits + limb_bits - 1) // limb_bits
     native_mul = 1

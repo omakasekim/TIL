@@ -26,7 +26,7 @@ flowchart TD
 ## 2. Proof-of-Concept Implementation
 
 - [`poc.py`](poc.py): Builds skewed multi-table chain/star schemas with selective cross-links across $N \in \{4, 5, 6, 7, 8\}$ tables, evaluating Naive, Greedy, System-R Left-Deep DP, and System-R Bushy DP on both estimated plan cost and optimization latency.
-- [`test_poc.py`](test_poc.py): Verifies the optimality invariant $\text{cost}(\text{Bushy DP}) \le \text{cost}(\text{Left-Deep DP}) \le \text{cost}(\text{Greedy}) \le \text{cost}(\text{Naive})$ and complete relation coverage.
+- [`test_poc.py`](test_poc.py): Verifies the optimality invariant $\text{cost}(\text{Bushy DP}) \le \text{cost}(\text{Left-Deep DP}) \le \text{cost}(\text{Greedy})$, compares both DPs with an exhaustive search over all join trees, and checks complete relation coverage. Greedy is cheaper than Naive on these schemas, but that is not guaranteed for every join graph.
 
 ```bash
 uv run --python 3.12 python -W error Reports/database-query-optimizer-join-order/poc.py
@@ -43,7 +43,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/database-qu
 | 5 Tables | 450,215.7 | 1,680.9 | 982.2 | **505.9** | 0.102 | 0.155 |
 | 6 Tables | 450,272.2 | 3,085.6 | 1,038.7 | **562.4** | 0.295 | 0.519 |
 | 7 Tables | 450,352.0 | 345.8 | 299.1 | **289.9** | 0.608 | 1.689 |
-| 8 Tables | 450,502.0 | 495.8 | 314.1 | **304.9** | 1.497 | 5.594 |
+| 8 Tables | 450,502.0 | 495.8 | 310.8 | **301.7** | 1.497 | 5.594 |
 
 On the 6-table schema, Bushy DP discovers independent selective sub-joins (`(T2 ⋈ T3)` and `(T0 ⋈ T4)`), reducing plan cost by **5.5× vs. Greedy** and **800× vs. Naive** while completing in 0.52 ms.
 

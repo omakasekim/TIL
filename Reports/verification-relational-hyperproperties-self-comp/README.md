@@ -42,6 +42,8 @@ python3 -W error -m unittest discover -s Reports/verification-relational-hyperpr
 
 ### 3.2 Relational Product Space: Naive Self-Composition vs. Lockstep Product
 
+Computed from the program shape, not explored: a $w$-bit loop has $L = 2w + 1$ control locations.
+
 | Exponent Width | Naive Self-Composition $O(L^2)$ | Lockstep Product $O(L)$ | Reduction Factor |
 | :--- | ---: | ---: | ---: |
 | `4-bit` | 81 | **9** | `9x` |

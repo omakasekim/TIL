@@ -147,8 +147,8 @@ def run_benchmarks() -> Dict[str, object]:
     )
 
     grouped_bar_chart(
-        title="Ring vs Tree AllReduce Latency Crossover (P=32 GPUs)",
-        subtitle="Tree's 2*log2(P) latency steps dominate for <=256 KB; Ring matches bandwidth at >=16 MB",
+        title="Ring vs Tree AllReduce Latency by Message Size (P=32 GPUs)",
+        subtitle="Tree needs 10 steps, Ring 62: about 6x faster at 256 KB, 1.2x at 64 MB; Ring never overtakes here",
         categories=[str(r["size_label"]) for r in crossover_rows],
         series=[
             ("Ring AllReduce (us)", [float(r["ring_us"]) for r in crossover_rows]),

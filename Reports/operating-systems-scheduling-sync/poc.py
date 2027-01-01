@@ -7,7 +7,8 @@ Implements:
    interactive + CPU-bound workload, measuring interactive response time,
    average turnaround, and Jain's Fairness Index.
 2. Multi-threaded Lock Contention Microbenchmark: Naive Spinlock vs.
-   Exponential-Backoff Spinlock vs. OS Mutex (futex-style sleep) under contention.
+   Exponential-Backoff Spinlock vs. OS Mutex (futex-style sleep). The holder sleeps
+   inside the critical section, so the other threads really find the lock taken.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.svg_charts import bar_chart, grouped_bar_chart
+from scripts.svg_charts import grouped_bar_chart
 
 
 @dataclass
@@ -179,41 +180,56 @@ def _summarize(name: str, procs: List[Proc]) -> Dict[str, float]:
     }
 
 
-def bench_locks(threads: int = 4, iters_per_thread: int = 2500) -> Dict[str, float]:
-    """Compare busy-spin vs. exponential-backoff spin vs. blocking mutex."""
-    results: Dict[str, float] = {}
+def bench_locks(threads: int = 4, iters_per_thread: int = 25, hold_s: float = 0.0002) -> Dict[str, Dict[str, float]]:
+    """Compare busy-spin vs. exponential-backoff spin vs. blocking mutex under contention.
+
+    Each critical section reads the counter, sleeps for `hold_s` and writes the counter back.
+    The sleep releases the GIL while the lock is held. Returns, per lock, the elapsed time,
+    the CPU time of the process and how many acquire attempts found the lock taken.
+    """
+    results: Dict[str, Dict[str, float]] = {}
     for mode in ("naive_spin", "backoff_spin", "blocking_mutex"):
         raw_lock = threading.Lock()
         counter = [0]
+        failed = [0] * threads
+        ready = threading.Barrier(threads)  # no thread is done before the last one has started
 
-        def worker() -> None:
+        def worker(tid: int) -> None:
+            ready.wait()
             for _ in range(iters_per_thread):
                 if mode == "blocking_mutex":
-                    with raw_lock:
-                        counter[0] += 1
+                    if not raw_lock.acquire(blocking=False):
+                        failed[tid] += 1
+                        raw_lock.acquire()
                 elif mode == "naive_spin":
                     while not raw_lock.acquire(blocking=False):
-                        pass_val = 0
-                        _ = pass_val
-                    counter[0] += 1
-                    raw_lock.release()
+                        failed[tid] += 1
                 else:
                     delay = 0.000001
                     while not raw_lock.acquire(blocking=False):
+                        failed[tid] += 1
                         time.sleep(delay)
                         delay = min(delay * 2.0, 0.0002)
-                    counter[0] += 1
-                    raw_lock.release()
+                seen = counter[0]
+                time.sleep(hold_s)
+                counter[0] = seen + 1
+                raw_lock.release()
 
-        ts = [threading.Thread(target=worker) for _ in range(threads)]
+        ts = [threading.Thread(target=worker, args=(tid,)) for tid in range(threads)]
+        cpu0 = time.process_time()
         t0 = time.perf_counter()
         for th in ts:
             th.start()
         for th in ts:
             th.join()
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        cpu_ms = (time.process_time() - cpu0) * 1000.0
         assert counter[0] == threads * iters_per_thread
-        results[mode] = round(elapsed_ms, 2)
+        results[mode] = {
+            "elapsed_ms": round(elapsed_ms, 2),
+            "cpu_ms": round(cpu_ms, 2),
+            "failed_attempts": float(sum(failed)),
+        }
     return results
 
 
@@ -224,7 +240,8 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     r_rr = simulate_rr(quantum=8)
     r_mlfq = simulate_mlfq()
     r_cfs = simulate_cfs()
-    locks = bench_locks(threads=4, iters_per_thread=2000)
+    locks = bench_locks(threads=4, iters_per_thread=25)
+    modes = ["naive_spin", "backoff_spin", "blocking_mutex"]
 
     grouped_bar_chart(
         title="CPU Scheduler Comparison: Interactive Response & Turnaround",
@@ -238,17 +255,19 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         out_path=out_dir / "scheduler_fairness_latency.svg",
     )
 
-    bar_chart(
-        title="4-Thread Lock Contention Elapsed Time (8,000 Critical Sections)",
-        subtitle="Comparing busy-wait spinlock, exponential backoff, and OS blocking mutex (futex)",
-        labels=["Naive Spinlock", "Backoff Spinlock", "Blocking Mutex"],
-        values=[locks["naive_spin"], locks["backoff_spin"], locks["blocking_mutex"]],
-        y_label="Elapsed Time (ms, lower is better)",
+    grouped_bar_chart(
+        title="4-Thread Lock Contention (100 Critical Sections, 0.2 ms Each)",
+        subtitle="CPython threads: spinning burns CPU, and holds the GIL that the lock holder needs to finish",
+        categories=["Naive Spinlock", "Backoff Spinlock", "Blocking Mutex"],
+        series=[
+            ("Elapsed Time (ms)", [locks[m]["elapsed_ms"] for m in modes]),
+            ("CPU Time (ms)", [locks[m]["cpu_ms"] for m in modes]),
+        ],
+        y_label="Milliseconds (lower is better)",
         out_path=out_dir / "lock_contention_throughput.svg",
-        colors=["#f43f5e", "#f59e0b", "#34d399"],
     )
 
-    return {"schedulers": {"rr": r_rr, "mlfq": r_mlfq, "cfs": r_cfs}, "locks_ms": locks}
+    return {"schedulers": {"rr": r_rr, "mlfq": r_mlfq, "cfs": r_cfs}, "locks": locks}
 
 
 if __name__ == "__main__":

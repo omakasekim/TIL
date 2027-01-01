@@ -37,6 +37,36 @@ class TestCFIShadowStack(unittest.TestCase):
         self.assertLess(counts[2], counts[3])
         self.assertEqual(counts[3], len(suite))
 
+    def test_vm_allows_benign_nested_calls_under_every_policy(self) -> None:
+        for policy in ("unprotected", "coarse_cfi", "fine_fwd_cfi", "fine_cfi_shadow_stack"):
+            vm = poc.ControlFlowVM(policy)
+            vm.call(0x1100, 0x1014)
+            vm.call(0x3000, 0x1118)
+            vm.ret()
+            self.assertEqual(vm.pc, 0x1118)
+            vm.ret()
+            self.assertEqual(vm.pc, 0x1014)
+            vm.indirect_call(0x1100, "int(char*)")
+            self.assertEqual(vm.pc, 0x1100)
+
+    def test_shadow_stack_catches_a_smashed_outer_frame(self) -> None:
+        vm = poc.ControlFlowVM("fine_cfi_shadow_stack")
+        vm.call(0x1100, 0x1014)
+        vm.call(0x3000, 0x1118)
+        vm.ret()
+        vm.smash_return(0x2010)
+        with self.assertRaises(poc.ControlFlowViolation):
+            vm.ret()
+
+    def test_unknown_policy_is_an_error(self) -> None:
+        atk = poc.AttackCase("cross_ret", "rop_call_preceded", 0x2010, expected_ret=0x1014)
+        with self.assertRaises(ValueError):
+            poc.evaluate_policy("shadow", atk)
+
+    def test_same_signature_swap_is_the_known_gap(self) -> None:
+        atk = poc.AttackCase("same_sig", "fwd_wrong_sig", 0x1100, expected_sig="int(char*)")
+        self.assertFalse(poc.evaluate_policy("fine_cfi_shadow_stack", atk))
+
 
 if __name__ == "__main__":
     unittest.main()

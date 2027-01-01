@@ -31,6 +31,32 @@ class TestConcolicExecution(unittest.TestCase):
         self.assertIsNone(rand_bug)
         self.assertGreater(sage_curve[-1], rand_curve[-1])
 
+    def test_solver_agrees_with_exhaustive_search(self) -> None:
+        rng = random.Random(3)
+        lo, hi = -6, 6
+        for _ in range(1500):
+            cs = [
+                poc.LinearConstraint(
+                    rng.randint(-3, 3), rng.randint(-3, 3), rng.randint(-12, 12), rng.choice(["==", "!=", "<=", ">"])
+                )
+                for _ in range(rng.randint(1, 4))
+            ]
+            solutions = {
+                (x, y)
+                for x in range(lo, hi + 1)
+                for y in range(lo, hi + 1)
+                if all(c.satisfied(x, y) for c in cs)
+            }
+            got = poc.solve_constraints(cs, lo, hi)
+            if solutions:
+                self.assertIn(got, solutions)
+            else:
+                self.assertIsNone(got)
+
+    def test_diamond_prefix_has_25_feasible_paths(self) -> None:
+        # Four thresholds on x and four on y split each axis into five intervals.
+        self.assertEqual(poc.count_feasible_diamond_paths(-61, 76), 25)
+
 
 if __name__ == "__main__":
     unittest.main()

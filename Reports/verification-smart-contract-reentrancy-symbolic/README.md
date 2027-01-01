@@ -4,15 +4,15 @@
 
 ## 1. Technical Overview
 
-**Reentrancy** occurs when a smart contract performs an external `CALL` to an untrusted callee before committing its own state updates (`SSTORE`), allowing the callee's fallback handler to re-enter the vulnerable function with stale storage balances. Static pattern matchers produce high false-positive rates; **symbolic execution** explores concrete and symbolic execution paths with an adversarial fallback oracle to synthesize executable counterexample traces:
+**Reentrancy** occurs when a smart contract performs an external `CALL` to an untrusted callee before committing its own state updates (`SSTORE`), allowing the callee's fallback handler to re-enter the vulnerable function with stale storage balances. Static pattern matchers produce high false-positive rates; **symbolic execution** forks over the behaviour of the untrusted callee to synthesize counterexample traces. This model forks only the callee's choice (return or re-enter); balances and amounts are concrete integers, so a verdict covers the given deposit, vault and depth bound:
 
-- **EVM-Like Symbolic State Machine:** Tracks persistent storage (`balances`, `mutex`), contract ETH balance, attacker ETH balance, call-stack depth, and symbolic path constraints across `SLOAD`, `SSTORE`, `CALL`, and `REVERT` instructions.
+- **EVM-Like State Machine:** Tracks persistent storage (`balances`, `mutex`), contract ETH balance, extracted ETH, call-stack depth, and the execution trace across balance checks, storage writes, external calls, and lock operations. A debit below zero empties the balance, as in unchecked pre-0.8 Solidity code; with checked subtraction the nested drain would revert.
 - **Adversarial Fallback Forking:** At every external `CALL` up to a bounded reentrancy depth $d$, the engine forks execution into (1) normal return and (2) recursive re-entry into `withdraw()`, checking the conservation invariant $\text{attacker\_eth} \le \text{initial\_deposit}$.
-- **Defense Verification:** Formally distinguishes vulnerable withdraw-before-debit contracts (`DAO-Vulnerable`) from **Checks-Effects-Interactions (CEI)** (`CEI-Protected`) and **Reentrancy Guard** (`Mutex-Guard`) implementations, proving zero excess ETH extraction across all explored paths.
+- **Defense Verification:** Distinguishes vulnerable withdraw-before-debit contracts (`DAO-Vulnerable`) from **Checks-Effects-Interactions (CEI)** (`CEI-Protected`) and **Reentrancy Guard** (`Mutex-Guard`) implementations, proving zero excess ETH extraction across all explored paths.
 
 ```mermaid
 flowchart LR
-    INIT["Symbolic Initial State (Deposit = 20 ETH, Vault = 100 ETH)"] --> EXEC["Execute Bytecode (SLOAD / CALL / SSTORE)"]
+    INIT["Initial State (Deposit = 20 ETH, Vault = 100 ETH)"] --> EXEC["Execute Bytecode (SLOAD / CALL / SSTORE)"]
     EXEC --> CALL{"External CALL Reached?"}
     CALL -->|Branch 1| RET["Return & Commit SSTORE"]
     CALL -->|Branch 2: depth < d| REENT["Fork: Re-enter withdraw()"]

@@ -33,6 +33,17 @@ class TestProbabilisticModelChecking(unittest.TestCase):
         p_deliv = poc.pctl_unbounded_reachability(brp, {5})[0]
         self.assertAlmostEqual(p_deliv, 1.0 - p_loss**5, places=6)
 
+    def test_expected_reward_is_infinite_when_target_can_be_missed(self) -> None:
+        # Delivery fails with probability p_loss^5, so "transmissions until delivered" has
+        # no finite mean; reaching delivered or failed is certain and has one.
+        brp = poc.build_brp_dtmc(p_loss=0.25, max_retries=4)
+        until_delivered = poc.pctl_expected_reward(brp, {5})
+        self.assertEqual(until_delivered[0], float("inf"))
+        self.assertEqual(until_delivered[6], float("inf"))
+        self.assertEqual(until_delivered[5], 0.0)
+        until_done = poc.pctl_expected_reward(brp, {5, 6})
+        self.assertAlmostEqual(until_done[0], (1 - 0.25**5) / 0.75, places=9)
+
 
 if __name__ == "__main__":
     unittest.main()

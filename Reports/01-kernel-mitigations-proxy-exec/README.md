@@ -54,6 +54,8 @@ python3 -W error -m unittest discover -s Reports/01-kernel-mitigations-proxy-exe
 | Single-Tenant Baremetal (`u2k`) | 4 | 11.8% | 7.5% |
 | All Off (Unsafe Baseline) | 0 | 0.0% | 0.0% |
 
+These are not measurements. The cost of each mitigation and the vectors it covers are fixed example values in `poc.py`, and the table adds them up.
+
 ![Attack-Vector Mitigation Overhead](charts/mitigations_overhead.svg)
 
 ### 3.2 Priority Inversion vs. Proxy Execution

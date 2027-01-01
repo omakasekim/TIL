@@ -38,6 +38,45 @@ class TestTracingAndHDR(unittest.TestCase):
         rel_err = abs(hdr_p99 - exact_p99) / exact_p99
         self.assertLess(rel_err, 0.02)
 
+    def test_critical_path_includes_sequential_children(self) -> None:
+        tid = "4bf92f3577b34da6a3ce929d0e0e4736"
+        root = poc.Span(tid, "00f067aa0ba902b7", None, "gw", 0.0, 100.0)
+        first = poc.Span(tid, "1111111111111111", root.span_id, "first", 10.0, 60.0)
+        beside = poc.Span(tid, "2222222222222222", root.span_id, "beside", 20.0, 40.0)
+        second = poc.Span(tid, "3333333333333333", root.span_id, "second", 60.0, 95.0)
+        late = poc.Span(tid, "4444444444444444", second.span_id, "late", 80.0, 130.0)
+        spans = [root, second, beside, late, first]
+        self.assertEqual(
+            poc.critical_path_breakdown(spans),
+            [("gw", 15.0), ("first", 50.0), ("second", 20.0), ("late", 15.0)],
+        )
+        self.assertEqual(poc.compute_critical_path(spans), (["gw", "first", "second", "late"], 100.0))
+
+    def test_malformed_traceparent_rejected(self) -> None:
+        good_trace, good_span = "a" * 32, "b" * 16
+        for bad in (
+            f"00-{'Z' * 32}-{good_span}-01",
+            f"00-{'A' * 32}-{good_span}-01",
+            f"00-{'0' * 32}-{good_span}-01",
+            f"00-{good_trace}-{'0' * 16}-01",
+            f"00-{good_trace}-{good_span}-xyz",
+            f"00-{good_trace}-{good_span}-1",
+            f"ff-{good_trace}-{good_span}-01",
+        ):
+            with self.assertRaises(ValueError, msg=bad):
+                poc.parse_traceparent(bad)
+
+    def test_p999_uses_the_exact_nearest_rank(self) -> None:
+        values = [float(v) for v in range(1, 1001)]
+        self.assertEqual(poc.exact_percentile(values, 99.9), 999.0)
+        self.assertEqual(poc.exact_percentile(values, 100.0), 1000.0)
+        self.assertEqual(poc.exact_percentile(values, 0.0), 1.0)
+        hist = poc.HDRHistogram()
+        for _ in range(999):
+            hist.record(10.0)
+        hist.record(5000.0)
+        self.assertLess(hist.percentile(99.9), 11.0)
+
 
 if __name__ == "__main__":
     unittest.main()

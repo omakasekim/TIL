@@ -4,12 +4,12 @@
 Implements from scratch using only Python's standard library:
 1. Multilinear Extensions (MLE) over prime field F_p (p = 2147483647) with
    exact O(2^v) evaluation using eq(x, b) basis weights.
-2. Interactive Sumcheck Protocol for degree-2/3 multivariate polynomials:
+2. Interactive Sumcheck Protocol for round polynomials of degree 2:
    prover sends univariate round polynomials g_j(X) evaluated at {0, 1, 2},
    verifier checks g_j(0) + g_j(1) == claimed_sum and samples challenge r_j.
 3. Full GKR Layer-by-Layer Reduction for layered ADD/MUL arithmetic circuits:
    reduces a claim about output layer V_0(r_0) through every hidden layer
-   via Sumcheck + 2-to-1 line restriction l(t) down to the input layer V_d(r_d),
+   via Sumcheck + a 2-to-1 random linear combination down to the input layer V_d,
    where the verifier checks the input MLE directly in O(n) time without
    evaluating the interior gates.
 4. Soundness check (cheating prover caught on corrupted gate output) and
@@ -123,7 +123,6 @@ class LayerSumcheckProof:
     round_polys: List[Tuple[int, int, int]]  # (g(0), g(1), g(2)) per variable
     v_b: int
     v_c: int
-    line_poly: Tuple[int, int]  # q(0), q(1) for restriction V_{i+1}(l(t))
 
 
 @dataclass
@@ -226,7 +225,7 @@ def _sumcheck_layer_prove_combined(
         cur_vb = [(cur_vb[i] * om + cur_vb[i + half] * ch) % P for i in range(half)]
         cur_vc = [(cur_vc[i] * om + cur_vc[i + half] * ch) % P for i in range(half)]
 
-    return LayerSumcheckProof(round_polys=round_polys, v_b=cur_vb[0], v_c=cur_vc[0], line_poly=(cur_vb[0], cur_vc[0]))
+    return LayerSumcheckProof(round_polys=round_polys, v_b=cur_vb[0], v_c=cur_vc[0])
 
 
 def _gkr_exact_run(

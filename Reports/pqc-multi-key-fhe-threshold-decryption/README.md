@@ -4,7 +4,7 @@
 
 ## 1. Technical Overview
 
-Standard single-key FHE requires all participants to trust a single secret key holder. **Multi-Key / Threshold FHE** allows $N$ mutually distrusting parties to compute jointly over encrypted data without ever reconstructing the joint secret key:
+Standard single-key FHE requires all participants to trust a single secret key holder. **Multi-Key / Threshold FHE** allows $N$ mutually distrusting parties to compute jointly over encrypted data without ever reconstructing the joint secret key. This module implements the $N$-of-$N$ threshold form: everyone encrypts under one joint public key, and all parties must take part in decryption.
 
 - **CRS Public Key Aggregation:** Using a shared Common Reference String polynomial $a(X) \in R_q$, each party independently generates $(s_i, b_i = -a \cdot s_i + e_i)$. The joint public key $b_{\text{joint}} = \sum_{i=1}^N b_i$ corresponds to the implicit joint secret $s_{\text{joint}} = \sum_{i=1}^N s_i$.
 - **Distributed Partial Decryption:** After homomorphic evaluation yields $(c_0, c_1)$, each party computes a partial decryption share $p_i = c_1 \cdot s_i + e_{\text{smudge},i} \pmod q$. Combining $c_0 + \sum p_i$ cancels $a \cdot s_{\text{joint}} \cdot u$ and recovers $\Delta \cdot m$.
@@ -49,6 +49,10 @@ python3 -W error -m unittest discover -s Reports/pqc-multi-key-fhe-threshold-dec
 | `2^12` | `6.27` | `12,235.0` | 100.0% |
 | `2^14` | `8.27` | `49,118.6` | 100.0% |
 | `2^16` | `10.27` | `226,204.8` | 100.0% |
+| `2^17` | `11.27` | `403,010.5` | 85.0% |
+| `2^18` | `12.27` | `850,085.1` | 0.0% |
+
+Each row is 20 trials; the noise is the largest coefficient's distance from the correct value, and decryption fails once it reaches $\Delta/2 = 524{,}288$. With this 24-bit modulus at most about 10 bits of flooding security fit, far below the 40 bits or more that real deployments use.
 
 ![MK-FHE Party Noise Budget](charts/mkfhe_party_noise_budget.svg)
 

@@ -18,7 +18,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -83,7 +83,8 @@ def expr_cost(e: Expr) -> int:
 class EGraph:
     def __init__(self) -> None:
         self.parent: Dict[int, int] = {}
-        self.classes: Dict[int, Set[ENode]] = {}
+        # Insertion-ordered node sets keep every run identical (string hashes are randomized)
+        self.classes: Dict[int, Dict[ENode, None]] = {}
         self.hashcons: Dict[ENode, int] = {}
         self.parents_of: Dict[int, List[Tuple[ENode, int]]] = {}
         self.worklist: List[int] = []
@@ -105,7 +106,7 @@ class EGraph:
         cid = self.next_id
         self.next_id += 1
         self.parent[cid] = cid
-        self.classes[cid] = {canon}
+        self.classes[cid] = {canon: None}
         self.parents_of[cid] = []
         self.hashcons[canon] = cid
         for ch in canon.children:
@@ -124,7 +125,7 @@ class EGraph:
         if r1 > r2:
             r1, r2 = r2, r1
         self.parent[r2] = r1
-        self.classes[r1] |= self.classes.pop(r2)
+        self.classes[r1].update(self.classes.pop(r2))
         self.parents_of[r1].extend(self.parents_of.pop(r2))
         self.worklist.append(r1)
         return r1
@@ -136,11 +137,15 @@ class EGraph:
             self.worklist.clear()
             for cid in todo:
                 self._repair(cid)
+        # Merged children leave outdated duplicates in parent classes; keep one canonical copy
+        for cid, nodes in self.classes.items():
+            self.classes[cid] = dict.fromkeys(self.canonicalize(n) for n in nodes)
 
     def _repair(self, cid: int) -> None:
         cid = self.find(cid)
         new_parents: Dict[ENode, int] = {}
-        for p_node, p_cid in self.parents_of[cid]:
+        parents, self.parents_of[cid] = self.parents_of[cid], []
+        for p_node, p_cid in parents:
             self.hashcons.pop(p_node, None)
             canon_p = self.canonicalize(p_node)
             p_root = self.find(p_cid)
@@ -149,10 +154,8 @@ class EGraph:
             else:
                 new_parents[canon_p] = p_root
             self.hashcons[canon_p] = self.find(p_root)
-        # Canonicalize e-nodes inside class
-        cid = self.find(cid)
-        self.classes[cid] = {self.canonicalize(n) for n in self.classes[cid]}
-        self.parents_of[cid] = [(n, self.find(c)) for n, c in new_parents.items()]
+        # A merge above may have moved this class; its new root can own further parents
+        self.parents_of[self.find(cid)].extend((n, self.find(c)) for n, c in new_parents.items())
 
     def ematch(self, pat: Pattern, cid: int, subst: Dict[str, int]) -> List[Dict[str, int]]:
         cid = self.find(cid)
@@ -237,6 +240,7 @@ class EGraph:
 
 
 def standard_superopt_rules() -> List[RewriteRule]:
+    """Rules valid for integers that do not overflow and divisors other than zero."""
     a, b, c = PatVar("a"), PatVar("b"), PatVar("c")
     c0, c1, c2 = PatApp("0"), PatApp("1"), PatApp("2")
     return [
@@ -244,7 +248,8 @@ def standard_superopt_rules() -> List[RewriteRule]:
         RewriteRule("shl-1-mul-2", PatApp("shl", (a, c1)), PatApp("mul", (a, c2))),
         RewriteRule("add-self-shl", PatApp("add", (a, a)), PatApp("shl", (a, c1))),
         RewriteRule("mul-assoc", PatApp("mul", (PatApp("mul", (a, b)), c)), PatApp("mul", (a, PatApp("mul", (b, c))))),
-        RewriteRule("div-mul-assoc", PatApp("div", (PatApp("mul", (a, b)), c)), PatApp("mul", (a, PatApp("div", (b, c))))),
+        # Not (a * b) / c -> a * (b / c): integer division rounds, so (3 * 1) / 2 = 1 but 3 * (1 / 2) = 0
+        RewriteRule("div-mul-cancel", PatApp("div", (PatApp("mul", (a, b)), b)), a),
         RewriteRule("div-self", PatApp("div", (a, a)), c1),
         RewriteRule("mul-one", PatApp("mul", (a, c1)), a),
         RewriteRule("mul-zero", PatApp("mul", (a, c0)), c0),

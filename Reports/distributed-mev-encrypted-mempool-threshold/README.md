@@ -1,4 +1,4 @@
-# MEV-Resistant Threshold-Encrypted Mempool (Shamir DKG & Blind Ordering)
+# MEV-Resistant Threshold-Encrypted Mempool (Shamir Sharing & Blind Ordering)
 
 > **Level:** PhD Year 5
 
@@ -6,9 +6,10 @@
 
 In public plaintext mempools, adversarial block builders inspect pending decentralized exchange (AMM) swaps and insert **front-run + back-run sandwich attacks**, extracting **Maximal Extractable Value (MEV)** directly from user slippage. A **Threshold-Encrypted Mempool** eliminates order-flow visibility prior to block finalization:
 
-- **$(t, n)$ Shamir Threshold Committee over $\mathbb{F}_{2^{61}-1}$:** A decentralized key-generation committee splits each epoch's decryption key using a degree-$(t-1)$ polynomial over the Mersenne prime field $P = 2^{61}-1$, publishing hash commitments to every validator's share to detect Byzantine decryption shares.
+- **$(t, n)$ Shamir Threshold Committee over $\mathbb{F}_{2^{61}-1}$:** A dealer splits each epoch's decryption key among the committee using a degree-$(t-1)$ polynomial over the Mersenne prime field $P = 2^{61}-1$, publishing hash commitments to every validator's share to detect Byzantine decryption shares. A share sent twice counts once.
 - **Commit-Then-Decrypt Pipeline:** Users encrypt swap payloads under the epoch key. The proposer commits an immutable ordering over opaque ciphertexts without knowing trade direction or slippage bounds.
 - **Post-Finalization Lagrange Reconstruction:** Once the block order is finalized, any $t$ honest validators broadcast their partial shares; Lagrange interpolation at $x = 0$ reconstructs the epoch key and deterministically decrypts the committed batch.
+- **Limits of this model:** The dealer is trusted (no distributed key generation is run), and the epoch key is symmetric, so anyone who can encrypt could also decrypt. A real deployment needs a DKG and public-key threshold encryption. The builder here only attacks swaps it can read; it does not guess at hidden ones.
 
 ```mermaid
 flowchart LR
@@ -51,7 +52,7 @@ python3 -W error -m unittest discover -s Reports/distributed-mev-encrypted-mempo
 | `(11, 16)` | `0.103` | `0.054` | `0.157` |
 | `(15, 22)` | `0.154` | `0.055` | `0.209` |
 
-- **MEV Elimination at Sub-Millisecond Cost:** Blind ordering eliminates `$13,772.35` per block of sandwich MEV at `300 bps` slippage while adding only `0.209 ms` of cryptographic overhead for a `(15, 22)` committee decrypting 50 transactions.
+- **MEV Elimination at Sub-Millisecond Cost:** The same builder runs on both mempools. It extracts `$13,772.35` per block at `300 bps` slippage from readable swaps and nothing from ciphertexts, while decryption adds only `0.209 ms` of cryptographic overhead for a `(15, 22)` committee decrypting 50 transactions.
 
 ![MEV Extraction Comparison](charts/mev_extraction_comparison.svg)
 

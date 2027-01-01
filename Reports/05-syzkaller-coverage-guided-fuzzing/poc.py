@@ -132,9 +132,13 @@ def mutate_program(prog: List[SyscallOp], rng: random.Random) -> List[SyscallOp]
 
 def syz_prog2c(prog: List[SyscallOp]) -> str:
     """Emit a C-like reproducer program from a syzkaller syscall sequence."""
+    buf_size = max([1] + [op.arg1 for op in prog if op.name == "write_inline"])
     lines = [
+        "#define _GNU_SOURCE",
         "#include <fcntl.h>",
+        "#include <sys/xattr.h>",
         "#include <unistd.h>",
+        f"static char buf[{buf_size}];",
         "int main(void) {",
         "    int fd = -1;",
     ]
@@ -217,9 +221,15 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     # Average executions-to-bug across 10 seeds
     seeds = list(range(10, 20))
     rand_hits, guided_hits = [], []
+    rand_found, guided_found = 0, 0
     for s in seeds:
-        rand_hits.append(int(run_fuzzer(guided=False, budget=2500, seed=s)["first_crash_exec"]))
-        guided_hits.append(int(run_fuzzer(guided=True, budget=2500, seed=s)["first_crash_exec"]))
+        rand_run = run_fuzzer(guided=False, budget=2500, seed=s)
+        guided_run = run_fuzzer(guided=True, budget=2500, seed=s)
+        # A run that never crashes counts as the whole budget, so both means are lower bounds
+        rand_hits.append(int(rand_run["first_crash_exec"]))
+        guided_hits.append(int(guided_run["first_crash_exec"]))
+        rand_found += bool(rand_run["crash_found"])
+        guided_found += bool(guided_run["crash_found"])
 
     avg_rand = round(sum(rand_hits) / len(rand_hits), 1)
     avg_guided = round(sum(guided_hits) / len(guided_hits), 1)
@@ -229,7 +239,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="Mean Executions to Trigger KASAN OOB Read (ext4_xattr_set_entry)",
-        subtitle="Averaged over 10 seeds (budget=2500): KCOV edge feedback dramatically accelerates deep state reach",
+        subtitle=f"10 seeds, no crash counts as 2500: blind crashed in {rand_found} of 10 runs, guided in {guided_found} of 10",
         labels=["Blind Random Fuzzer", "Coverage-Guided (KCOV)"],
         values=[avg_rand, avg_guided],
         y_label="Executions to First Crash (lower is better)",
@@ -252,6 +262,8 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     return {
         "avg_execs_to_crash_random": avg_rand,
         "avg_execs_to_crash_guided": avg_guided,
+        "runs_crashed_random": rand_found,
+        "runs_crashed_guided": guided_found,
         "speedup_x": round(avg_rand / max(avg_guided, 1.0), 2),
         "sample_crash": sample_guided["crash_msg"],
         "sample_c_reproducer": sample_guided["c_reproducer"],

@@ -9,7 +9,7 @@ Implements:
 3. Exact invariant noise norm measurement ||v||_inf and remaining noise budget in bits:
    budget = log2(q / (2 * t * ||v||_inf)).
 4. Benchmark comparing additive vs. multiplicative noise growth and depth capacity
-   across modulus sizes q = 2^24, 2^30, 2^36.
+   across modulus sizes q = 2^24, 2^32, 2^40.
 """
 
 from __future__ import annotations
@@ -240,7 +240,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="BFV Remaining Noise Budget vs. Multiplicative Depth (n=16, t=17)",
-        subtitle="Each homomorphic multiplication consumes ~7-9 bits of budget; larger q increases circuit depth",
+        subtitle="Each homomorphic multiplication consumes ~6-8 bits of budget; larger q increases circuit depth",
         x_labels=[f"d={d}" for d in depths],
         series=series_budget,
         y_label="Remaining Noise Budget (bits)",
@@ -249,7 +249,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Noise Budget Consumed: Homomorphic Addition vs. Multiplication (q=2^32)",
-        subtitle="Additions add noise linearly (~0.5-2 bits), while multiplications scale noise by O(n*t)",
+        subtitle="Additions add noise slowly (~0.8-1.4 bits), while multiplications scale noise by O(n*t)",
         categories=[f"{k} ops" for k in ops_counts],
         series=[("Homomorphic Add", add_consumed), ("Homomorphic Mul + Relin", mul_consumed)],
         y_label="Noise Budget Consumed (bits)",

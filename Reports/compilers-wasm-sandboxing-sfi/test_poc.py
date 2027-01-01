@@ -21,6 +21,23 @@ class TestWasmSFI(unittest.TestCase):
             vm = poc.WasmSFIVM(mem_size=65536, mode=mode)
             self.assertEqual(vm.execute(prog), 0xDEADBEEF)
 
+    def test_unaligned_access_in_bounds_is_the_same_in_all_modes(self) -> None:
+        prog = [
+            ("CONST", 100), ("CONST", 0x11111111), ("STORE32", 0),
+            ("CONST", 102), ("CONST", 0x22222222), ("STORE32", 0),
+            ("CONST", 100), ("LOAD32", 1),
+        ]
+        for mode in ("bounds_check", "bitmask", "guard_page"):
+            self.assertEqual(poc.WasmSFIVM(mem_size=256, mode=mode).execute(prog), 0x22222211, mode)
+
+    def test_bitmask_never_leaves_its_own_memory(self) -> None:
+        vm = poc.WasmSFIVM(mem_size=256, mode="bitmask")
+        size = len(vm.memory)
+        for addr in [*range(250, 520), 0xFFFFFFFF]:
+            vm.execute([("CONST", addr), ("CONST", 0xABCDEF01), ("STORE32", 7), ("CONST", addr), ("LOAD32", 7)])
+            self.assertEqual(vm.stack.pop(), 0xABCDEF01)
+            self.assertEqual(len(vm.memory), size)
+
     def test_oob_access_trapped_in_bounds_check_and_guard_page(self) -> None:
         for mode in ("bounds_check", "guard_page"):
             vm = poc.WasmSFIVM(mem_size=65536, mode=mode)

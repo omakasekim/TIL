@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import sys
 import unittest
 from pathlib import Path
@@ -41,6 +42,22 @@ class TestLatticeBasisReduction(unittest.TestCase):
             for j in range(k):
                 self.assertLessEqual(abs(mu[k][j]), 0.500001)
             self.assertGreaterEqual(b_sq[k] + 1e-6, (0.99 - mu[k][k - 1] ** 2) * b_sq[k - 1])
+
+    def test_orthogonality_defect_of_known_bases(self) -> None:
+        self.assertAlmostEqual(poc.orthogonality_defect([[3, 0], [0, 5]]), 1.0)
+        # ||(1,1)|| * ||(100,101)|| / det = sqrt(2) * sqrt(20201) / 1
+        self.assertAlmostEqual(poc.orthogonality_defect([[1, 1], [100, 101]]), (2 * 20201) ** 0.5, places=6)
+
+    def test_bkz_first_vector_is_shortest_by_brute_force(self) -> None:
+        for seed in range(4):
+            raw = poc.generate_qary_hard_basis(4, q=101, seed=seed)
+            red, _, _ = poc.bkz_reduce(raw, block_size=4, delta=0.99)
+            shortest = min(
+                poc.norm_sq_i([sum(c * row[d] for c, row in zip(coeffs, red)) for d in range(4)])
+                for coeffs in itertools.product(range(-3, 4), repeat=4)
+                if any(coeffs)
+            )
+            self.assertEqual(poc.norm_sq_i(red[0]), shortest)
 
 
 if __name__ == "__main__":

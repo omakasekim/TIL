@@ -32,6 +32,14 @@ class TestChinchillaScalingLaws(unittest.TestCase):
         self.assertLess(l_opt, l_kap)
         self.assertLess(l_opt, l_inf)
 
+    def test_isoflop_bowl_is_nearly_symmetric_around_the_optimum(self) -> None:
+        small = poc.isoflop_penalty(1e22, 0.25)
+        large = poc.isoflop_penalty(1e22, 4.0)
+        self.assertAlmostEqual(large, 0.0405, places=4)
+        self.assertAlmostEqual(small, 0.0429, places=4)
+        self.assertGreater(small, large)
+        self.assertAlmostEqual(poc.isoflop_penalty(1e22, 1.0), 0.0, places=12)
+
 
 if __name__ == "__main__":
     unittest.main()

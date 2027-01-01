@@ -32,7 +32,9 @@ python3 -W error -m unittest discover -s Reports/kernel-rcu-read-copy-update -v
 
 ## 3. Benchmark Results & Visual Analysis
 
-### 3.1 Read-Mostly Throughput Scaling (95% Reads, 8,000 Ops)
+### 3.1 Read-Mostly Throughput Scaling (95% Reads, 8,000 Ops, Modelled)
+
+These figures come from the cycle-cost model in `simulate_sync_cost`, not from locks running on real cores. Each operation is charged a fixed number of cycles plus a cache-line penalty that grows with the core count. The constants are assumptions, so read the trend, not the absolute values.
 
 | Core Count | Spinlock (Mops/s) | RWLock (Mops/s) | RCU QSBR (Mops/s) |
 | :--- | ---: | ---: | ---: |

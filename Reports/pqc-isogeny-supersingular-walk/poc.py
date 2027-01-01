@@ -18,7 +18,7 @@ import sys
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Sequence, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -317,6 +317,18 @@ def measure_mixing_tvd(
     return tvds
 
 
+def limiting_tvd(nodes: Sequence[Tuple[int, int]], p: int) -> float:
+    """TVD from uniform of the distribution that long walks converge to.
+
+    A vertex has weight 1 / (|Aut(E)| / 2): 1/2 at j = 1728, 1/3 at j = 0 and 1 elsewhere,
+    so the limit is close to uniform but not equal to it. The weights sum to (p - 1) / 12.
+    """
+    special = {(1728 % p, 0): 0.5, (0, 0): 1.0 / 3.0}
+    weights = [special.get(j, 1.0) for j in nodes]
+    total = sum(weights)
+    return round(0.5 * sum(abs(w / total - 1.0 / len(weights)) for w in weights), 5)
+
+
 def graph_diameter(adj: Dict[Tuple[int, int], List[Tuple[int, int]]]) -> int:
     diam = 0
     for src in adj:
@@ -353,6 +365,7 @@ def run_benchmarks() -> Dict[str, object]:
                 "tvd_step_4": tvds[3],
                 "tvd_step_8": tvds[7],
                 "tvd_step_12": tvds[11],
+                "tvd_limit": limiting_tvd(list(adj), p),
             }
         )
 

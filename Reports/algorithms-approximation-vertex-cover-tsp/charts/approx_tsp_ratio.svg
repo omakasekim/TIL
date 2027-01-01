@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Metric TSP Empirical Approximation Ratio vs. Exact Held-Karp OPT</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Christofides (&lt;= 1.5x bound) consistently outperforms MST Double-Tree (&lt;= 2.0x bound)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Christofides (&lt;= 1.5x bound) beats MST Double-Tree (&lt;= 2.0x bound) on 3 of 4 instances</text>
 <rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
 <text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">MST 2-Approx</text>
 <rect x="196" y="60" width="12" height="12" rx="3" fill="#34d399"/>

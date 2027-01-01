@@ -2,7 +2,7 @@
 """Verified Compilers: Translation Validation via Symbolic Polynomial Equivalence.
 
 Implements:
-1. Three-Address SSA IR with arithmetic operations (+, -, *, <<1) and live output registers.
+1. Three-Address SSA IR with constants, copies, +, -, * and live output registers.
 2. Optimizing Compiler Pipeline:
    - Constant Folding
    - Algebraic Strength Reduction (x * 2 -> x + x, x + 0 -> x, x * 1 -> x, x - x -> 0)

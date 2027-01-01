@@ -6,18 +6,18 @@
 
 Full fine-tuning of large foundation models requires storing FP32 weights, gradients, and first/second AdamW moments (`16 bytes/parameter`) for every weight matrix $W_0 \in \mathbb{R}^{d \times d}$. **Low-Rank Adaptation (LoRA)** exploits the empirical observation that task-specific weight updates $\Delta W$ reside in a low-dimensional intrinsic subspace:
 
-$$h = W_0 x + \Delta W x = W_0 x + \frac{\alpha}{r} B A x, \qquad A \in \mathbb{R}^{d \times r},\; B \in \mathbb{R}^{r \times d},\; r \ll d.$$
+$$h = x W_0 + x \Delta W = x W_0 + \frac{\alpha}{r} x A B, \qquad A \in \mathbb{R}^{d \times r},\; B \in \mathbb{R}^{r \times d},\; r \ll d.$$
 
 1. **Frozen Base + Zero-Initialized Adapter:** $W_0$ is frozen; $A$ is Gaussian-initialized and $B$ is zero-initialized so $\Delta W = 0$ at step 0.
 2. **Massive Optimizer State Compression:** Trainable parameters drop from $d^2$ to $2dr$—a $\frac{d}{2r}\times$ reduction (e.g., **256×** for $d=4096, r=8$).
-3. **Zero Inference Latency Overhead:** After training, adapters fold directly into the base weights ($W_{\text{merged}} = W_0 + \frac{\alpha}{r} A B$) with bit-exact equivalence (`< 1e-14` floating-point error).
+3. **Zero Inference Latency Overhead:** After training, adapters fold directly into the base weights ($W_{\text{merged}} = W_0 + \frac{\alpha}{r} A B$) with the same output up to rounding (`< 1e-14`).
 
 ```mermaid
 flowchart LR
     X["Input Activation x"] --> W0["Frozen Pretrained W0 (d x d)"]
     X --> A["Trainable A (d x r, Gaussian Init)"]
     A --> B["Trainable B (r x d, Zero Init)"]
-    W0 --> Add["Sum: W0*x + (alpha/r)*B(Ax)"]
+    W0 --> Add["Sum: x*W0 + (alpha/r)*(x*A)*B"]
     B --> Add
     Add -->|"Post-Training Merge"| Merged["W_merged = W0 + (alpha/r)*AB (0 Inference Overhead)"]
 ```
@@ -46,6 +46,8 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/ml-systems-
 | `r=2` | 0.19106 | 80.83% | 25.0% |
 | `r=4` (Intrinsic Rank) | **0.04307** | **95.68%** | 50.0% |
 | `r=8` | **0.00969** | **99.03%** | 100.0% |
+
+All ranks run the same 120 gradient steps. At $r = 4$ the adapter can represent the task exactly, so what is left there is training time, not capacity: with 500 steps its MSE falls below `1e-5`. At $r = 1$ and $r = 2$ more steps hardly help (`0.521` and `0.189`).
 
 ### Trainable + AdamW State Memory ($4096 \times 4096$ Projection Layer)
 

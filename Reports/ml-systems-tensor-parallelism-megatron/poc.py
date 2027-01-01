@@ -184,7 +184,7 @@ def analytical_transformer_layer_metrics(
 
 
 def run_benchmarks() -> Dict[str, object]:
-    # 1. Numerical equivalence test (B*S=6, H=8, FFN=32, TP=4)
+    # 1. Numerical equivalence test (B*S=6, H=8, FFN=32) at TP = 2, 4, 8
     rng = random.Random(2026)
     X = [[rng.uniform(-0.5, 0.5) for _ in range(8)] for _ in range(6)]
     W1 = [[rng.uniform(-0.3, 0.3) for _ in range(32)] for _ in range(8)]
@@ -192,15 +192,17 @@ def run_benchmarks() -> Dict[str, object]:
     dY = [[rng.uniform(-0.5, 0.5) for _ in range(8)] for _ in range(6)]
 
     ref_Y, ref_dX, ref_dW1, ref_dW2 = single_gpu_mlp_fwd_bwd(X, W1, W2, dY)
-    tp_Y, tp_dX, tp_dW1, tp_dW2, num_ar = megatron_tp_mlp_fwd_bwd(X, W1, W2, dY, tp=4)
-    errs = {
-        "Y_err": max_abs_diff(ref_Y, tp_Y),
-        "dX_err": max_abs_diff(ref_dX, tp_dX),
-        "dW1_err": max_abs_diff(ref_dW1, tp_dW1),
-        "dW2_err": max_abs_diff(ref_dW2, tp_dW2),
-        "allreduces_mlp_fwd_bwd": num_ar,
-    }
-    assert max(errs["Y_err"], errs["dX_err"], errs["dW1_err"], errs["dW2_err"]) < 1e-12
+    errs: Dict[str, Dict[str, float]] = {}
+    for tp in (2, 4, 8):
+        tp_Y, tp_dX, tp_dW1, tp_dW2, num_ar = megatron_tp_mlp_fwd_bwd(X, W1, W2, dY, tp=tp)
+        row = {
+            "Y_err": max_abs_diff(ref_Y, tp_Y),
+            "dX_err": max_abs_diff(ref_dX, tp_dX),
+            "dW1_err": max_abs_diff(ref_dW1, tp_dW1),
+            "dW2_err": max_abs_diff(ref_dW2, tp_dW2),
+        }
+        assert max(row.values()) < 1e-12
+        errs[f"TP={tp}"] = {**row, "allreduces_mlp_fwd_bwd": num_ar}
 
     # 2. Analytical Transformer layer scaling across TP = 1, 2, 4, 8
     tp_rows = [analytical_transformer_layer_metrics(tp=tp) for tp in (1, 2, 4, 8)]

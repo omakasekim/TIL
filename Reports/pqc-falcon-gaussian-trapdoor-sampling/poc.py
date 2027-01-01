@@ -3,7 +3,7 @@
 
 Implements:
 1. NTRU Lattice Trapdoor Generation over Z[X]/(X^d + 1) (d = 4, q = 12289):
-   finds short polynomials (f, g) and solves the NTRU equation f*G - g*F = q
+   takes a fixed short pair f = 2 + X, g = 1 + X - X^2, solves the NTRU equation f*G - g*F = q
    to form the 2d x 2d secret trapdoor basis B = [[g, -f], [G, -F]] and public
    key h = g * f^{-1} mod q.
 2. Gram-Schmidt Orthogonalization (GSO) of B, computing orthogonal norms
@@ -142,9 +142,8 @@ class FalconKeyPair:
 
 def build_ntru_trapdoor(seed: int = 42) -> FalconKeyPair:
     """Construct a valid NTRU trapdoor basis satisfying f*G - g*F = q over Z[X]/(X^4+1)."""
-    # Choose short invertible f and g with f = [3, -1, 1, 0], g = [1, 2, -1, 1]
-    # and solve exact integer linear system for (F, G) with f*G - g*F = q, then Babai-reduce (F, G).
-    # For X^4 + 1, we use a well-conditioned short pair where f*G - g*F = Q_FALCON is solved exactly.
+    # Fixed short invertible pair (f, g). Solve the exact integer linear system for (F, G)
+    # with f*G - g*F = q, then Babai-reduce (F, G).
     f = [2, 1, 0, 0]  # norm = 2^4 + 1^4 = 17 (prime!)
     g = [1, 1, -1, 0]
     f_inv = poly_inv_mod(f, Q_FALCON)

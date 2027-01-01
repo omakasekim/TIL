@@ -12,7 +12,7 @@ Implements from scratch using only Python's standard library:
    plus structural alpha/definitional conversion checking `is_def_eq`.
 3. Small Trusted Kernel (`infer_type` / `check_type`) verifying genuine dependent
    proofs (polymorphic identity, Modus Ponens, Leibniz equality symmetry & transitivity,
-   dependent Nat addition `add 2 3 = 5` by `rfl`) and rejecting ill-typed/unsound terms.
+   Nat addition `add 3 4 = 7` by `rfl`) and rejecting ill-typed/unsound terms.
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ class EqRec(Expr):
 
     ty: Expr
     lhs: Expr
-    motive: Expr  # Pi x:A, motive x
+    motive: Expr  # A -> Sort u
     base: Expr    # motive lhs
     rhs: Expr
     proof: Expr   # Eq A lhs rhs
@@ -254,6 +254,9 @@ class Kernel:
         self.reduction_steps = 0
 
     def define(self, name: str, expected_ty: Expr, val: Expr) -> None:
+        if name in self.defs:
+            # Earlier theorems mention the old value by name, so it must never change
+            raise TypeErrorKernel(f"{name} is already defined")
         self.infer_sort(expected_ty, {})
         inferred = self.infer(val, {})
         if not self.is_def_eq(inferred, expected_ty):
@@ -341,6 +344,26 @@ class Kernel:
             )
         return False
 
+    def _open_binder(self, name: str, body: Expr, ctx: Dict[str, Expr]) -> Tuple[str, Expr]:
+        """Rename a binder that would shadow a local variable or a global definition.
+
+        Types in `ctx` mention variables by name and `whnf` unfolds definitions by name,
+        so a reused name would silently change what those occurrences refer to.
+        """
+        if name not in ctx and name not in self.defs:
+            return name, body
+        nf = _fresh(name)
+        return nf, subst(body, name, Var(nf))
+
+    def _check_motive(self, motive: Expr, dom: Expr, ctx: Dict[str, Expr], what: str) -> None:
+        """Require `motive : dom -> Sort u`."""
+        mot_ty = self.whnf(self.infer(motive, ctx))
+        if not (isinstance(mot_ty, Pi) and self.is_def_eq(mot_ty.dom, dom)):
+            raise TypeErrorKernel(f"{what} motive must be a family of types over its index")
+        _, cod = self._open_binder(mot_ty.name, mot_ty.cod, ctx)
+        if not isinstance(self.whnf(cod), Sort):
+            raise TypeErrorKernel(f"{what} motive must return types (a Sort)")
+
     def infer_sort(self, e: Expr, ctx: Dict[str, Expr]) -> int:
         ty = self.whnf(self.infer(e, ctx))
         if not isinstance(ty, Sort):
@@ -358,17 +381,19 @@ class Kernel:
             raise TypeErrorKernel(f"Unbound variable: {e.name}")
         if isinstance(e, Pi):
             u1 = self.infer_sort(e.dom, ctx)
+            name, cod = self._open_binder(e.name, e.cod, ctx)
             ctx2 = dict(ctx)
-            ctx2[e.name] = e.dom
-            u2 = self.infer_sort(e.cod, ctx2)
+            ctx2[name] = e.dom
+            u2 = self.infer_sort(cod, ctx2)
             # Impredicative Prop rule: if codomain lives in Prop (0), Pi lives in Prop (0)
             return Sort(0 if u2 == 0 else max(u1, u2))
         if isinstance(e, Lam):
             self.infer_sort(e.dom, ctx)
+            name, body = self._open_binder(e.name, e.body, ctx)
             ctx2 = dict(ctx)
-            ctx2[e.name] = e.dom
-            body_ty = self.infer(e.body, ctx2)
-            return Pi(e.name, e.dom, body_ty)
+            ctx2[name] = e.dom
+            body_ty = self.infer(body, ctx2)
+            return Pi(name, e.dom, body_ty)
         if isinstance(e, App):
             fn_ty = self.whnf(self.infer(e.fn, ctx))
             if not isinstance(fn_ty, Pi):
@@ -386,13 +411,12 @@ class Kernel:
                 raise TypeErrorKernel("Succ expects Nat")
             return NatT()
         if isinstance(e, NatRec):
-            mot_ty = self.whnf(self.infer(e.motive, ctx))
-            if not (isinstance(mot_ty, Pi) and self.is_def_eq(mot_ty.dom, NatT())):
-                raise TypeErrorKernel("NatRec motive must have type Nat -> Sort u")
+            self._check_motive(e.motive, NatT(), ctx, "NatRec")
             z_ty = self.infer(e.z_case, ctx)
             if not self.is_def_eq(z_ty, App(e.motive, Zero())):
                 raise TypeErrorKernel("NatRec zero case type mismatch")
-            s_expected = Pi("n", NatT(), Pi("ih", App(e.motive, Var("n")), App(e.motive, Succ(Var("n")))))
+            n, ih = _fresh("n"), _fresh("ih")  # must not capture free variables of the motive
+            s_expected = Pi(n, NatT(), Pi(ih, App(e.motive, Var(n)), App(e.motive, Succ(Var(n)))))
             if not self.is_def_eq(self.infer(e.s_case, ctx), s_expected):
                 raise TypeErrorKernel("NatRec succ case type mismatch")
             if not self.is_def_eq(self.infer(e.target, ctx), NatT()):
@@ -416,6 +440,7 @@ class Kernel:
                 raise TypeErrorKernel("EqRec lhs mismatch")
             if not self.is_def_eq(self.infer(e.rhs, ctx), e.ty):
                 raise TypeErrorKernel("EqRec rhs mismatch")
+            self._check_motive(e.motive, e.ty, ctx, "EqRec")
             if not self.is_def_eq(self.infer(e.base, ctx), App(e.motive, e.lhs)):
                 raise TypeErrorKernel("EqRec base mismatch")
             if not self.is_def_eq(self.infer(e.proof, ctx), EqT(e.ty, e.lhs, e.rhs)):
@@ -506,7 +531,7 @@ def build_standard_theorems() -> Tuple[Kernel, List[Dict[str, object]]]:
     )
     check_thm("eq_trans", trans_ty, trans_pf)
 
-    # 5. Nat addition via NatRec + computational proof by rfl: add 6 7 = 13
+    # 5. Nat addition via NatRec + computational proofs by rfl, such as add 3 4 = 7
     add_ty = Pi("a", NatT(), Pi("b", NatT(), NatT()))
     add_def = Lam(
         "a", NatT(),

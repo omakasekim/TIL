@@ -6,7 +6,7 @@
 
 The CKKS (Cheon-Kim-Kim-Song) leveled fully homomorphic encryption scheme enables approximate SIMD arithmetic directly on encrypted real/complex vectors by treating encryption noise as least-significant rounding error:
 
-- **Canonical Embedding:** Maps $N/2$ real/complex slots into the cyclotomic ring $R = \mathbb{Z}[X]/(X^N + 1)$ by inverse-evaluating at the odd $2N$-th primitive roots of unity $\zeta_k = e^{i\pi(2k+1)/N}$ and scaling by $\Delta$.
+- **Canonical Embedding:** Maps $N/2$ slots (real values here) into the cyclotomic ring $R = \mathbb{Z}[X]/(X^N + 1)$ by inverse-evaluating at the odd $2N$-th primitive roots of unity $\zeta_k = e^{i\pi(2k+1)/N}$ and scaling by $\Delta$.
 - **Multiplication & Relinearization:** Multiplying two RLWE ciphertexts produces a degree-2 ciphertext $(d_0, d_1, d_2)$ whose scale squares to $\Delta^2$. Relinearization switches $d_2 s^2$ back to $(c_0, c_1)$ using a special-modulus ($P \cdot Q_L$) key-switching key.
 - **CKKS Rescaling ($\text{RS}_{l \to l-1}$):** Divides ciphertext coefficients by $\Delta$ and drops one level in the modulus chain $Q_L > Q_{L-1} > \dots > Q_0$. Without rescaling, the scale explodes as $\Delta^{2^d}$ and overflows $Q_L$, destroying decryption.
 
@@ -36,11 +36,13 @@ python3 -W error -m unittest discover -s Reports/pqc-fhe-ckks-approximate-rescal
 
 | Depth ($d$) | Homomorphic Op | Rescaled Max Error | Unrescaled Max Error | Rescaled $\log_2(\text{Scale})$ | Unrescaled $\log_2(\text{Scale})$ | Remaining Level |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| `Depth 1` | $x^2$ | `5.512e-05` | `6.363e-05` | **20.0** | `40.0` | `3` |
-| `Depth 2` | $x^4$ | `8.582e-05` | `9.247e-05` | **20.0** | `80.0` | `2` |
-| `Depth 3` | $x^8$ | **`2.550e-04`** | `2.1436` (Overflow!) | **20.0** | `160.0` | `1` |
+| `Depth 1` | $x^2$ | `6.592e-05` | `6.363e-05` | **20.0** | `40.0` | `3` |
+| `Depth 2` | $x^4$ | `9.064e-05` | `9.247e-05` | **20.0** | `80.0` | `2` |
+| `Depth 3` | $x^8$ | **`2.639e-04`** | `2.1436` (Overflow!) | **20.0** | `160.0` | `1` |
 
-- **Polynomial Evaluation $P(x) = x^2 + x$:** Maximum slot error across all 8 SIMD slots is **`7.817e-05`** after level-matched addition.
+The errors are for one seed and come mostly from the encryption noise; rescaling adds about 5 units of $1/\Delta$ ($5 \cdot 10^{-6}$) on average.
+
+- **Polynomial Evaluation $P(x) = x^2 + x$:** Maximum slot error across all 8 SIMD slots is **`8.877e-05`** after level-matched addition.
 
 ![CKKS Scale Growth](charts/ckks_scale_growth.svg)
 

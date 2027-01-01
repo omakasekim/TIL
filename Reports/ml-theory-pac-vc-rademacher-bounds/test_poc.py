@@ -29,6 +29,18 @@ class TestPacRademacher(unittest.TestCase):
         self.assertLess(gap, rad)
         self.assertLess(rad, vc)
 
+    def test_rademacher_bound_covers_ramp_loss_but_not_zero_one_error(self) -> None:
+        res = poc.zero_one_gap_when_dimension_exceeds_samples()
+        self.assertGreater(res["zero_one_gap"], res["rademacher_bound"])
+        self.assertLess(res["ramp_gap"], res["rademacher_bound"])
+        self.assertLess(res["zero_one_gap"], res["vc_bound"])
+
+    def test_ramp_loss_upper_bounds_zero_one_error(self) -> None:
+        data = [([1.0, 0.0], 1), ([0.5, 0.0], 1), ([0.5, 0.0], -1), ([0.0, 1.0], -1)]
+        w = [1.0, 0.0]
+        self.assertAlmostEqual(poc.ramp_loss(w, data), (0.0 + 0.5 + 1.0 + 1.0) / 4.0)
+        self.assertGreaterEqual(poc.ramp_loss(w, data), poc.zero_one_error(w, data))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,14 +72,17 @@ class Value:
         topo: List[Value] = []
         visited: Set[Value] = set()
 
-        def build(v: Value) -> None:
-            if v not in visited:
-                visited.add(v)
-                for ch in v._prev:
-                    build(ch)
-                topo.append(v)
+        # Depth-first post-order with an explicit stack, so that deep graphs do not hit the recursion limit
+        stack: List[Tuple[Value, bool]] = [(self, False)]
+        while stack:
+            node, children_done = stack.pop()
+            if children_done:
+                topo.append(node)
+            elif node not in visited:
+                visited.add(node)
+                stack.append((node, True))
+                stack.extend((ch, False) for ch in node._prev if ch not in visited)
 
-        build(self)
         self.grad = 1.0
         for node in reversed(topo):
             node._backward()

@@ -42,13 +42,13 @@
 <text x="535.3" y="328.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">15.4</text>
 <circle cx="764.0" cy="335.0" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
 <text x="764.0" y="326.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">26.5</text>
-<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,341.1 306.7,339.3 535.3,336.6 764.0,332.8"/>
-<circle cx="78.0" cy="341.1" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-<text x="78.0" y="332.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.41</text>
-<circle cx="306.7" cy="339.3" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-<text x="306.7" y="330.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">9.99</text>
-<circle cx="535.3" cy="336.6" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-<text x="535.3" y="327.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">20.5</text>
-<circle cx="764.0" cy="332.8" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-<text x="764.0" y="323.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">34.6</text>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,341.2 306.7,339.6 535.3,336.9 764.0,333.3"/>
+<circle cx="78.0" cy="341.2" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="78.0" y="332.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">3.06</text>
+<circle cx="306.7" cy="339.6" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="306.7" y="330.6" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">9.15</text>
+<circle cx="535.3" cy="336.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="327.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">19.4</text>
+<circle cx="764.0" cy="333.3" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="324.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">32.9</text>
 </svg>

@@ -30,6 +30,16 @@ class TestBftConsensus(unittest.TestCase):
         self.assertTrue(res["hotstuff_equivocation_blocked"])
         self.assertTrue(res["hotstuff_recovered_after_view_change"])
 
+    def test_double_voting_never_commits_two_blocks(self) -> None:
+        for f in range(1, 8):
+            n = 3 * f + 1
+            for simulate in (poc.simulate_pbft_round, poc.simulate_hotstuff_round):
+                _, _, silent = simulate(n, f, set(range(f)), view=0, payload="tx")
+                self.assertEqual(silent, {})
+                # f+1 honest votes plus f double votes give exactly one block its 2f+1 quorum
+                _, _, commits = simulate(n, f, set(range(f)), view=0, payload="tx", double_vote=True)
+                self.assertEqual(set(commits.values()), {poc._hash_payload(0, "tx-A")})
+
 
 if __name__ == "__main__":
     unittest.main()

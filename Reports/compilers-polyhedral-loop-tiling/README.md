@@ -7,7 +7,7 @@
 Polyhedral compilation represents affine loop nests as integer polyhedra and models data dependences as distance vectors $\vec{d} = (d_1, \dots, d_k)$. A loop nest is **fully permutable** (and therefore legally tileable along rectangular hyperplanes) if and only if every dependence distance vector is component-wise non-negative ($\vec{d} \ge \vec{0}$).
 
 For dense matrix multiplication ($C_{ij} \mathrel{+}= A_{ik} B_{kj}$), the only loop-carried dependence is the reduction along $k$ with distance vector $(0, 0, 1) \ge \vec{0}$, proving that both loop interchange (`i-k-j`) and 3D polyhedral tiling (`ii-kk-jj-i-k-j`) are legally valid:
-1. **Naive `i-j-k`:** Traverses $B$ column-wise (stride $N$), evicting cache lines before spatial reuse.
+1. **Naive `i-j-k`:** Traverses $B$ column-wise (stride $N$), evicting cache lines before spatial reuse once a column of $B$ touches more lines than the cache holds.
 2. **Loop Interchange (`i-k-j`):** Restores unit-stride spatial locality on $B$ and $C$, but once $N$ exceeds L1 capacity, rows of $B$ are evicted before temporal reuse.
 3. **Polyhedral 3D Tiling (`B × B` blocks):** Keeps active $B \times B$ sub-matrices resident in L1 cache, reducing capacity misses by $O(B)$.
 
@@ -44,6 +44,8 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/compilers-p
 | `N=24` | 1,872 | 1,872 | **474** | **3.95×** |
 | `N=32` | 4,352 | 4,352 | **1,152** | **3.78×** |
 | `N=48` | 14,400 | 14,400 | **3,744** | **3.85×** |
+
+The two untiled loops miss equally often here: the cache has 64 lines, and a column of $B$ touches at most 48, so `i-j-k` still gets its spatial reuse. In the same simulator they part at `N=57`, where `i-j-k` misses 190,473 times and `i-k-j` 24,013 times.
 
 ### Tile Size Sensitivity at $N = 48$ (Max Numerical Error: `0.0`)
 

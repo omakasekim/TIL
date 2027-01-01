@@ -41,6 +41,7 @@ class CheckResult:
     transitions_explored: int
     counterexample_len: int
     counterexample: List[str]
+    deadlock_states: int = 0  # reachable states with no successor
 
 
 def bfs_model_check(
@@ -54,9 +55,13 @@ def bfs_model_check(
     canon = canonicalize_fn or (lambda s: s)
     start_key = canon(init_state)
     visited: Set[Tuple[object, ...]] = {start_key}
-    parent: Dict[Tuple[object, ...], Tuple[Optional[Tuple[object, ...]], str]] = {start_key: (None, "INIT")}
+    # canonical key -> (parent key, action, concrete state that action led to)
+    parent: Dict[Tuple[object, ...], Tuple[Optional[Tuple[object, ...]], str, Tuple[object, ...]]] = {
+        start_key: (None, "INIT", init_state)
+    }
     queue: deque[Tuple[object, ...]] = deque([init_state])
     transitions = 0
+    deadlocks = 0
 
     while queue:
         state = queue.popleft()
@@ -65,21 +70,24 @@ def bfs_model_check(
             trace: List[str] = []
             cur: Optional[Tuple[object, ...]] = s_key
             while cur is not None:
-                prev, action = parent[cur]
-                trace.append(f"{action} -> {cur}")
+                prev, action, reached = parent[cur]
+                trace.append(f"{action} -> {reached}")
                 cur = prev
             trace.reverse()
-            return CheckResult(protocol, False, len(visited), transitions, len(trace) - 1, trace)
+            return CheckResult(protocol, False, len(visited), transitions, len(trace) - 1, trace, deadlocks)
 
-        for action, nxt in next_states_fn(state):
+        successors = next_states_fn(state)
+        if not successors:
+            deadlocks += 1
+        for action, nxt in successors:
             transitions += 1
             n_key = canon(nxt)
             if n_key not in visited:
                 visited.add(n_key)
-                parent[n_key] = (s_key, action)
+                parent[n_key] = (s_key, action, nxt)
                 queue.append(nxt)
 
-    return CheckResult(protocol, True, len(visited), transitions, 0, [])
+    return CheckResult(protocol, True, len(visited), transitions, 0, [], deadlocks)
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +250,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
             "invariant_holds": peterson.invariant_holds,
             "states_explored": peterson.states_explored,
             "transitions_explored": peterson.transitions_explored,
+            "deadlock_states": peterson.deadlock_states,
         },
         "symmetry_reduction": sym_table,
     }

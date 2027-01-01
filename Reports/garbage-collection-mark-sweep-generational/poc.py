@@ -8,8 +8,9 @@ Implements:
 3. Generational Collector (Nursery + Old Generation) with a write barrier that
    maintains a remembered set of old->young cross-generational pointers, enabling
    fast Minor GCs and infrequent Major GCs.
-4. Benchmark under the Weak Generational Hypothesis (85% short-lived allocations)
-   measuring pause times (avg/p99/max), objects scanned, and reclaimed memory.
+4. Simulation under the Weak Generational Hypothesis (88% short-lived allocations)
+   counting pause work (avg/p95/max), objects scanned, and reclaimed memory. Both
+   collectors get the same heap size.
 """
 
 from __future__ import annotations
@@ -228,9 +229,18 @@ def _percentile(values: List[int], pct: float) -> float:
     return float(s[idx])
 
 
+NURSERY_LIMIT = 120
+OLD_LIMIT = 600
+
+
 def run_workload(heap_kind: str, total_allocs: int = 3000, long_lived_ratio: float = 0.12, seed: int = 42) -> Dict[str, float]:
     rng = random.Random(seed)
-    heap = MarkSweepHeap(gc_threshold=450) if heap_kind == "mark_sweep" else GenerationalHeap(nursery_limit=120, old_limit=600)
+    # Same total heap for both, or the smaller one would collect more often for that reason alone
+    heap: MarkSweepHeap | GenerationalHeap
+    if heap_kind == "mark_sweep":
+        heap = MarkSweepHeap(gc_threshold=NURSERY_LIMIT + OLD_LIMIT)
+    else:
+        heap = GenerationalHeap(nursery_limit=NURSERY_LIMIT, old_limit=OLD_LIMIT)
     long_lived: List[int] = []
     short_window: List[int] = []
 
@@ -260,6 +270,7 @@ def run_workload(heap_kind: str, total_allocs: int = 3000, long_lived_ratio: flo
     return {
         "collector": heap_kind,
         "collections": float(len(pauses)),
+        "major_collections": float(len(pauses) if isinstance(heap, MarkSweepHeap) else len(heap.major_pauses)),
         "avg_pause_work": round(total_work / max(len(pauses), 1), 2),
         "p95_pause_work": round(_percentile(pauses, 95), 2),
         "max_pause_work": float(max(pauses) if pauses else 0),

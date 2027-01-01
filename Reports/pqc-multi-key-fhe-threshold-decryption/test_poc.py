@@ -46,6 +46,12 @@ class TestMultiKeyFHE(unittest.TestCase):
         decoded, _ = poc.combine_partial_decryptions(ct, partial_shares)
         self.assertNotEqual(decoded, msg)
 
+    def test_too_much_smudging_noise_breaks_decryption(self) -> None:
+        rows = {r["smudge_bits"]: r for r in poc.run_benchmarks()["smudge_rows"]}
+        self.assertEqual(rows[16]["success_rate_pct"], 100.0)
+        self.assertLess(rows[18]["success_rate_pct"], 50.0)
+        self.assertGreater(rows[18]["avg_noise"], poc.DELTA // 2)
+
 
 if __name__ == "__main__":
     unittest.main()

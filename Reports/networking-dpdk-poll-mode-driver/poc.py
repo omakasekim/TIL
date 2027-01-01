@@ -5,7 +5,7 @@ Implements:
 1. Lock-Free Single-Producer/Single-Consumer Ring Buffer (`RteRing`) and
    batched burst RX/TX (`rx_burst` up to 32 packets) modeling DPDK's Poll Mode
    Driver (PMD) with pre-allocated hugepage mbuf pools.
-2. Cycle-budget simulator on a 3.0 GHz CPU core comparing:
+2. Cycle-budget model of a 3.0 GHz CPU core, with assumed cycle costs, comparing:
    - Linux Kernel Interrupt-Driven NAPI stack (IRQ + context switch + sk_buff
      alloc/free + protocol overhead)
    - DPDK PMD across burst sizes B in {1, 4, 8, 16, 32} (amortized PCIe MMIO
@@ -68,7 +68,13 @@ def simulate_packet_forwarding(
     burst_size: int = 32,
     core_ghz: float = 3.0,
 ) -> PathResult:
-    """Simulate 10,000-packet forwarding burst under a 3.0 GHz core cycle budget."""
+    """Throughput and drop rate of one core whose cost per packet is a fixed cycle count.
+
+    The cycle costs are assumed typical values, not measurements. 4,096 packets also pass
+    through an RteRing in bursts of `burst_size` to check the ring at that burst size.
+    """
+    if not 1 <= burst_size <= 1024:
+        raise ValueError(f"burst_size must be between 1 and 1024, got {burst_size}")
     cycles_per_sec = core_ghz * 1e9
     if mode == "kernel_irq":
         # Hardware IRQ + context switch + sk_buff alloc/free + netstack (~2,150 cycles/pkt)
@@ -79,21 +85,14 @@ def simulate_packet_forwarding(
     else:
         raise ValueError(f"Unknown mode: {mode}")
 
-    # Exercise the actual RteRing burst mechanics for functional fidelity
     ring = RteRing(capacity=1024)
     total_pkts = 4096
-    enqueued = 0
-    processed = 0
+    for start in range(0, total_pkts, burst_size):
+        batch = list(range(start, min(start + burst_size, total_pkts)))
+        if ring.enqueue_burst(batch) != len(batch) or ring.dequeue_burst(burst_size) != batch:
+            raise RuntimeError("RteRing lost or reordered packets")
+
     max_mpps = (cycles_per_sec / cycles_per_pkt) / 1e6
-    effective_ratio = min(1.0, max_mpps / max(offered_mpps, 1e-6))
-
-    batch = list(range(burst_size))
-    for _ in range(total_pkts // burst_size):
-        enq = ring.enqueue_burst(batch)
-        enqueued += enq
-        deq = ring.dequeue_burst(burst_size)
-        processed += int(round(len(deq) * effective_ratio))
-
     delivered_mpps = min(offered_mpps, max_mpps)
     drop_pct = max(0.0, (1.0 - delivered_mpps / offered_mpps) * 100.0)
     return PathResult(
@@ -115,7 +114,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Single-Core L3 Forwarding Throughput: Kernel IRQ vs. DPDK PMD (3.0 GHz)",
-        subtitle="64-byte packets: DPDK burst=32 exceeds 10GbE line rate (14.88 Mpps) where kernel saturates at 1.4 Mpps",
+        subtitle="Cycle-cost model, 64B packets: DPDK burst=32 keeps 10GbE line rate (14.88 Mpps), the kernel stops at 1.4 Mpps",
         x_labels=[f"{r}M" for r in offered],
         series=[
             ("DPDK PMD (Burst=32)", [r.delivered_mpps for r in dpdk_b32]),

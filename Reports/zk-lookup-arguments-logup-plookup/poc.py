@@ -8,7 +8,7 @@ Implements both major ZK lookup protocols over prime field F_P:
 2. LogUp (Haböck):
    - Counts table multiplicities m_j without sorting
    - Verifies fractional sum identity: sum_i 1/(alpha + f_i) == sum_j m_j/(alpha + t_j)
-   - Supports batched multi-column lookups via random linear combination
+   - Supports batched multi-column lookups: all columns share one multiplicity vector
 """
 
 from __future__ import annotations

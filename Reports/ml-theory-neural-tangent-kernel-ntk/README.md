@@ -37,10 +37,10 @@ python3 -W error -m unittest discover -s Reports/ml-theory-neural-tangent-kernel
 
 | Hidden Width `m` | Init Error to $\Theta_\infty$ | Kernel Drift (25 GD Steps) | Loss Start | Loss End |
 | :--- | ---: | ---: | ---: | ---: |
-| `m = 16` | 0.3917 | 0.1801 | 0.4038 | 0.1067 |
-| `m = 64` | 0.1739 | 0.0668 | 0.5435 | 0.0872 |
-| `m = 256` | 0.0975 | 0.0240 | 0.6687 | 0.0979 |
-| `m = 1,024` | **0.0617** | **0.0061** | 0.2478 | 0.0402 |
+| `m = 16` | 0.3917 | 0.1801 | 0.4038 | 0.1014 |
+| `m = 64` | 0.1739 | 0.0668 | 0.5435 | 0.0824 |
+| `m = 256` | 0.0975 | 0.0240 | 0.6687 | 0.0917 |
+| `m = 1,024` | **0.0617** | **0.0061** | 0.2478 | 0.0375 |
 
 Increasing width from `m = 16` to `m = 1,024` cuts initialization error to $\Theta_\infty$ by **6.3x** and collapses gradient-descent kernel drift by **29.5x** (from 18.01% down to 0.61%).
 

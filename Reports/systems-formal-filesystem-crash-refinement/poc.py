@@ -104,6 +104,17 @@ def recover_wal(disk: Dict[str, str], keys: List[str]) -> Dict[str, str]:
     return recovered
 
 
+def recovery_crash_images(disk: Dict[str, str], recovered: Dict[str, str]) -> List[Dict[str, str]]:
+    """Every disk image a second crash can leave while the recovery writes are still unflushed."""
+    writes = [(addr, value) for addr, value in recovered.items() if disk.get(addr) != value]
+    images: List[Dict[str, str]] = []
+    for mask in range(1 << len(writes)):
+        img = dict(disk)
+        img.update(w for idx, w in enumerate(writes) if (mask >> idx) & 1)
+        images.append(img)
+    return images
+
+
 def abstract_wal(disk: Dict[str, str], keys: List[str]) -> Tuple[Tuple[str, str], ...]:
     """Abstraction function for WALRefinedFS: recover(disk) then read data blocks."""
     rec = recover_wal(disk, keys)
@@ -167,21 +178,25 @@ def verify_wal_refined_fs(num_blocks: int) -> Dict[str, object]:
     all_crash_images.extend(disk.flush_barrier())
 
     violations = 0
+    double_crash_states = 0
     double_crash_violations = 0
     for img in all_crash_images:
         abs_state = abstract_wal(img, keys)
         if abs_state not in (s_old, s_new):
             violations += 1
-        # Double-crash idempotence: recover once, then recover again
-        rec1 = recover_wal(img, keys)
-        abs_rec2 = abstract_wal(rec1, keys)
-        if abs_rec2 != abs_state or abs_rec2 not in (s_old, s_new):
-            double_crash_violations += 1
+        # Double-crash idempotence: crash again at any point of the recovery, then recover.
+        # The image with every recovery write applied covers a second run after a full one.
+        for img2 in recovery_crash_images(img, recover_wal(img, keys)):
+            double_crash_states += 1
+            abs_rec2 = abstract_wal(img2, keys)
+            if abs_rec2 != abs_state or abs_rec2 not in (s_old, s_new):
+                double_crash_violations += 1
 
     return {
         "blocks": num_blocks,
         "crash_states": len(all_crash_images),
         "violations": violations,
+        "double_crash_states": double_crash_states,
         "double_crash_violations": double_crash_violations,
         "barriers": disk.barrier_count,
     }
@@ -203,6 +218,7 @@ def run_benchmark() -> Dict[str, object]:
                 "naive_violations": naive["violations"],
                 "wal_states": wal["crash_states"],
                 "wal_violations": wal["violations"],
+                "wal_double_crash_states": wal["double_crash_states"],
                 "wal_double_crash_violations": wal["double_crash_violations"],
                 "wal_barriers": wal["barriers"],
                 "verify_ms": ms,

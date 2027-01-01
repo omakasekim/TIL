@@ -3,15 +3,19 @@
 
 Implements:
 1. RLWE ciphertext encryption and homomorphic affine evaluation
-   c_out = w * c_in + b over R_q = Z_q[X]/(X^d + 1).
-2. Naive in-circuit verification cost model (performing O(d^2) or O(d log d)
-   schoolbook/NTT polynomial multiplications inside a SNARK circuit) vs.
+   c_out = w * c_in + b over R_q = Z_q[X]/(X^d + 1), each with a bridge proof.
+2. Naive in-circuit verification cost model (performing O(d^2) schoolbook polynomial
+   multiplications inside a SNARK circuit) vs.
 3. vFHE Schwartz-Zippel Ring-to-Field Bridge: lifts ring equation
    c_1(X) - a(X)*s(X) - e(X) - Delta*m(X) = k(X)*(X^d + 1) + q*r(X)
    to integers and checks it at a Fiat-Shamir random evaluation point
    alpha in F_p (p >> d*q^2), collapsing O(d^2) polynomial multiplication
    constraints into O(d) Horner evaluations and a single scalar identity check,
-   plus explicit range checks on ||e||_inf <= B.
+   plus explicit range checks on every witness polynomial.
+
+No SNARK is produced. The proof carries the witness, and the verifier runs the checks that
+the circuit would enforce (commitments, ranges, evaluations, identity). This shows that the
+statement is sound, but the proof is neither zero-knowledge nor succinct.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from scripts.svg_charts import bar_chart, grouped_bar_chart
 MOD_Q = 12289
 PLAIN_T = 16
 DELTA = MOD_Q // PLAIN_T
-# Large SNARK scalar field prime p > 2^61 - 1
+# SNARK scalar field prime p = 2^61 - 1
 SNARK_P = (1 << 61) - 1
 
 
@@ -83,7 +87,7 @@ def commit_poly(label: str, poly: Sequence[int]) -> str:
     h = hashlib.sha256(label.encode())
     for c in poly:
         h.update(int(c).to_bytes(8, "big", signed=True))
-    return h.hexdigest()[:16]
+    return h.hexdigest()
 
 
 @dataclass
@@ -92,8 +96,7 @@ class VFHEProof:
     alpha: int
     commits: Dict[str, str]
     evals: Dict[str, int]
-    max_err_norm: int
-    err_bound: int
+    witness: Dict[str, List[int]]  # s, e, m, k, r: private inside a real SNARK
     constraints_bridge: int
     constraints_naive_schoolbook: int
 
@@ -103,7 +106,6 @@ def prove_vfhe_encryption(
     s_poly: Sequence[int],
     e_poly: Sequence[int],
     m_poly: Sequence[int],
-    err_bound: int = 4,
 ) -> Tuple[List[int], VFHEProof]:
     """Encrypt RLWE ciphertext c1 = (a*s + e + Delta*m) mod (X^d+1, q)
     and produce a Schwartz-Zippel ring-to-field bridge proof.
@@ -150,15 +152,14 @@ def prove_vfhe_encryption(
     }
 
     # R1CS constraint estimates:
-    # Bridge: O(d) Horner + range check (~5*d constraints)
+    # Bridge: O(d) Horner + range checks (~5*d constraints)
     # Naive schoolbook in-circuit: d^2 multiplications + modular reductions (~2*d^2 constraints)
     proof = VFHEProof(
         d=d,
         alpha=alpha,
         commits=commits,
         evals=evals,
-        max_err_norm=max(abs(x) for x in e_poly),
-        err_bound=err_bound,
+        witness={"s": list(s_poly), "e": list(e_poly), "m": list(m_poly), "k": k_poly, "r": r_poly},
         constraints_bridge=5 * d + 4,
         constraints_naive_schoolbook=2 * d * d,
     )
@@ -169,23 +170,39 @@ def verify_vfhe_proof(
     proof: VFHEProof,
     a_poly: Sequence[int],
     c1_poly: Sequence[int],
+    err_bound: int = 4,
+    secret_bound: int = 1,
 ) -> bool:
-    """Verify ring-to-field Schwartz-Zippel identity and error norm bound."""
-    if proof.max_err_norm > proof.err_bound:
+    """Check c1 = a*s + e + Delta*m in R_q with ||s|| <= secret_bound, ||e|| <= err_bound, m in Z_t.
+
+    The bounds are the verifier's own. Without the commitment and range checks a prover could
+    pick evaluations that satisfy the scalar identity for any c1.
+    """
+    d = proof.d
+    wit = proof.witness
+    if len(a_poly) != d or len(c1_poly) != d or not all(0 <= c < MOD_Q for c in c1_poly):
         return False
-    if commit_poly("a", a_poly) != proof.commits["a"]:
-        return False
-    if commit_poly("c1", c1_poly) != proof.commits["c1"]:
+    if set(wit) != {"s", "e", "m", "k", "r"} or any(len(poly) > d for poly in wit.values()):
         return False
 
+    # Range checks. The bound on k and r keeps both sides of the integer identity far below p.
+    quotient_bound = 2 * d * MOD_Q * secret_bound
+    if not (
+        all(abs(x) <= secret_bound for x in wit["s"])
+        and all(abs(x) <= err_bound for x in wit["e"])
+        and all(0 <= x < PLAIN_T for x in wit["m"])
+        and all(abs(x) <= quotient_bound for x in wit["k"] + wit["r"])
+    ):
+        return False
+
+    # Every commitment must open to the polynomial that is evaluated
+    polys = {"a": a_poly, "c1": c1_poly, **wit}
+    if any(proof.commits.get(name) != commit_poly(name, poly) for name, poly in polys.items()):
+        return False
     alpha = fs_challenge_p("vfhe:" + ":".join(f"{k}={v}" for k, v in sorted(proof.commits.items())))
     if alpha != proof.alpha:
         return False
-
-    # Public evaluations must match
-    if eval_horner_mod_p(a_poly, alpha) != proof.evals["a"]:
-        return False
-    if eval_horner_mod_p(c1_poly, alpha) != proof.evals["c1"]:
+    if any(proof.evals.get(name) != eval_horner_mod_p(poly, alpha) for name, poly in polys.items()):
         return False
 
     # Core ring-to-field identity in F_p:
@@ -195,6 +212,45 @@ def verify_vfhe_proof(
     alpha_d_plus_1 = (pow(alpha, proof.d, SNARK_P) + 1) % SNARK_P
     rhs = (e["c1"] + e["k"] * alpha_d_plus_1 + MOD_Q * e["r"]) % SNARK_P
     return lhs == rhs
+
+
+@dataclass
+class AffineProof:
+    """Two bridge proofs with the same committed weight: a_out = w*a_in and c_out = w*c_in + Delta*b."""
+
+    mask: VFHEProof
+    body: VFHEProof
+
+
+def prove_affine_evaluation(
+    ct_in: Tuple[Sequence[int], Sequence[int]], w_poly: Sequence[int], b_poly: Sequence[int]
+) -> Tuple[Tuple[List[int], List[int]], AffineProof]:
+    """Server side: compute an encryption of w*m + b from an encryption (a, c1) of m, with a proof."""
+    zero = [0] * len(w_poly)
+    a_out, mask = prove_vfhe_encryption(ct_in[0], w_poly, zero, zero)
+    c_out, body = prove_vfhe_encryption(ct_in[1], w_poly, zero, b_poly)
+    return (a_out, c_out), AffineProof(mask=mask, body=body)
+
+
+def verify_affine_evaluation(
+    proof: AffineProof,
+    ct_in: Tuple[Sequence[int], Sequence[int]],
+    ct_out: Tuple[Sequence[int], Sequence[int]],
+    weight_bound: int = 1,
+) -> bool:
+    return (
+        proof.mask.commits.get("s") == proof.body.commits.get("s")
+        and not any(proof.mask.witness["m"])
+        and verify_vfhe_proof(proof.mask, ct_in[0], ct_out[0], err_bound=0, secret_bound=weight_bound)
+        and verify_vfhe_proof(proof.body, ct_in[1], ct_out[1], err_bound=0, secret_bound=weight_bound)
+    )
+
+
+def decrypt(ct: Tuple[Sequence[int], Sequence[int]], s_poly: Sequence[int]) -> List[int]:
+    """Recover m from c1 - a*s = Delta*m + e."""
+    d = len(s_poly)
+    _, a_s = poly_divmod_cyclotomic(poly_mul_exact(ct[0], s_poly), d)
+    return [((c - x) % MOD_Q * PLAIN_T + MOD_Q // 2) // MOD_Q % PLAIN_T for c, x in zip(ct[1], a_s)]
 
 
 def run_benchmarks() -> Dict[str, object]:
@@ -208,7 +264,7 @@ def run_benchmarks() -> Dict[str, object]:
         m_poly = [rng.randrange(PLAIN_T) for _ in range(d)]
 
         t0 = time.perf_counter()
-        c1, proof = prove_vfhe_encryption(a_poly, s_poly, e_poly, m_poly, err_bound=4)
+        c1, proof = prove_vfhe_encryption(a_poly, s_poly, e_poly, m_poly)
         prove_ms = (time.perf_counter() - t0) * 1000.0
 
         t1 = time.perf_counter()
@@ -233,10 +289,22 @@ def run_benchmarks() -> Dict[str, object]:
     tampered_rejected = not verify_vfhe_proof(proof, a_poly, bad_c1)
     assert tampered_rejected
 
+    # Server applies a private sparse weight and bias; the client checks the proof and decrypts
+    w_poly = [0] * d
+    for pos in rng.sample(range(d), 4):
+        w_poly[pos] = rng.choice((-1, 1))
+    bias = [rng.randrange(PLAIN_T) for _ in range(d)]
+    ct_out, affine = prove_affine_evaluation((a_poly, c1), w_poly, bias)
+    _, w_m = poly_divmod_cyclotomic(poly_mul_exact(w_poly, m_poly), d)
+    affine_ok = verify_affine_evaluation(affine, (a_poly, c1), ct_out) and decrypt(ct_out, s_poly) == [
+        (x + y) % PLAIN_T for x, y in zip(w_m, bias)
+    ]
+    assert affine_ok
+
     charts_dir = Path(__file__).parent / "charts"
     grouped_bar_chart(
         title="vFHE SNARK Constraints: Schwartz-Zippel Bridge vs Naive Schoolbook",
-        subtitle="Ring-to-field evaluation collapses O(d^2) polynomial products into O(d) checks",
+        subtitle="Estimates: 5d + 4 constraints for the bridge, 2d^2 for schoolbook products in the circuit",
         categories=[f"d={r['d']}" for r in rows],
         series=[
             ("vFHE Bridge (O(d))", [r["constraints_bridge"] for r in rows]),
@@ -254,7 +322,7 @@ def run_benchmarks() -> Dict[str, object]:
         out_path=charts_dir / "vfhe_prover_latency.svg",
     )
 
-    return {"rows": rows, "tampered_rejected": tampered_rejected}
+    return {"rows": rows, "tampered_rejected": tampered_rejected, "affine_evaluation_verified": affine_ok}
 
 
 if __name__ == "__main__":

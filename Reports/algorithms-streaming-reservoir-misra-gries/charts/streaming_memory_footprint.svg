@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380">
 <rect width="760" height="380" rx="12" fill="#0f172a"/>
 <rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
-<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Streaming Data Structure Memory Footprint (3,000 Distinct Keys, 40K Events)</text>
-<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Sublinear sketches cut memory by &gt;20x vs. exact hash-table counting</text>
+<text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Streaming Data Structure Memory Footprint (2,247 Distinct Keys, 40K Events)</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Sublinear sketches need 17.6x to 35.9x less memory than exact hash-table counting</text>
 <line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
 <text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
 <line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>

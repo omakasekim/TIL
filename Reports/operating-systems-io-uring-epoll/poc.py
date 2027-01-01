@@ -10,8 +10,9 @@ Implements:
      ring buffers with batched io_uring_enter and SQPOLL (zero-syscall submit).
 2. Functional SQ/CQ ring buffer implementation with head/tail wrap-around and
    completion harvesting.
-3. Benchmark comparing syscalls/op, throughput (KIOPS), and p99 latency across
-   batch sizes B in {1, 4, 16, 64, 128}.
+3. Model results for syscalls/op, throughput (KIOPS), and p99 completion latency
+   (time from the start of a batch until an operation completes) across batch
+   sizes B in {1, 4, 16, 32, 64, 128}.
 """
 
 from __future__ import annotations
@@ -67,10 +68,16 @@ class IoUringRing:
         self.sq_tail += 1
         return True
 
+    def cq_space(self) -> int:
+        return self.depth - (self.cq_tail - self.cq_head)
+
     def kernel_process_all(self) -> int:
-        """Kernel consumes queued SQEs and posts CQEs."""
+        """Kernel consumes queued SQEs and posts CQEs until the SQ is empty or the CQ is full.
+
+        SQEs left over stay queued, so completions that were not reaped are never overwritten.
+        """
         processed = 0
-        while self.sq_head < self.sq_tail:
+        while self.sq_head < self.sq_tail and self.cq_space() > 0:
             sqe = self.sq[self.sq_head & self.mask]
             self.sq_head += 1
             assert sqe is not None
@@ -114,12 +121,11 @@ def simulate_io_model(
         for start in range(0, total_ops, batch_size):
             n = min(batch_size, total_ops - start)
             syscalls += 1 + n
-            batch_us = syscall_us + n * (syscall_us + nvme_device_us + 0.08)
-            total_cpu_us += batch_us
-            per_op = batch_us / n
-            per_op_latencies.extend([per_op] * n)
+            op_us = syscall_us + nvme_device_us + 0.08
+            total_cpu_us += syscall_us + n * op_us
+            per_op_latencies.extend(syscall_us + (i + 1) * op_us for i in range(n))
     elif mode in ("io_uring", "io_uring_sqpoll"):
-        ring = IoUringRing(depth=256)
+        ring = IoUringRing(depth=max(256, 1 << (batch_size - 1).bit_length()))
         reaped = 0
         for start in range(0, total_ops, batch_size):
             n = min(batch_size, total_ops - start)
@@ -137,10 +143,11 @@ def simulate_io_model(
                 cqe = ring.reap_cqe()
                 assert cqe is not None and cqe.res == 4096
                 reaped += 1
-            batch_us = submit_us + n * (2 * ring_op_us + nvme_device_us)
-            total_cpu_us += batch_us
-            per_op = batch_us / n
-            per_op_latencies.extend([per_op] * n)
+            # n SQEs are written first; completions then arrive one by one
+            submit_done_us = submit_us + n * ring_op_us
+            op_us = nvme_device_us + ring_op_us
+            total_cpu_us += submit_done_us + n * op_us
+            per_op_latencies.extend(submit_done_us + (i + 1) * op_us for i in range(n))
         assert reaped == total_ops
     else:
         raise ValueError(f"Unknown mode: {mode}")

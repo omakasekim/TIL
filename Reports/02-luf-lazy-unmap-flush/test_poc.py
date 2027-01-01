@@ -37,6 +37,32 @@ class TestLufPoC(unittest.TestCase):
         self.assertEqual(len(sim.pages[3].pending_shootdown_cpus), 0)
         self.assertEqual(sim.sanity_violations, 0)
 
+    def test_frame_is_never_free_twice(self) -> None:
+        for mode in ("vanilla", "luf_approach1", "luf_approach2"):
+            sim = poc.LufSimulator(mode, seed=42)
+            sim.run_workload(3000)
+            unmapped = sim.free_pool + sim.deferred_hold
+            self.assertEqual(len(unmapped), len(set(unmapped)), mode)
+            self.assertEqual(len(unmapped), 256 // 4, mode)
+
+    def test_sanity_check_reads_the_tlbs(self) -> None:
+        sim = poc.LufSimulator("luf_approach2", num_cpus=4, num_pages=8, seed=1)
+        sim.cpus[2].access(5, 0)
+        sim.unmap_and_reclaim(5, is_ro=True)
+        sim.pages[5].pending_shootdown_cpus.clear()  # a lost shootdown
+        self.assertEqual(sim.allocate_page(), 5)
+        self.assertEqual(sim.sanity_violations, 1)
+
+    def test_approach1_frees_a_held_frame_once_its_cpus_flushed(self) -> None:
+        sim = poc.LufSimulator("luf_approach1", num_cpus=4, num_pages=8, seed=1)
+        sim.cpus[1].access(6, 0)
+        sim.unmap_and_reclaim(6, is_ro=True)
+        self.assertEqual((sim.free_pool, sim.deferred_hold), ([], [6]))
+        sim.incidental_context_switch_flush(1)
+        self.assertEqual((sim.free_pool, sim.deferred_hold), ([6], []))
+        self.assertEqual(sim.allocate_page(), 6)
+        self.assertEqual((sim.allocator_starvations, sim.ipi_count), (0, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

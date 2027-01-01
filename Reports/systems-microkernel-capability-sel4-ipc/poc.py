@@ -7,8 +7,7 @@ Implements core formal-security mechanisms of the seL4 microkernel:
 - Capability Derivation Tree (CDT): tracks parent -> child derivations across
   Mint (monotone rights attenuation) and Copy, enabling O(|subtree|) transitive
   `revoke(cap)` that invalidates all delegated descendants without orphan access
-- Synchronous Rendezvous IPC (`Call` / `ReplyRecv`) with automatic one-time
-  Reply capability minting and Fastpath (register-only, <=4 words) vs Slowpath
+- Synchronous Rendezvous IPC (`Call` / `ReplyRecv`) with Fastpath (register-only, <=4 words) vs Slowpath
   (IPC buffer copy + full scheduler) latency modeling
 """
 
@@ -77,6 +76,11 @@ class SeL4Kernel:
         self.cnodes[owner] = cn
         return cn
 
+    def _require_empty_slot(self, owner: str, slot: int) -> None:
+        """A live capability must not be overwritten: its descendants would escape revoke()."""
+        if slot in self.cnodes[owner].slots:
+            raise CapSecurityError(f"Slot {slot} of {owner} already holds a capability")
+
     def create_root_cap(
         self,
         owner: str,
@@ -85,6 +89,7 @@ class SeL4Kernel:
         obj_type: str = "ENDPOINT",
         rights: Rights = Rights.ALL,
     ) -> Capability:
+        self._require_empty_slot(owner, slot)
         cap = Capability(
             cap_id=self._next_cap_id,
             obj_id=obj_id,
@@ -111,6 +116,7 @@ class SeL4Kernel:
         parent = self.cnodes[src_owner].slots.get(src_slot)
         if parent is None or parent.revoked:
             raise CapSecurityError("Source capability missing or revoked")
+        self._require_empty_slot(dst_owner, dst_slot)
 
         # Monotone attenuation: child rights = parent.rights & rights_mask
         new_rights = parent.rights & rights_mask
@@ -191,7 +197,7 @@ class SeL4Kernel:
             # Full IPC buffer copy + scheduler + cap-transfer overhead
             cycles = 620 + 28 * len(payload) + 140 * extra_caps
 
-        # Server processes request and replies via one-time Reply capability
+        # Server processes the request and replies
         reply = tuple((w ^ c_cap.badge) for w in payload)
         return c_cap.badge, reply, cycles
 

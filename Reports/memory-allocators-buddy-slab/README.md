@@ -26,9 +26,9 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
 | Allocator | Elapsed Time (ms) | Throughput (ops/ms) | Avg Internal Frag (%) | OOM Failures |
 |---|---:|---:|---:|---:|
-| Buddy Allocator | 1.571 | 2,546.4 | 39.60% | 513 |
-| Slab Cache | 1.042 | 3,838.5 | 28.83% | 638 |
-| First-Fit Free-List | 9.559 | 418.5 | 1.63% | 382 |
+| Buddy Allocator | 3.103 | 1,289.2 | 39.60% | 513 |
+| Slab Cache | 2.100 | 1,904.7 | 28.83% | 638 |
+| First-Fit Free-List | 18.024 | 221.9 | 1.63% | 382 |
 
 ## Visualizations
 
@@ -38,9 +38,9 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
 ## Key Takeaways
 
-- **Slab Allocation** delivers the highest throughput (`3,838.5 ops/ms`, >9x faster than First-Fit) via $O(1)$ per-class free-slot pop/push while trimming internal fragmentation relative to power-of-2 Buddy (`28.83%` vs. `39.60%`).
-- **Buddy Allocator** achieves $O(\log N)$ splitting and deterministic XOR coalescing (`2,546.4 ops/ms`), trading higher internal rounding overhead for zero linear free-list scans.
-- **First-Fit** minimizes internal fragmentation (`1.63%`) but degrades to $O(N)$ list traversal under fragmentation churn (`9.559 ms`).
+- **Slab Allocation** delivers the highest throughput (`1,904.7 ops/ms`, >8x faster than First-Fit) via $O(1)$ per-class free-slot pop/push while trimming internal fragmentation relative to power-of-2 Buddy (`28.83%` vs. `39.60%`).
+- **Buddy Allocator** achieves $O(\log N)$ splitting and deterministic XOR coalescing (`1,289.2 ops/ms`), trading higher internal rounding overhead for zero linear free-list scans.
+- **First-Fit** minimizes internal fragmentation (`1.63%`) but degrades to $O(N)$ list traversal under fragmentation churn (`18.024 ms`).
 
 ## Verification
 

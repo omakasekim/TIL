@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">vFHE SNARK Constraints: Schwartz-Zippel Bridge vs Naive Schoolbook</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Ring-to-field evaluation collapses O(d^2) polynomial products into O(d) checks</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Estimates: 5d + 4 constraints for the bridge, 2d^2 for schoolbook products in the circuit</text>
 <rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
 <text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">vFHE Bridge (O(d))</text>
 <rect x="238" y="60" width="12" height="12" rx="3" fill="#34d399"/>

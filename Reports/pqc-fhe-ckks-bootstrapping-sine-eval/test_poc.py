@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import math
 import random
 import sys
 import unittest
@@ -28,10 +29,22 @@ class TestCKKSBootstrapping(unittest.TestCase):
         rng = random.Random(123)
         slots = [complex(rng.uniform(-0.001, 0.001), rng.uniform(-0.001, 0.001)) for _ in range(4)]
         wrap_ints = [-3, 2, -1, 3, 0, -2, 1, 2]
-        _, err_low, _ = poc.ckks_bootstrap_pipeline(slots, wrap_ints, degree=11, double_angle_r=0, bound_k=4.0)
-        _, err_high, _ = poc.ckks_bootstrap_pipeline(slots, wrap_ints, degree=21, double_angle_r=3, bound_k=4.0)
+        _, err_low, _, _ = poc.ckks_bootstrap_pipeline(slots, wrap_ints, degree=11, double_angle_r=0, bound_k=4.0)
+        _, err_high, _, _ = poc.ckks_bootstrap_pipeline(slots, wrap_ints, degree=21, double_angle_r=3, bound_k=4.0)
         self.assertLess(err_high, 1e-6)
         self.assertLess(err_high, err_low)
+
+    def test_paterson_stockmeyer_value_depth_and_mult_count(self) -> None:
+        rng = random.Random(7)
+        for degree in range(1, 40):
+            coeffs = [rng.uniform(-1.0, 1.0) for _ in range(degree + 1)]
+            x = rng.uniform(-4.0, 4.0)
+            direct = sum(c * math.cos(j * math.acos(x / 4.0)) for j, c in enumerate(coeffs))
+            value, depth, mults = poc.eval_chebyshev_paterson_stockmeyer(x, coeffs, 4.0)
+            self.assertAlmostEqual(value, direct, places=10)
+            self.assertLessEqual(depth, math.ceil(math.log2(degree + 1)) + 1, degree)
+            if degree >= 8:
+                self.assertLess(mults, degree - 1)  # the plain recurrence needs degree - 1
 
 
 if __name__ == "__main__":

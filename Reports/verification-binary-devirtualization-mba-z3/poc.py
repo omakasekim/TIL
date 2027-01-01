@@ -8,18 +8,22 @@ Implements from scratch using only Python's standard library:
 2. Genuine SiMBA / Linear-MBA Algebraic Synthesizer: evaluates a black-box
    bitvector expression on the 2^k Boolean truth-table corners {0, 1}^k
    (for k <= 3 variables), inverts the Walsh/truth-table basis via exact
-   Mobius transform over Z/2^32Z to recover the minimal canonical polynomial
-   / linear form (e.g., collapsing 19-node MBA into `x + y` or `x ^ y`).
-3. Bitvector Equivalence Verifier: proves exact semantic equivalence of
-   obfuscated vs. devirtualized expressions across all 2^8 8-bit inputs
-   (exhaustive bit-slice proof) + 10,000 randomized 32-bit vectors, and
-   benchmarks VM execution vs. devirtualized native execution.
+   Mobius transform over Z/2^32Z to recover the canonical linear form
+   (e.g., collapsing a 27-node MBA into `x + y`).
+3. Devirtualizer: runs the bytecode on symbols with every handler deobfuscated,
+   which yields one clean expression.
+4. Bitvector Equivalence Check: compares obfuscated and recovered expressions on
+   every small input and 2,000 random 32-bit vectors, and benchmarks VM execution
+   vs. devirtualized execution.
 """
 
 from __future__ import annotations
 
+import ast
+import itertools
 import json
 import random
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -47,54 +51,55 @@ def s32(x: int) -> int:
 # --- MBA Obfuscated Expressions (32-bit bitvectors) ---
 
 
+def compile_mba(expr: str, num_vars: int) -> Callable[[Tuple[int, ...]], int]:
+    """Compile an expression over x, y, z to a 32-bit function of a value tuple."""
+    names = ", ".join(VAR_NAMES[:num_vars])
+    raw = eval(f"lambda {names}: {expr}", {"__builtins__": {}})  # only the fixed expressions of this file
+    return lambda v: u32(raw(*v))
+
+
+def count_ast_nodes(expr: str) -> int:
+    """Operators plus operands of an expression."""
+    tree = ast.parse(expr, mode="eval")
+    return sum(isinstance(n, (ast.BinOp, ast.UnaryOp, ast.Name, ast.Constant)) for n in ast.walk(tree))
+
+
+VAR_NAMES = ("x", "y", "z")
+
+# x + y: (x ^ y) + 2*(x & y) == x + y, and (x | y) - (x ^ y) - (x & y) == 0
+MBA_ADD = "(x ^ y) + 2*(x & y) + 3*(x | y) - 3*(x ^ y) - 3*(x & y)"
+# x - y
+MBA_SUB = "(x ^ y) - 2*(~x & y)"
+# x ^ y: 2*(x | y) - (x + y) == x ^ y, with the sum hidden as above
+MBA_XOR = "2*(x | y) - ((x ^ y) + 2*(x & y))"
+# 3*x - 2*y + 5: (x | y) + (x & y) == x + y, and (x ^ y) - (x | y) + (x & y) == 0
+MBA_AFFINE = "3*((x | y) + (x & y)) - 5*y + 5 + 2*((x ^ y) - (x | y) + (x & y))"
+# x + y - z: the subtraction identity applied to a hidden sum
+MBA_3VAR = "(((x ^ y) + 2*(x & y)) ^ z) - 2*(~((x ^ y) + 2*(x & y)) & z)"
+
+
 @dataclass(frozen=True)
 class MBABenchmark:
     name: str
     num_vars: int
-    obf_ast_nodes: int
-    obf_fn: Callable[[Tuple[int, ...]], int]
+    obf_expr: str
     expected_canonical: str
 
+    @property
+    def obf_ast_nodes(self) -> int:
+        return count_ast_nodes(self.obf_expr)
 
-def _mba_add(v: Tuple[int, ...]) -> int:
-    x, y = v
-    # Obfuscated x + y = (x ^ y) + 2*(x & y) + 3*(x | y) - 3*(x ^ y) - 3*(x & y) + 2*(x ^ y)
-    # Wait: simplify: (x^y) + 2(x&y) = x+y, and (x|y) - (x^y) - (x&y) = 0!
-    return u32((x ^ y) + 2 * (x & y) + 3 * (x | y) - 3 * (x ^ y) - 3 * (x & y))
-
-
-def _mba_sub(v: Tuple[int, ...]) -> int:
-    x, y = v
-    # Obfuscated x - y = (x ^ y) - 2*((~x) & y)
-    return u32((x ^ y) - 2 * ((~x & MASK32) & y))
-
-
-def _mba_xor(v: Tuple[int, ...]) -> int:
-    x, y = v
-    # Obfuscated x ^ y = (x | y) - (x & y) + (x + y) - 2*(x & y) - (x ^ y)? No:
-    # 2*(x | y) - (x + y) = x ^ y! Wait: (x|y) = (x^y)+(x&y), x+y = (x^y)+2(x&y) => 2(x|y)-(x+y) = x^y!
-    return u32(2 * (x | y) - ((x ^ y) + 2 * (x & y)))
-
-
-def _mba_linear_combo(v: Tuple[int, ...]) -> int:
-    x, y = v
-    # Obfuscated 3*x - 2*y + 5 = 3*((x | y) + (x & y)) - 5*(y) + 5 + 2*((x ^ y) - (x | y) + (x & y))
-    return u32(3 * ((x | y) + (x & y)) - 5 * y + 5 + 2 * ((x ^ y) - (x | y) + (x & y)))
-
-
-def _mba_3var(v: Tuple[int, ...]) -> int:
-    x, y, z = v
-    # Obfuscated x + y - z via nested MBA identities
-    xy = u32((x ^ y) + 2 * (x & y))
-    return u32((xy ^ z) - 2 * ((~xy & MASK32) & z))
+    @property
+    def obf_fn(self) -> Callable[[Tuple[int, ...]], int]:
+        return compile_mba(self.obf_expr, self.num_vars)
 
 
 BENCHMARKS: List[MBABenchmark] = [
-    MBABenchmark("mba_add", 2, 17, _mba_add, "x + y"),
-    MBABenchmark("mba_sub", 2, 9, _mba_sub, "x - y"),
-    MBABenchmark("mba_xor", 2, 11, _mba_xor, "x ^ y"),
-    MBABenchmark("mba_affine", 2, 21, _mba_linear_combo, "3*x - 2*y + 5"),
-    MBABenchmark("mba_3var", 3, 19, _mba_3var, "x + y - z"),
+    MBABenchmark("mba_add", 2, MBA_ADD, "x + y"),
+    MBABenchmark("mba_sub", 2, MBA_SUB, "x - y"),
+    MBABenchmark("mba_xor", 2, MBA_XOR, "x ^ y"),
+    MBABenchmark("mba_affine", 2, MBA_AFFINE, "3*x - 2*y + 5"),
+    MBABenchmark("mba_3var", 3, MBA_3VAR, "x + y - z"),
 ]
 
 
@@ -121,7 +126,7 @@ class DeobfuscatedExpr:
 
 def _format_conj(mask: int, var_names: Tuple[str, ...]) -> str:
     parts = [var_names[i] for i in range(len(var_names)) if (mask >> i) & 1]
-    return "&".join(parts)
+    return parts[0] if len(parts) == 1 else f"({' & '.join(parts)})"
 
 
 def simba_deobfuscate(fn: Callable[[Tuple[int, ...]], int], num_vars: int) -> DeobfuscatedExpr:
@@ -157,16 +162,13 @@ def simba_deobfuscate(fn: Callable[[Tuple[int, ...]], int], num_vars: int) -> De
             terms.append((mask, sc))
 
     # Pretty-print & detect exact XOR pattern (1*x + 1*y - 2*(x&y))
-    var_names = ("x", "y", "z")[:num_vars]
+    var_names = VAR_NAMES[:num_vars]
     if c0 == 0 and terms == [(1, 1), (2, 1), (3, -2)]:
         pretty = "x ^ y"
-        ast_nodes = 3
     else:
         pieces: List[str] = []
-        nodes = 0
         for mask, sc in terms:
             cname = _format_conj(mask, var_names)
-            nodes += bin(mask).count("1") * 2 - 1 + (2 if abs(sc) != 1 else 0)
             if sc == 1:
                 pieces.append(f"+ {cname}")
             elif sc == -1:
@@ -177,11 +179,9 @@ def simba_deobfuscate(fn: Callable[[Tuple[int, ...]], int], num_vars: int) -> De
                 pieces.append(f"- {-sc}*{cname}")
         if c0 != 0:
             pieces.append(f"+ {c0}" if c0 > 0 else f"- {-c0}")
-            nodes += 2
         pretty = " ".join(pieces).lstrip("+ ").strip() or "0"
-        ast_nodes = max(1, nodes + max(0, len(pieces) - 1))
 
-    return DeobfuscatedExpr(const_term=c0, basis_terms=terms, ast_nodes=ast_nodes, pretty=pretty)
+    return DeobfuscatedExpr(const_term=c0, basis_terms=terms, ast_nodes=count_ast_nodes(pretty), pretty=pretty)
 
 
 def verify_bitvector_equivalence(
@@ -190,23 +190,14 @@ def verify_bitvector_equivalence(
     num_vars: int,
     rng: random.Random,
 ) -> Tuple[bool, int]:
-    """Verify exact equivalence on exhaustive small bit-width (4-bit for 3-var, 6-bit for 2-var)
-    plus 2,000 randomized 32-bit vectors. Returns (equivalent, checks_run).
+    """Test equivalence on every small input (6-bit values for 2 variables, 4-bit for 3) plus
+    2,000 random 32-bit vectors. Returns (equivalent, checks_run). This is a test, not a proof.
     """
     checks = 0
-    if num_vars == 2:
-        for x in range(16):
-            for y in range(16):
-                checks += 1
-                if obf_fn((x, y)) != simp.evaluate((x, y)):
-                    return False, checks
-    else:
-        for x in range(8):
-            for y in range(8):
-                for z in range(8):
-                    checks += 1
-                    if obf_fn((x, y, z)) != simp.evaluate((x, y, z)):
-                        return False, checks
+    for small in itertools.product(range(64 if num_vars == 2 else 16), repeat=num_vars):
+        checks += 1
+        if obf_fn(small) != simp.evaluate(small):
+            return False, checks
 
     for _ in range(2000):
         inp = tuple(rng.getrandbits(32) for _ in range(num_vars))
@@ -219,38 +210,60 @@ def verify_bitvector_equivalence(
 # --- Obfuscated Stack VM vs. Devirtualized Execution ---
 
 
-def run_obfuscated_vm(x: int, y: int) -> int:
-    """Execute bytecode computing (x + y) ^ (x - y) through obfuscated MBA VM handlers."""
-    # Bytecode: PUSH x, PUSH y, VM_MBA_ADD, PUSH x, PUSH y, VM_MBA_SUB, VM_MBA_XOR, HALT
-    program = [
-        ("PUSH", x), ("PUSH", y), ("MBA_ADD", 0),
-        ("PUSH", x), ("PUSH", y), ("MBA_SUB", 0),
-        ("MBA_XOR", 0), ("HALT", 0),
-    ]
+HANDLERS: Dict[str, Callable[[Tuple[int, ...]], int]] = {
+    "MBA_ADD": compile_mba(MBA_ADD, 2),
+    "MBA_SUB": compile_mba(MBA_SUB, 2),
+    "MBA_XOR": compile_mba(MBA_XOR, 2),
+}
+
+# Bytecode computing (x + y) ^ (x - y)
+PROGRAM: List[Tuple[str, str]] = [
+    ("PUSH", "x"), ("PUSH", "y"), ("MBA_ADD", ""),
+    ("PUSH", "x"), ("PUSH", "y"), ("MBA_SUB", ""),
+    ("MBA_XOR", ""), ("HALT", ""),
+]
+
+
+def run_obfuscated_vm(x: int, y: int, program: List[Tuple[str, str]] = PROGRAM) -> int:
+    """Interpret the bytecode through the obfuscated MBA handlers."""
+    env = {"x": u32(x), "y": u32(y)}
     stack: List[int] = []
     pc = 0
     while pc < len(program):
         op, arg = program[pc]
         pc += 1
         if op == "PUSH":
-            stack.append(u32(arg))
-        elif op == "MBA_ADD":
-            b, a = stack.pop(), stack.pop()
-            stack.append(_mba_add((a, b)))
-        elif op == "MBA_SUB":
-            b, a = stack.pop(), stack.pop()
-            stack.append(_mba_sub((a, b)))
-        elif op == "MBA_XOR":
-            b, a = stack.pop(), stack.pop()
-            stack.append(_mba_xor((a, b)))
+            stack.append(env[arg])
         elif op == "HALT":
             break
+        else:
+            b, a = stack.pop(), stack.pop()
+            stack.append(HANDLERS[op]((a, b)))
     return stack[-1]
 
 
+def devirtualize(program: List[Tuple[str, str]]) -> str:
+    """Lift bytecode to one expression: run it on symbols, with every handler deobfuscated."""
+    stack: List[str] = []
+    for op, arg in program:
+        if op == "PUSH":
+            stack.append(arg)
+        elif op == "HALT":
+            break
+        else:
+            b, a = stack.pop(), stack.pop()
+            operands = {"x": a, "y": b}
+            body = simba_deobfuscate(HANDLERS[op], 2).pretty
+            stack.append("(" + re.sub("[xy]", lambda m: operands[m.group()], body) + ")")
+    return stack[-1]
+
+
+_DEVIRTUALIZED = compile_mba(devirtualize(PROGRAM), 2)
+
+
 def run_devirtualized_native(x: int, y: int) -> int:
-    """Devirtualized & MBA-collapsed equivalent of run_obfuscated_vm."""
-    return u32(u32(x + y) ^ u32(x - y))
+    """The lifted expression, without interpreter or MBA handlers."""
+    return _DEVIRTUALIZED((x, y))
 
 
 def run_benchmarks() -> Dict[str, object]:
@@ -258,12 +271,13 @@ def run_benchmarks() -> Dict[str, object]:
     rows: List[Dict[str, object]] = []
 
     for bm in BENCHMARKS:
+        obf_fn = bm.obf_fn
         t0 = time.perf_counter()
-        simp = simba_deobfuscate(bm.obf_fn, bm.num_vars)
+        simp = simba_deobfuscate(obf_fn, bm.num_vars)
         synth_ms = (time.perf_counter() - t0) * 1000.0
 
         t0 = time.perf_counter()
-        equiv, checks = verify_bitvector_equivalence(bm.obf_fn, simp, bm.num_vars, rng)
+        equiv, checks = verify_bitvector_equivalence(obf_fn, simp, bm.num_vars, rng)
         ver_ms = (time.perf_counter() - t0) * 1000.0
         assert equiv
 
@@ -316,6 +330,7 @@ def run_benchmarks() -> Dict[str, object]:
 
     return {
         "mba_benchmarks": rows,
+        "devirtualized_expr": devirtualize(PROGRAM),
         "vm_ms": round(vm_ms, 2),
         "devirt_ms": round(nat_ms, 2),
         "devirt_speedup": round(vm_ms / max(nat_ms, 1e-6), 2),

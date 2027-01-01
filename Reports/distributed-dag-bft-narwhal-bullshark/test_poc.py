@@ -32,5 +32,16 @@ class TestNarwhalBullshark(unittest.TestCase):
         self.assertFalse(nd.add_vertex(bad_v))
 
 
+    def test_quorum_counts_distinct_parents_of_the_previous_round(self) -> None:
+        nd = poc.BullsharkNode(node_id=0, n=4)  # f=1, quorum=3
+        for i in range(4):
+            nd.add_vertex(poc.DAGVertex((0, i), 0, i, (), 10))
+        repeated = poc.DAGVertex((1, 0), 1, 0, ((0, 0), (0, 0), (0, 0)), 10)
+        self.assertFalse(nd.add_vertex(repeated))
+        skips_a_round = poc.DAGVertex((2, 0), 2, 0, ((0, 0), (0, 1), (0, 2)), 10)
+        self.assertFalse(nd.add_vertex(skips_a_round))
+        self.assertTrue(nd.add_vertex(poc.DAGVertex((1, 0), 1, 0, ((0, 0), (0, 1), (0, 2)), 10)))
+
+
 if __name__ == "__main__":
     unittest.main()

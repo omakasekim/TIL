@@ -4,12 +4,14 @@
 Implements:
 1. Content-Security-Policy (CSP Level 3) parser & script execution evaluator:
    supports `default-src`, `script-src`, `'none'`, `'self'`, `'unsafe-inline'`,
-   `'nonce-<val>'`, `'strict-dynamic'`, and host allowlists; audits weak policies.
+   `'nonce-<val>'`, `'strict-dynamic'`, and host allowlists.
 2. CSRF Verifier combining Synchronizer Token (constant-time HMAC check),
-   `Origin`/`Referer` verification, and `SameSite` cookie semantics.
+   `Origin` verification, and `SameSite` cookie semantics.
 3. SSRF URL & IP Validator blocking non-HTTP(S) schemes, credentials-in-URL,
-   loopback, RFC1918 private networks, link-local cloud metadata (`169.254.169.254`),
-   IPv6-mapped IPv4 (`::ffff:127.0.0.1`), integer/hex IP obfuscation, and DNS rebinding.
+   loopback, RFC1918 and carrier-grade NAT networks, link-local cloud metadata
+   (`169.254.169.254`), IPv6-mapped IPv4 (`::ffff:127.0.0.1`), every `inet_aton` spelling
+   of an IPv4 address (integer, hex, octal, short), names without a resolved address,
+   and DNS rebinding.
 4. Benchmark evaluating precision/recall across benign and adversarial attack corpora.
 """
 
@@ -19,6 +21,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,10 +44,11 @@ class CSPEvaluator:
         for part in header.split(";"):
             tokens = part.strip().split()
             if tokens:
-                self.directives[tokens[0].lower()] = tokens[1:]
+                # A repeated directive is ignored: the first one counts
+                self.directives.setdefault(tokens[0].lower(), tokens[1:])
 
-    def _effective_script_src(self) -> List[str]:
-        return self.directives.get("script-src", self.directives.get("default-src", ["*"]))
+    def _effective_script_src(self) -> Optional[List[str]]:
+        return self.directives.get("script-src", self.directives.get("default-src"))
 
     def allow_script(
         self,
@@ -54,7 +58,9 @@ class CSPEvaluator:
         parser_inserted: bool = True,
     ) -> Tuple[bool, str]:
         sources = self._effective_script_src()
-        if "'none'" in sources:
+        if sources is None:
+            return True, "allowed_no_script_policy"
+        if sources == ["'none'"]:
             return False, "blocked_by_none"
 
         has_nonce = any(s.startswith("'nonce-") and s.endswith("'") for s in sources)
@@ -110,7 +116,8 @@ class CSRFVerifier:
         if not token:
             return False, "blocked_missing_csrf_token"
         expected = self.issue_token(session_id)
-        if not hmac.compare_digest(token, expected):
+        # Compare bytes: compare_digest raises TypeError on a non-ASCII str
+        if not hmac.compare_digest(token.encode("utf-8", "surrogatepass"), expected.encode("utf-8")):
             return False, "blocked_invalid_csrf_token"
         return True, "csrf_verified"
 
@@ -126,28 +133,37 @@ class SSRFValidator:
         try:
             return ipaddress.ip_address(h)
         except ValueError:
-            parsed_direct = None
-        if parsed_direct is not None:
-            return parsed_direct
-        # Detect integer-encoded IPv4 (e.g. 2130706433 == 127.0.0.1) or hex (0x7f000001)
-        try:
-            if h.isdigit():
-                val = int(h, 10)
-                if 0 <= val <= 0xFFFFFFFF:
-                    return ipaddress.IPv4Address(val)
-            elif h.lower().startswith("0x"):
-                val = int(h, 16)
-                if 0 <= val <= 0xFFFFFFFF:
-                    return ipaddress.IPv4Address(val)
-        except ValueError:
+            pass
+        # Other spellings that inet_aton accepts: 1 to 4 decimal, octal (0...) or hex (0x...)
+        # parts, the last one filling all remaining bytes (2130706433, 0x7f000001, 0177.1)
+        parts = h.split(".")
+        if len(parts) > 4:
             return None
-        return None
+        numbers: List[int] = []
+        for part in parts:
+            if re.fullmatch(r"0[xX][0-9a-fA-F]+", part):
+                numbers.append(int(part, 16))
+            elif re.fullmatch(r"0[0-7]*", part):
+                numbers.append(int(part, 8))
+            elif re.fullmatch(r"[1-9][0-9]*", part):
+                numbers.append(int(part))
+            else:
+                return None
+        tail_bits = 8 * (5 - len(parts))
+        if any(n > 0xFF for n in numbers[:-1]) or numbers[-1] >= 1 << tail_bits:
+            return None
+        value = numbers[-1]
+        for i, n in enumerate(numbers[:-1]):
+            value |= n << (24 - 8 * i)
+        return ipaddress.IPv4Address(value)
 
     def _is_forbidden_ip(self, ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
             ip_obj = ip_obj.ipv4_mapped
         return (
-            ip_obj.is_private
+            not ip_obj.is_global  # includes carrier-grade NAT 100.64.0.0/10
+            or ip_obj.is_private
+            or (isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.is_site_local)
             or ip_obj.is_loopback
             or ip_obj.is_link_local
             or ip_obj.is_multicast
@@ -156,13 +172,16 @@ class SSRFValidator:
         )
 
     def validate(self, url: str, resolved_ips: Optional[List[str]] = None) -> Tuple[bool, str]:
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return False, "blocked_malformed_url"
         if parsed.scheme.lower() not in self.ALLOWED_SCHEMES:
             return False, f"blocked_scheme:{parsed.scheme}"
         if parsed.username or parsed.password:
             return False, "blocked_userinfo_in_url"
-        host = (parsed.hostname or "").lower()
-        if not host or host in self.BLOCKED_HOSTS or host.endswith(".local"):
+        host = (parsed.hostname or "").lower().removesuffix(".")  # "localhost." is localhost
+        if not host or host in self.BLOCKED_HOSTS or host.endswith((".local", ".localhost")):
             return False, "blocked_host"
 
         direct_ip = self._parse_ip_obfuscated(host)
@@ -172,7 +191,9 @@ class SSRFValidator:
             return True, "allowed_public_ip"
 
         # Check all DNS-resolved IPs (prevents DNS rebinding / dual-record bypass)
-        for ip_str in (resolved_ips or []):
+        if not resolved_ips:
+            return False, "blocked_unresolved_host"
+        for ip_str in resolved_ips:
             ip_obj = self._parse_ip_obfuscated(ip_str)
             if ip_obj is None or self._is_forbidden_ip(ip_obj):
                 return False, f"blocked_resolved_ip:{ip_str}"

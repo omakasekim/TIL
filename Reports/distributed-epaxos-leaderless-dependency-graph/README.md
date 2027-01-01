@@ -35,13 +35,15 @@ python3 -W error -m unittest discover -s Reports/distributed-epaxos-leaderless-d
 
 ## 3. Benchmark Results & Visual Analysis
 
+Latencies are computed from a fixed table of round-trip times between the five regions, not measured on a network.
+
 ### 3.1 5-Region WAN Commit Latency: EPaxos vs. Single-Leader Multi-Paxos (`us-east` leader, 200 commands/level)
 
 | Conflict Rate | EPaxos Avg Latency (ms) | Multi-Paxos Avg Latency (ms) | EPaxos 1-RTT Fast Path (%) | Deterministic SCC Order Verified |
 | :--- | ---: | ---: | ---: | :---: |
 | `0%` | **`137.1`** | `165.9` | **`100.0%`** | Yes |
-| `5%` | **`147.5`** | `174.1` | `96.5%` | Yes |
-| `15%` | **`159.9`** | `174.3` | `88.0%` | Yes |
+| `5%` | **`147.1`** | `174.1` | `97.0%` | Yes |
+| `15%` | **`159.0`** | `174.3` | `88.5%` | Yes |
 | `30%` | **`167.8`** | `171.6` | `81.0%` | Yes |
 | `50%` | `188.8` | **`166.4`** | `61.0%` | Yes |
 

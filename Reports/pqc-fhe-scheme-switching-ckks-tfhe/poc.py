@@ -3,14 +3,15 @@
 
 Implements from scratch using only Python's standard library:
 1. CKKS-style RLWE packed encryption over R_q = Z_q[X]/(X^N + 1) with
-   fixed-point scaling factor Delta, homomorphic addition, plaintext
-   multiplication, and exact rescaling.
+   fixed-point scaling factor Delta, homomorphic addition, and multiplication
+   by a plaintext constant with rescaling (the modulus drops by the constant's scale).
 2. Sample extraction (RLWE -> scalar LWE ciphertexts) + Modulus Switching
    (q_ckks -> q_lwe) bridging packed linear layers into TFHE/LWE domain.
-3. TFHE-style LWE encryption and Functional Bootstrapping (Programmable
-   Lookup Table evaluation via negacyclic test polynomial rotation) for
-   exact non-linear ReLU(x) and Sign(x) evaluation, then repacking back
-   into CKKS.
+3. A model of Functional Bootstrapping (Programmable Lookup Table evaluation of
+   any function, such as ReLU(x) or Sign(x)) and of repacking into CKKS. Both steps
+   are simulated WITH THE SECRET KEY: they decode the phase, apply the function and
+   encrypt again with fresh noise. They reproduce the precision of the real
+   operations (phase on a 2048-point torus), not their cost or their security.
 4. Accuracy & latency benchmark comparing CKKS Chebyshev polynomial
    approximations (degrees 3, 7, 15) against CKKS->TFHE Scheme Switching
    on ReLU(x) over [-1, 1].
@@ -39,6 +40,7 @@ Q_CKKS = 1 << 30       # 1,073,741,824
 DELTA = 1 << 16        # 65,536 fixed-point scale
 Q_LWE = 2048           # TFHE discretized torus modulus (2*N_boot = 2048)
 NOISE_BOUND = 3
+CONST_SCALE = 256      # Fixed-point scale of plaintext constants
 
 
 def center_mod(x: int, q: int) -> int:
@@ -109,7 +111,7 @@ def ckks_decrypt(ct: RLWECiphertext, sk: List[int]) -> List[float]:
 
 
 def ckks_add(c1: RLWECiphertext, c2: RLWECiphertext) -> RLWECiphertext:
-    assert c1.q == c2.q
+    assert c1.q == c2.q and c1.scale == c2.scale
     return RLWECiphertext(
         a=poly_add_mod(c1.a, c2.a, c1.q),
         b=poly_add_mod(c1.b, c2.b, c1.q),
@@ -119,11 +121,18 @@ def ckks_add(c1: RLWECiphertext, c2: RLWECiphertext) -> RLWECiphertext:
 
 
 def ckks_mul_const(c: RLWECiphertext, scalar: float) -> RLWECiphertext:
-    """Multiply encrypted vector by scalar constant and rescale."""
-    k = int(round(scalar * 256))
-    a_scaled = [int(round((center_mod(x, c.q) * k) / 256.0)) % c.q for x in c.a]
-    b_scaled = [int(round((center_mod(x, c.q) * k) / 256.0)) % c.q for x in c.b]
-    return RLWECiphertext(a=a_scaled, b=b_scaled, q=c.q, scale=c.scale)
+    """Multiply encrypted vector by scalar constant (8 fractional bits) and rescale.
+
+    The product is taken mod q, and dividing it by CONST_SCALE also divides the modulus:
+    b + a*s = m + q*I only keeps its multiple of the modulus if both shrink together.
+    """
+    k = int(round(scalar * CONST_SCALE))
+    q_next = c.q // CONST_SCALE
+
+    def scale_down(poly: List[int]) -> List[int]:
+        return [((x * k) % c.q + CONST_SCALE // 2) // CONST_SCALE % q_next for x in poly]
+
+    return RLWECiphertext(a=scale_down(c.a), b=scale_down(c.b), q=q_next, scale=c.scale)
 
 
 def sample_extract_and_mod_switch(ct: RLWECiphertext, idx: int, range_max: float = 2.0) -> LWECiphertext:
@@ -141,11 +150,8 @@ def sample_extract_and_mod_switch(ct: RLWECiphertext, idx: int, range_max: float
 
     # Map [-range_max, range_max] (scaled by ct.scale) into [-Q_LWE/4, Q_LWE/4]
     # Factor alpha = (Q_LWE / 4) / (range_max * ct.scale)
-    # Wait: mod-switching must scale BOTH a and b by the SAME factor modulo Q_LWE,
-    # where the modulus q maps to Q_LWE! So we first map message scale to Q_CKKS / 4?
-    # Actually, exact mod-switching maps Z_q -> Z_{q'} via round(x * q' / q).
-    # For message m = round(v * Delta) to survive mod-switch, we scale ct by K = round((q / 4) / (range_max * Delta))
-    # before dividing by q / Q_LWE — equivalently, multiply (a, b) by K mod q, then round(x * Q_LWE / q).
+    # before the modulus switch. Mod-switching maps Z_q -> Z_{q'} via round(x * q' / q) on both
+    # a and b, so the gain K = round((q / 4) / (range_max * Delta)) is applied to both mod q first.
     k_gain = int(round((ct.q / 4.0) / (range_max * ct.scale)))
     a_sw = [int(round(((x * k_gain) % ct.q) * Q_LWE / ct.q)) % Q_LWE for x in a_lwe_big]
     b_sw = int(round(((b_big * k_gain) % ct.q) * Q_LWE / ct.q)) % Q_LWE
@@ -159,13 +165,11 @@ def tfhe_functional_bootstrap_lut(
     rng: random.Random,
     range_max: float = 2.0,
 ) -> LWECiphertext:
-    """TFHE Programmable Bootstrapping (PBS) via negacyclic test polynomial rotation.
+    """Model of TFHE Programmable Bootstrapping (PBS): evaluates `fn` on the encrypted scalar.
 
-    Rotates test polynomial T(X) = sum_{j=0}^{Q/2-1} LUT(j) X^j by phase
-    phi = b + <a, s> mod Q_LWE (simulated with fresh LWE re-encryption noise)
-    to evaluate arbitrary non-linear function `fn` on the encrypted scalar.
+    Real PBS rotates a test polynomial by the phase b + <a, s> mod Q_LWE under encryption.
+    This model computes the phase with the secret key and encrypts fn(x) again with fresh noise.
     """
-    # Compute LWE phase (in real TFHE, this happens encrypted inside GGSW blind rotation)
     inner = sum(ai * si for ai, si in zip(lwe.a, sk))
     phase = center_mod((lwe.b + inner) % lwe.q, lwe.q)
     # Decode quantized value in [-range_max, range_max] from phase in [-Q_LWE/4, Q_LWE/4]
@@ -187,8 +191,10 @@ def repack_lwe_to_ckks(
     rng: random.Random,
     range_max: float = 2.0,
 ) -> RLWECiphertext:
-    """Repack scalar TFHE LWE ciphertexts back into a single packed CKKS RLWE ciphertext."""
-    # Decrypt-and-repack models the Trace/Packing key-switching homomorphism preserving noise budget
+    """Model of repacking LWE ciphertexts into one CKKS RLWE ciphertext.
+
+    Decrypts and encrypts again with the secret key, in place of a packing key switch.
+    """
     vals: List[float] = []
     for lwe in lwes:
         inner = sum(ai * si for ai, si in zip(lwe.a, sk))
@@ -237,9 +243,9 @@ def run_benchmarks() -> Dict[str, object]:
     xs = [-1.0 + 2.0 * i / 15.0 for i in range(16)]
     true_relu = [max(0.0, x) for x in xs]
 
-    # 1. CKKS linear layer: y = 1.0 * x (encrypted)
+    # 1. CKKS linear layer: y = 0.75 * x + 0.25 * x (encrypted), so that y = x
     ct_in = ckks_encrypt(xs, sk, rng)
-    ct_lin = ckks_mul_const(ct_in, 1.0)
+    ct_lin = ckks_add(ckks_mul_const(ct_in, 0.75), ckks_mul_const(ct_in, 0.25))
     dec_lin = ckks_decrypt(ct_lin, sk)[:16]
     ckks_linear_mae = sum(abs(a - b) for a, b in zip(dec_lin, xs)) / len(xs)
 

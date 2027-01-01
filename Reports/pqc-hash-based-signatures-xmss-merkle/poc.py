@@ -218,6 +218,8 @@ class XMSSKeyPair:
             return False, 0
         if len(sig.wots_sig) != self.total_len or len(sig.auth_path) != self.height:
             return False, 0
+        if any(len(part) != N_BYTES for part in [sig.r_rand, *sig.wots_sig, *sig.auth_path]):
+            return False, 0  # masking would drop extra bytes and accept an altered signature
 
         hc = HashCounter()
         digest = hc.h_msg(sig.r_rand, self.root, sig.leaf_idx, msg)

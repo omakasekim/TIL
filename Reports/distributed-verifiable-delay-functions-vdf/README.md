@@ -8,7 +8,8 @@ A Verifiable Delay Function (VDF) computes an inherently sequential function $y 
 
 - **Wesolowski's Proof ($O(1)$ Proof Size):** Derives a Fiat-Shamir prime $l = H_{\text{prime}}(x, y, T)$ and outputs a **single** group element $\pi = x^{\lfloor 2^T / l \rfloor} \bmod N$ computed via streaming long division. The verifier computes $r = 2^T \bmod l$ in $O(\log T)$ time and checks $\pi^l \cdot x^r \equiv y \pmod N$.
 - **Pietrzak's Proof ($O(\log T)$ Proof Size):** Recursively halves the delay $T \to T/2$ by publishing midpoints $\mu_i = x_i^{2^{T/2^i}} \bmod N$ and folding $(x_i, y_i) \to (x_i^{r_i} \mu_i, \mu_i^{r_i} y_i)$, requiring $\log_2(T)$ group elements.
-- **Soundness:** Any forged output $y' \ne x^{2^T} \bmod N$ is rejected by both verifiers.
+- **Soundness:** Elements are taken in $\mathbb{Z}_N^* / \{\pm 1\}$ and written as $\min(v, N - v)$; both verifiers refuse any other form. This step matters: $-1$ has known order 2, so without it a prover can build passing Wesolowski and Pietrzak proofs for the false output $N - y$. The test suite carries out both attacks and checks that they fail.
+- **Demo modulus:** $N = (2^{127} - 1)(2^{127} + 1059)$ has 255 bits and public factors, so the delay here can be shortcut. A real VDF needs a 2048-bit $N$ whose factors nobody knows.
 
 ```mermaid
 flowchart LR

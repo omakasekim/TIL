@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location("g05_poc", Path(__file__).parent / "poc.py")
 assert _SPEC and _SPEC.loader
@@ -42,6 +43,25 @@ class TestGraduateStorage(unittest.TestCase):
         self.assertTrue(ok1)
         self.assertFalse(ok2)
         self.assertIn("ABORT_SSI_WRITE_SKEW", reason)
+
+
+    def test_mvcc_transaction_can_create_a_new_key(self) -> None:
+        store = poc.MvccStore({"a": 1})
+        t1, t2 = store.begin(), store.begin()
+        store.write(t1, "new", 7)
+        store.write(t2, "new", 8)
+        self.assertEqual(store.commit(t1), (True, "COMMITTED"))
+        self.assertFalse(store.commit(t2)[0])
+        self.assertEqual(store.read(store.begin(), "new"), 7)
+        with self.assertRaises(KeyError):
+            store.read(t2, "missing")
+
+    def test_space_amplification_is_measured_against_live_keys(self) -> None:
+        no_chart = lambda **kwargs: None
+        with mock.patch.multiple(poc, bar_chart=no_chart, grouped_bar_chart=no_chart):
+            lsm = poc.run_benchmark_and_charts()["lsm"]
+        # A fully compacted store holds each live key once
+        self.assertEqual(lsm["space_amp_after"], 1.0)
 
 
 if __name__ == "__main__":

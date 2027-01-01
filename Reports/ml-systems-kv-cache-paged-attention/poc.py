@@ -53,7 +53,18 @@ class PagedKVManager:
         self.ref_counts[blk] = 1
         return blk
 
+    def _release_block(self, blk: int) -> None:
+        self.ref_counts[blk] -= 1
+        if self.ref_counts[blk] == 0:
+            del self.ref_counts[blk]
+            self.free_blocks.append(blk)
+
+    def _check_new(self, seq_id: int) -> None:
+        if seq_id in self.sequences:
+            raise ValueError(f"Sequence {seq_id} already exists")
+
     def allocate_sequence(self, seq_id: int, num_tokens: int) -> bool:
+        self._check_new(seq_id)
         needed = math.ceil(num_tokens / self.block_size)
         if needed > len(self.free_blocks):
             return False
@@ -61,34 +72,40 @@ class PagedKVManager:
         self.sequences[seq_id] = SequenceState(seq_id, num_tokens, blks)
         return True
 
-    def fork_sequence_cow(self, parent_id: int, child_id: int, extra_tokens: int) -> bool:
-        """Fork a sequence sharing prompt blocks via CoW; allocate only private tail blocks."""
-        parent = self.sequences[parent_id]
-        shared = list(parent.block_table)
-        # If parent's last block is partially full, CoW will duplicate that block on first write
-        extra_blks_needed = math.ceil(extra_tokens / self.block_size)
-        if parent.num_tokens % self.block_size != 0:
-            extra_blks_needed += 1
-        if extra_blks_needed > len(self.free_blocks):
+    def append_tokens(self, seq_id: int, num_tokens: int) -> bool:
+        """Write `num_tokens` more tokens. A shared, partly filled tail block is copied first."""
+        if num_tokens == 0:
+            return True
+        seq = self.sequences[seq_id]
+        tail_is_partial = seq.num_tokens % self.block_size != 0
+        copy_tail = tail_is_partial and self.ref_counts[seq.block_table[-1]] > 1
+        new_total = math.ceil((seq.num_tokens + num_tokens) / self.block_size)
+        grow = new_total - len(seq.block_table)
+        if grow + copy_tail > len(self.free_blocks):
             return False
-
-        # Increment refcounts for shared full blocks
-        if parent.num_tokens % self.block_size != 0:
-            shared_full = shared[:-1]
-            private_blocks = [self._alloc_block() for _ in range(extra_blks_needed)]
-        else:
-            shared_full = shared
-            private_blocks = [self._alloc_block() for _ in range(extra_blks_needed)]
-
-        for b in shared_full:
-            self.ref_counts[b] += 1
-
-        self.sequences[child_id] = SequenceState(
-            child_id,
-            parent.num_tokens + extra_tokens,
-            shared_full + private_blocks,
-        )
+        if copy_tail:
+            self._release_block(seq.block_table[-1])
+            seq.block_table[-1] = self._alloc_block()
+        seq.block_table.extend(self._alloc_block() for _ in range(grow))
+        seq.num_tokens += num_tokens
         return True
+
+    def fork_sequence_cow(self, parent_id: int, child_id: int, extra_tokens: int) -> bool:
+        """Fork a sequence that shares all of its parent's blocks, then write `extra_tokens` to it."""
+        self._check_new(child_id)
+        parent = self.sequences[parent_id]
+        for b in parent.block_table:
+            self.ref_counts[b] += 1
+        self.sequences[child_id] = SequenceState(child_id, parent.num_tokens, list(parent.block_table))
+        if not self.append_tokens(child_id, extra_tokens):
+            self.free_sequence(child_id)
+            return False
+        return True
+
+    def free_sequence(self, seq_id: int) -> None:
+        """Drop a sequence. Its blocks go back to the pool once no other sequence uses them."""
+        for b in self.sequences.pop(seq_id).block_table:
+            self._release_block(b)
 
     def allocated_token_slots(self) -> int:
         return (self.num_blocks - len(self.free_blocks)) * self.block_size
@@ -168,7 +185,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="KV-Cache Memory Waste & Max Batch Capacity: Contiguous vs. PagedAttention",
-        subtitle="32,768-token HBM budget (max_seq=2048, block=16): PagedAttention cuts waste from ~84% to <3%",
+        subtitle="32,768-token HBM budget (max_seq=2048, block=16): PagedAttention cuts waste from 88% to about 2%",
         categories=["Memory Waste (%)", "Max Concurrent Batch"],
         series=[
             ("Contiguous Pre-Alloc", [float(res["contiguous_waste_pct"]), float(res["contiguous_max_batch"])]),
@@ -180,7 +197,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Copy-on-Write (CoW) Prefix Sharing KV-Cache Footprint (512-tok Prompt + 128-tok Gen)",
-        subtitle="Sharing physical prompt blocks across parallel samples (n=1..8) saves up to 69% HBM",
+        subtitle="Sharing physical prompt blocks across parallel samples (n=1..8) saves up to 70% HBM",
         x_labels=[f"n={b}" for b in beam_widths],
         series=[
             ("No Sharing (Token Slots)", nocow_slots),

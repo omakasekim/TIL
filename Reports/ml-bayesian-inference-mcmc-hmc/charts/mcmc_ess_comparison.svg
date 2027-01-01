@@ -14,8 +14,8 @@
 <line x1="76" y1="74.0" x2="728" y2="74.0" stroke="#334155" stroke-dasharray="3,3"/>
 <text x="66" y="78.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">467</text>
 <text x="18" y="191.0" transform="rotate(-90 18 191.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Effective Sample Size (ESS)</text>
-<rect x="203.0" y="296.8" width="72.0" height="11.2" rx="4" fill="#f59e0b"/>
-<text x="239.0" y="289.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">22.3</text>
+<rect x="203.0" y="301.4" width="72.0" height="6.6" rx="4" fill="#f59e0b"/>
+<text x="239.0" y="294.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">13.2</text>
 <text x="239.0" y="330.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Random-Walk MH</text>
 <rect x="529.0" y="104.5" width="72.0" height="203.5" rx="4" fill="#34d399"/>
 <text x="565.0" y="97.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11" font-weight="600">406</text>

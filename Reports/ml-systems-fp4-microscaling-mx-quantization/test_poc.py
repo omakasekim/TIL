@@ -30,6 +30,16 @@ class TestMicroscalingMXQuantization(unittest.TestCase):
         self.assertLess(err_mx6, 5.0)
         self.assertLess(err_mx6, err_pt)
 
+    def test_ties_round_to_the_even_mantissa(self) -> None:
+        # A 4.0 in the block fixes the shared scale at 1
+        vec = [4.0, 0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0, -0.75, -1.75]
+        self.assertEqual(
+            poc.quantize_dequantize_mx(vec, poc.FP4_E2M1_LEVELS),
+            [4.0, 0.0, 1.0, 1.0, 2.0, 2.0, 4.0, 4.0, -1.0, -2.0],
+        )
+        vec6 = [4.0, 0.0625, 0.1875, 2.125, 2.375]
+        self.assertEqual(poc.quantize_dequantize_mx(vec6, poc.FP6_E2M3_LEVELS), [4.0, 0.0, 0.25, 2.0, 2.5])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,8 @@ def match_naive(text: str, pat: str) -> Tuple[List[int], int]:
 
 def match_kmp(text: str, pat: str) -> Tuple[List[int], int]:
     m = len(pat)
+    if m == 0:
+        return list(range(len(text) + 1)), 0  # the empty pattern occurs at every position
     lps = [0] * m
     k = 0
     for i in range(1, m):
@@ -73,6 +75,8 @@ def match_kmp(text: str, pat: str) -> Tuple[List[int], int]:
 def match_bmh(text: str, pat: str) -> Tuple[List[int], int]:
     """Boyer-Moore-Horspool bad-character heuristic matcher."""
     n, m = len(text), len(pat)
+    if m == 0:
+        return list(range(n + 1)), 0  # the empty pattern occurs at every position
     skip = {pat[i]: m - 1 - i for i in range(m - 1)}
     hits: List[int] = []
     comps = 0
@@ -123,6 +127,33 @@ def edit_distance_linear_space(a: str, b: str) -> Tuple[int, int]:
     return prev[-1], 2 * (len(b) + 1)
 
 
+def edit_script(a: str, b: str) -> List[Tuple[str, str, str]]:
+    """Backtrace the full DP table into one optimal script of (op, char of a, char of b).
+
+    Ops are "keep", "sub", "del" and "ins"; all but "keep" cost 1.
+    """
+    n, m = len(a), len(b)
+    dp = [[i + j if i == 0 or j == 0 else 0 for j in range(m + 1)] for i in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            dp[i][j] = min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
+    script: List[Tuple[str, str, str]] = []
+    i, j = n, m
+    while i > 0 or j > 0:
+        if i > 0 and j > 0 and dp[i][j] == dp[i - 1][j - 1] + (a[i - 1] != b[j - 1]):
+            script.append(("keep" if a[i - 1] == b[j - 1] else "sub", a[i - 1], b[j - 1]))
+            i, j = i - 1, j - 1
+        elif i > 0 and dp[i][j] == dp[i - 1][j] + 1:
+            script.append(("del", a[i - 1], ""))
+            i -= 1
+        else:
+            script.append(("ins", "", b[j - 1]))
+            j -= 1
+    script.reverse()
+    return script
+
+
 def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -154,7 +185,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     t1 = time.perf_counter()
     d_lin, cells_lin = edit_distance_linear_space(s1, s2)
     t_lin_ms = round((time.perf_counter() - t1) * 1000.0, 3)
-    assert d_full == d_lin
+    assert d_full == d_lin == sum(op != "keep" for op, _, _ in edit_script(s1, s2))
 
     grouped_bar_chart(
         title="Exact String Matching Character Comparisons: Adversarial vs. Random Text",

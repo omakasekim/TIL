@@ -7,7 +7,7 @@ Implements:
 2. High Dynamic Range (HDR) Histogram using logarithmic buckets with linear sub-buckets
    for bounded-relative-error tail-latency tracking (p50, p95, p99, p99.9) in O(1) memory,
    compared against exact sorting and fixed-size Reservoir Sampling (k=100) under a
-   bimodal microservice latency distribution (99% fast path, 1% GC/tail spikes).
+   bimodal microservice latency distribution (98.5% fast path, 1.5% tail spikes).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,15 +45,26 @@ class Span:
         return f"00-{self.trace_id}-{self.span_id}-01"
 
 
+# Lower-case hex only; all-zero trace and span IDs are invalid and checked separately.
+_TRACEPARENT = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})")
+
+
 def parse_traceparent(header: str) -> Tuple[str, str, str]:
-    parts = header.strip().split("-")
-    if len(parts) != 4 or parts[0] != "00" or len(parts[1]) != 32 or len(parts[2]) != 16:
+    """Parse a version 00 traceparent into (trace_id, span_id, flags), per W3C Trace Context."""
+    match = _TRACEPARENT.fullmatch(header.strip())
+    if match is None or match[1] == "0" * 32 or match[2] == "0" * 16:
         raise ValueError(f"Invalid W3C traceparent: {header}")
-    return parts[1], parts[2], parts[3]
+    return match[1], match[2], match[3]
 
 
-def compute_critical_path(spans: List[Span]) -> Tuple[List[str], float]:
-    """Find the critical path of spans determining end-to-end trace latency."""
+def critical_path_breakdown(spans: List[Span]) -> List[Tuple[str, float]]:
+    """Return (service, self time in ms) along the critical path, in start order.
+
+    Walks back from the end of each span: the child that finished last is on the path,
+    then the last child that finished before that one started, and so on. Time covered by
+    no such child belongs to the span itself, so the self times add up to the root's duration.
+    Children are clipped to their parent, since work after the reply does not delay it.
+    """
     by_parent: Dict[Optional[str], List[Span]] = {}
     for sp in spans:
         by_parent.setdefault(sp.parent_id, []).append(sp)
@@ -61,19 +73,37 @@ def compute_critical_path(spans: List[Span]) -> Tuple[List[str], float]:
     assert len(roots) == 1
     root = roots[0]
 
-    def dfs(node: Span) -> Tuple[List[str], float]:
-        children = by_parent.get(node.span_id, [])
-        if not children:
-            return [node.service], node.duration_ms
-        # Sequential non-overlapping groups sum; parallel children take max finish
-        children_sorted = sorted(children, key=lambda c: c.start_ms)
-        # Identify child whose end_ms extends furthest (critical bottleneck)
-        crit_child = max(children_sorted, key=lambda c: c.end_ms)
-        sub_path, sub_dur = dfs(crit_child)
-        self_overhead = max(0.0, node.duration_ms - crit_child.duration_ms)
-        return [node.service] + sub_path, round(self_overhead + sub_dur, 2)
+    def walk(node: Span, start: float, end: float) -> List[Tuple[str, float]]:
+        cursor = end
+        self_ms = 0.0
+        below: List[List[Tuple[str, float]]] = []
+        children = sorted(by_parent.get(node.span_id, []), key=lambda c: c.end_ms, reverse=True)
+        for child in children:
+            child_end = min(child.end_ms, end)
+            child_start = max(child.start_ms, start)
+            if child_end > cursor or child_end <= child_start:
+                continue
+            self_ms += cursor - child_end
+            below.append(walk(child, child_start, child_end))
+            cursor = child_start
+        self_ms += cursor - start
+        path = [(node.service, self_ms)]
+        for part in reversed(below):
+            path.extend(part)
+        return path
 
-    return dfs(root)
+    return [(svc, round(ms, 3)) for svc, ms in walk(root, root.start_ms, root.end_ms)]
+
+
+def compute_critical_path(spans: List[Span]) -> Tuple[List[str], float]:
+    """Return the services on the critical path and the end-to-end latency they add up to."""
+    breakdown = critical_path_breakdown(spans)
+    return [svc for svc, _ in breakdown], round(sum(ms for _, ms in breakdown), 2)
+
+
+def nearest_rank(pct: float, count: int) -> int:
+    """1-based nearest rank ceil(pct/100 * count), safe against float error (99.9% of 1000 is 999)."""
+    return max(1, math.ceil(round(pct * count / 100.0, 6)))
 
 
 class HDRHistogram:
@@ -105,7 +135,7 @@ class HDRHistogram:
     def percentile(self, pct: float) -> float:
         if self.total_count == 0:
             return 0.0
-        target = math.ceil((pct / 100.0) * self.total_count)
+        target = nearest_rank(pct, self.total_count)
         acc = 0
         for (exp, sub), cnt in sorted(self.counts.items()):
             acc += cnt
@@ -117,8 +147,7 @@ class HDRHistogram:
 
 def exact_percentile(values: List[float], pct: float) -> float:
     s = sorted(values)
-    idx = min(len(s) - 1, int(math.ceil((pct / 100.0) * len(s))) - 1)
-    return round(s[max(0, idx)], 3)
+    return round(s[nearest_rank(pct, len(s)) - 1], 3)
 
 
 def reservoir_sample(values: List[float], k: int, seed: int = 42) -> List[float]:
@@ -199,6 +228,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     return {
         "critical_path": crit_path,
         "critical_path_ms": crit_ms,
+        "critical_path_self_ms": [{"service": svc, "self_ms": ms} for svc, ms in critical_path_breakdown(spans)],
         "hdr_buckets_used": len(hdr.counts),
         "quantiles": {
             f"p{p}": {

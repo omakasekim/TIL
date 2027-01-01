@@ -5,7 +5,8 @@ Implements:
 1. Analytical parallel speedup calculators:
    - Amdahl's Law (strong scaling, fixed problem size): S(P) = 1 / (s + (1 - s) / P)
    - Gustafson's Law (weak scaling, scaled problem size): S(P) = P - s * (P - 1)
-   - Communication-penalized speedup modeling shuffle/barrier overhead.
+   - Amdahl with a communication cost that grows with every extra processor
+     (shuffle/barrier overhead): S(P) = 1 / (s + (1 - s) / P + c * (P - 1))
 2. Genuine deterministic MapReduce engine (Map -> Optional Combiner -> Hash Partition
    Shuffle -> Sort -> Reduce) executing word-frequency aggregation over a synthetic
    Zipfian document corpus, measuring exact shuffle key-value reduction from combiners.
@@ -34,6 +35,14 @@ def amdahl_speedup(serial_frac: float, procs: int) -> float:
 
 def gustafson_speedup(serial_frac: float, procs: int) -> float:
     return procs - serial_frac * (procs - 1)
+
+
+def communication_penalized_speedup(serial_frac: float, procs: int, comm_frac: float) -> float:
+    """Amdahl speedup when each extra processor adds comm_frac of the serial run time.
+
+    It peaks near P = sqrt((1 - s) / c) and falls afterwards.
+    """
+    return 1.0 / (serial_frac + (1.0 - serial_frac) / procs + comm_frac * (procs - 1))
 
 
 class MapReduceEngine:
@@ -112,6 +121,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     cores = [1, 2, 4, 8, 16, 32, 64]
     am_5 = [round(amdahl_speedup(0.05, p), 2) for p in cores]
     am_10 = [round(amdahl_speedup(0.10, p), 2) for p in cores]
+    am_10_comm = [round(communication_penalized_speedup(0.10, p, 0.002), 2) for p in cores]
     gu_10 = [round(gustafson_speedup(0.10, p), 2) for p in cores]
 
     line_chart(
@@ -122,6 +132,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
             ("Gustafson (s=10%)", gu_10),
             ("Amdahl (s=5%)", am_5),
             ("Amdahl (s=10%)", am_10),
+            ("Amdahl (s=10%) + 0.2% Comm/Core", am_10_comm),
         ],
         y_label="Speedup (x)",
         out_path=out_dir / "amdahl_vs_gustafson.svg",
@@ -158,7 +169,13 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     )
 
     return {
-        "scaling": {"cores": cores, "amdahl_5pct": am_5, "amdahl_10pct": am_10, "gustafson_10pct": gu_10},
+        "scaling": {
+            "cores": cores,
+            "amdahl_5pct": am_5,
+            "amdahl_10pct": am_10,
+            "amdahl_10pct_comm": am_10_comm,
+            "gustafson_10pct": gu_10,
+        },
         "mapreduce": {
             "no_combiner": stats_no_comb,
             "with_combiner": stats_comb,

@@ -13,13 +13,14 @@ Implements:
    - Knuth-Yao 6-Sided Die from Fair Coin (13 states): verifies exact 1/6 = 0.166667
      probability for every face and exact expected 11/3 = 3.6667 coin flips.
    - Bounded Retransmission Protocol (BRP) over lossy channel (loss prob p_loss in
-     {0.05, 0.15, 0.25, 0.40}, max retries K = 4): computes exact delivery
+     {0.05, 0.15, 0.25, 0.40, 0.55}, max retries K = 4): computes exact delivery
      reliability P(<> Delivered) and expected transmissions.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -146,9 +147,32 @@ def pctl_bounded_reachability(dtmc: DTMC, target: Set[int], k: int) -> List[floa
     return x
 
 
+def _backward_reachable(dtmc: DTMC, goal: Set[int], blocked: Set[int]) -> Set[int]:
+    """States with a path into `goal` whose earlier states all lie outside `blocked`."""
+    rev: List[List[int]] = [[] for _ in range(dtmc.n_states)]
+    for u, edges in enumerate(dtmc.transitions):
+        for v, p in edges:
+            if p > 0:
+                rev[v].append(u)
+    seen: Set[int] = set(goal)
+    stack = list(goal)
+    while stack:
+        for prev in rev[stack.pop()]:
+            if prev not in seen and prev not in blocked:
+                seen.add(prev)
+                stack.append(prev)
+    return seen
+
+
 def pctl_expected_reward(dtmc: DTMC, absorbing: Set[int]) -> List[float]:
-    """Compute exact expected cumulative reward before reaching `absorbing`."""
-    unknown = [s for s in range(dtmc.n_states) if s not in absorbing]
+    """Compute exact expected cumulative reward before reaching `absorbing`.
+
+    As in PCTL, the value is infinite for every state that misses `absorbing` with
+    positive probability; the linear system covers only the remaining states.
+    """
+    never = set(range(dtmc.n_states)) - _backward_reachable(dtmc, absorbing, set())
+    may_miss = _backward_reachable(dtmc, never, absorbing)
+    unknown = [s for s in range(dtmc.n_states) if s not in absorbing and s not in may_miss]
     idx_map = {s: i for i, s in enumerate(unknown)}
     m = len(unknown)
     mat = [[0.0] * m for _ in range(m)]
@@ -160,7 +184,7 @@ def pctl_expected_reward(dtmc: DTMC, absorbing: Set[int]) -> List[float]:
             if v in idx_map:
                 mat[i][idx_map[v]] -= p
     sol = solve_linear_system(mat, rhs)
-    out = [0.0] * dtmc.n_states
+    out = [math.inf if s in may_miss else 0.0 for s in range(dtmc.n_states)]
     for i, s in enumerate(unknown):
         out[s] = sol[i]
     return out

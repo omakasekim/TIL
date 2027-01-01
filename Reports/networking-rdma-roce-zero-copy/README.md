@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements an RDMA protection-domain & MemoryRegion simulator (`RDMAClusterNode`) supporting `rdma_write` and `rdma_read` with `rkey`/bounds enforcement and zero remote CPU interrupts, paired with a 100 Gbps latency and CPU-cycle model comparing RoCEv2 RDMA against Kernel TCP/IP across 64 B to 64 KiB payloads.
+- [`poc.py`](poc.py): Implements an RDMA protection-domain & MemoryRegion simulator (`RDMAClusterNode`) supporting `rdma_write` and `rdma_read` with `rkey`/bounds enforcement and zero remote CPU interrupts, and two-sided `post_send` / `post_recv`, which cost the remote CPU one interrupt per message, paired with a 100 Gbps latency and CPU-cycle model comparing RoCEv2 RDMA against Kernel TCP/IP across 64 B to 64 KiB payloads.
 - [`test_poc.py`](test_poc.py): Verifies one-sided RDMA write/read roundtrips with zero remote interrupts, protection-domain rejection of invalid `rkey` and out-of-bounds offsets, and strict latency/CPU advantages over TCP.
 
 ```bash
@@ -34,7 +34,9 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/networking-
 
 ## 3. Benchmark Results & Visual Analysis
 
-Functional verification confirmed `roundtrip_matched = True`, `remote_cpu_interrupts = 0`, and `cq_completions = 2`.
+Functional verification confirmed `roundtrip_matched = True`, `remote_cpu_interrupts = 0`, and `cq_completions = 2` for one write and one read. A two-sided send of the same message raises `1` remote interrupt.
+
+The table is the output of the cost model in `model_transfer_metrics`, which uses assumed typical costs. It is not a measurement on RDMA hardware.
 
 | Payload Size | Kernel TCP Latency ($\mu$s) | RoCEv2 RDMA Latency ($\mu$s) | Latency Speedup | Kernel TCP CPU Cycles | RoCEv2 RDMA CPU Cycles | CPU Reduction |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -38,6 +38,25 @@ class TestRDMARoCE(unittest.TestCase):
         self.assertLess(m["rdma_latency_us"], m["tcp_latency_us"] * 0.3)
         self.assertGreater(m["cpu_reduction_x"], 50.0)
 
+    def test_two_sided_send_interrupts_remote_cpu_and_needs_a_buffer(self) -> None:
+        c = poc.RDMAClusterNode("c")
+        s = poc.RDMAClusterNode("s")
+        with self.assertRaises(poc.RDMAReceiverNotReadyError):
+            c.post_send(1, s, b"early")
+        buf = s.post_recv(2, 8)
+        c.post_send(3, s, b"ping")
+        self.assertEqual(bytes(buf[:4]), b"ping")
+        self.assertEqual(s.cpu_interrupts, 1)
+        self.assertEqual([(e.wr_id, e.num_bytes) for e in s.cq], [(2, 4)])
+
+    def test_negative_read_length_rejected(self) -> None:
+        c = poc.RDMAClusterNode("c")
+        s = poc.RDMAClusterNode("s")
+        s.register_mr(rkey=1, size=64)
+        with self.assertRaises(poc.RDMAProtectionError):
+            c.rdma_read(1, s, 1, 10, -5)
+        self.assertEqual(c.cq, [])
+
 
 if __name__ == "__main__":
     unittest.main()

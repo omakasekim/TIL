@@ -35,6 +35,22 @@ class TestCircuitBreakerRPC(unittest.TestCase):
         self.assertLess(cb["p95_ms"], naive["p95_ms"])
         self.assertGreater(cb["shed_fast"], 0)
 
+    def test_half_open_admits_only_the_configured_probes(self) -> None:
+        cb = poc.CircuitBreaker(window_size=2, failure_threshold=0.5, cooldown_ticks=1, half_open_probes=3)
+        cb.record(False, tick=0)
+        cb.record(False, tick=0)
+        # 100 callers arrive before any probe has returned
+        self.assertEqual(sum(cb.allow_request(tick=5) for _ in range(100)), 3)
+        for _ in range(3):
+            cb.record(True, tick=6)
+        self.assertEqual(cb.state, poc.CBState.CLOSED)
+        self.assertTrue(cb.allow_request(tick=6))
+
+    def test_outage_calls_are_counted_inside_the_outage(self) -> None:
+        naive = poc.simulate_rpc("naive_retry")
+        cb = poc.simulate_rpc("circuit_breaker")
+        self.assertEqual((naive["outage_backend_calls"], cb["outage_backend_calls"]), (864, 10))
+
 
 if __name__ == "__main__":
     unittest.main()

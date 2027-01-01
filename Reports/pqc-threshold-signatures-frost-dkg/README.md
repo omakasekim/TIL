@@ -6,9 +6,11 @@
 
 FROST (Flexible Round-Optimized Schnorr Threshold Signatures) allows any $t$-of-$n$ subset of signers to collaboratively produce a standard, constant-size single-key Schnorr signature $(R, z)$ in 2 rounds (or 1 online round with preprocessed nonces) without ever reconstructing the secret key:
 
-- **2-Round Pedersen DKG with Feldman VSS:** Over a prime-order Schnorr subgroup ($q = 2^{61} - 1$), every participant samples a degree-$(t-1)$ polynomial, broadcasts Feldman commitments $C_{i,k} = g^{a_{i,k}}$, and verifies incoming shares $g^{f_i(j)} = \prod_k C_{i,k}^{j^k}$ to derive the joint group public key $Y = \prod_i C_{i,0}$.
+- **2-Round Pedersen DKG with Feldman VSS:** Over a prime-order Schnorr subgroup ($q = 2^{61} - 1$, $p = 52q + 1$; a toy size), every participant samples a degree-$(t-1)$ polynomial, broadcasts Feldman commitments $C_{i,k} = g^{a_{i,k}}$ with a proof of knowledge of $a_{i,0}$ (against rogue keys), and verifies incoming shares $g^{f_i(j)} = \prod_k C_{i,k}^{j^k}$ to derive the joint group public key $Y = \prod_i C_{i,0}$.
 - **Binding Factors Against Concurrent Forgeries:** Each signer publishes hiding/binding nonce commitments $(D_i, E_i)$ and computes a message-and-session-bound factor $\rho_i = H_1(i, m, B)$, forming $R_i = D_i \cdot E_i^{\rho_i}$ and $R = \prod R_i$. This closes the Drijvers/Wagner subexponential concurrent-signing attack.
-- **Identifiable Abort & $O(1)$ Verification:** Each share $z_i = d_i + e_i \rho_i + \lambda_i s_i c \bmod q$ is verified individually against $g^{z_i} = R_i \cdot Y_i^{c \lambda_i}$ before aggregation, attributing any corrupted share to the exact malicious participant ID. The final signature $(R, z)$ verifies identically to a single-party Schnorr signature.
+- **Identifiable Abort & $O(1)$ Verification:** Each share $z_i = d_i + e_i \rho_i + \lambda_i s_i c \bmod q$ is verified individually against $g^{z_i} = R_i \cdot Y_i^{c \lambda_i}$ before aggregation, attributing any corrupted share to the exact malicious participant ID. The final signature $(R, z)$ verifies identically to a single-party Schnorr signature. A quorum smaller than $t$ gets an error, not a signature.
+
+Schnorr signatures rest on discrete logarithms, so unlike the other reports whose folder name starts with `pqc`, this scheme is not post-quantum.
 
 ```mermaid
 flowchart LR
@@ -36,13 +38,13 @@ Measured over the $q = 2^{61} - 1$ Schnorr subgroup across five $(t, n)$ quorums
 
 | Threshold Config | Pedersen DKG (ms) | 2-Round Sign + Agg (ms) | Schnorr Verify (ms) | Signature Size | Malicious Signer Attributed |
 | :--- | ---: | ---: | ---: | ---: | :---: |
-| `2-of-3` | 0.14 | 0.11 | **0.016** | Constant `(R, z)` | Yes |
-| `3-of-5` | 0.32 | 0.13 | **0.017** | Constant `(R, z)` | Yes |
-| `5-of-9` | 1.70 | 0.27 | **0.020** | Constant `(R, z)` | Yes |
-| `7-of-13` | 2.92 | 0.36 | **0.015** | Constant `(R, z)` | Yes |
-| `11-of-21` | 13.58 | 0.60 | **0.015** | Constant `(R, z)` | Yes |
+| `2-of-3` | 0.43 | 0.18 | **0.031** | 17 B `(R, z)` | Yes |
+| `3-of-5` | 0.75 | 0.24 | **0.025** | 17 B `(R, z)` | Yes |
+| `5-of-9` | 2.26 | 0.43 | **0.021** | 17 B `(R, z)` | Yes |
+| `7-of-13` | 5.16 | 0.57 | **0.024** | 17 B `(R, z)` | Yes |
+| `11-of-21` | 21.57 | 0.94 | **0.026** | 17 B `(R, z)` | Yes |
 
-DKG scales quadratically ($O(n^2 t)$, reaching **13.58 ms** at 11-of-21), signing scales linearly ($O(t)$, **0.60 ms**), and verification stays strictly constant at **0.015–0.020 ms** regardless of quorum size.
+DKG scales as $O(n^2 t)$ (**21.57 ms** at 11-of-21), signing scales linearly ($O(t)$, **0.94 ms**), and verification does the same two exponentiations for every quorum size (**0.021–0.031 ms**).
 
 ![FROST DKG vs Sign](charts/frost_dkg_vs_sign.svg)
 

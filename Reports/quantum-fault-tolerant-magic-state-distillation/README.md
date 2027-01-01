@@ -36,7 +36,7 @@ python3 -W error -m unittest discover -s Reports/quantum-fault-tolerant-magic-st
 
 | Physical Error $p_{\text{in}}$ | Acceptance Rate | Exact Analytical $p_{\text{out}}$ | Monte Carlo $p_{\text{out}}$ | Suppression Factor |
 | :--- | ---: | ---: | ---: | ---: |
-| `0.02` (2%) | 73.61% | `0.00030` | `0.00043` | **66.7x** |
+| `0.02` (2%) | 73.61% | `0.00030` | `0.00043` | **67.1x** |
 | `0.04` (4%) | 54.54% | `0.00255` | `0.00191` | **15.7x** |
 | `0.06` (6%) | 40.36% | `0.00918` | `0.00882` | **6.5x** |
 | `0.08` (8%) | 29.58% | `0.02317` | `0.02366` | **3.5x** |

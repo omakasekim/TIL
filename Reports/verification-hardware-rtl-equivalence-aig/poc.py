@@ -9,7 +9,7 @@ Implements from scratch using only Python's standard library:
    - Carry-Lookahead Adder (CLA): parallel generate/propagate prefix tree.
 3. Combinational Equivalence Checking (CEC) via Miter AIG construction
    (OR of XORs across all w+1 output bits), Tseitin CNF encoding, and a
-   genuine DPLL SAT solver (with unit propagation + pure-literal elimination):
+   genuine DPLL SAT solver with unit propagation:
    - UNSAT proves 100% equivalence across all 2^(2w) input combinations.
    - SAT on a bug-injected CLA immediately produces a concrete counterexample.
 """
@@ -21,7 +21,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -90,6 +90,18 @@ class AIGManager:
     def mk_xor(self, a: int, b: int) -> int:
         return self.mk_or(self.mk_and(a, self.neg(b)), self.mk_and(self.neg(a), b))
 
+    def cone_of_influence(self, target_lit: int) -> Set[int]:
+        """Return the AND nodes that `target_lit` depends on."""
+        cone: Set[int] = set()
+        stack = [target_lit >> 1]
+        while stack:
+            v = stack.pop()
+            if v in self.and_nodes and v not in cone:
+                cone.add(v)
+                la, lb = self.and_nodes[v]
+                stack.extend((la >> 1, lb >> 1))
+        return cone
+
     def to_tseitin_cnf(self, target_lit: int) -> Tuple[int, List[List[int]]]:
         """Convert AIG cone of `target_lit` into Tseitin CNF clauses (1-indexed DIMACS ints)."""
         clauses: List[List[int]] = []
@@ -100,7 +112,10 @@ class AIGManager:
 
         # Fix const0 (var 0 -> dimacs 1) to False: [-1]
         clauses.append([-1])
+        cone = self.cone_of_influence(target_lit)
         for v, (la, lb) in self.and_nodes.items():
+            if v not in cone:
+                continue
             c_v = v + 1
             a_d = to_dimacs(la)
             b_d = to_dimacs(lb)
@@ -190,15 +205,13 @@ def build_cla(aig: AIGManager, a: List[int], b: List[int], inject_bug: bool = Fa
     carries = [aig.const0()]
     for i in range(w):
         # c_{i+1} = g_i | (p_i & g_{i-1}) | (p_i & p_{i-1} & g_{i-2}) | ...
-        ci_next = g[i]
+        # Subtle RTL bug when injected: the carry-out loses the generate term g_i of the MSB
+        ci_next = aig.const0() if inject_bug and i == w - 1 else g[i]
         prod_p = p[i]
         for j in range(i - 1, -1, -1):
             term = aig.mk_and(prod_p, g[j])
             ci_next = aig.mk_or(ci_next, term)
             prod_p = aig.mk_and(prod_p, p[j])
-        if inject_bug and i == w - 1:
-            # Subtle RTL bug: drop the carry-out generate term on MSB
-            ci_next = aig.mk_and(prod_p, g[0])
         carries.append(ci_next)
 
     out = [aig.mk_xor(p[i], carries[i]) for i in range(w)]

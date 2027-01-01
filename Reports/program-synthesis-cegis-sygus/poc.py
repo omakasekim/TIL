@@ -111,34 +111,35 @@ def synthesize_bottom_up(
         if found is not None:
             return found, evaluated
 
-    # Heights 1..max_height
+    # Heights 1..max_height. A tuple of operands that were all in the bank before the
+    # previous level was already combined there, so each AST is evaluated exactly once.
+    combined = 0
     for _ in range(max_height):
         prev = list(bank)
+        size = len(prev)
         if allow_neg:
-            for e in prev:
+            for e in prev[combined:]:
                 found = try_add(Expr("neg", (e,)))
                 if found is not None:
                     return found, evaluated
         for op in binary_ops:
-            for e1 in prev:
-                for e2 in prev:
+            for i1, e1 in enumerate(prev):
+                for e2 in prev[0 if i1 >= combined else combined:]:
                     if op in ("+", "&", "|", "^") and e1.pretty() > e2.pretty():
                         continue
                     found = try_add(Expr(op, (e1, e2)))
                     if found is not None:
                         return found, evaluated
         if allow_ite:
-            # Restrict ITE branches to current bank (keeps search tiny & fast)
-            conds = prev
-            branches = prev[: min(len(prev), 8)]
-            for c in conds:
-                for t_br in branches:
-                    for f_br in branches:
+            for ic, c in enumerate(prev):
+                for it, t_br in enumerate(prev):
+                    for f_br in prev[0 if max(ic, it) >= combined else combined:]:
                         if t_br == f_br:
                             continue
                         found = try_add(Expr("ite", (c, t_br, f_br)))
                         if found is not None:
                             return found, evaluated
+        combined = size
     return None, evaluated
 
 

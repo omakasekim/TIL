@@ -12,7 +12,7 @@ Constrained Horn Clauses (CHCs) provide a logic-based intermediate representatio
 
 This module implements an **ICE (Implication Counterexample) Teacher-Learner** CHC solver over octagonal linear predicates $a x + b y \le c$ ($a, b \in \{-1, 0, 1\}$):
 - The **Teacher** checks all three CHC clauses against the current candidate invariant and returns either `SAFE` or a Positive (`+`), Negative (`-`), or Implication (`s -> s'`) counterexample.
-- The **Learner** synthesizes a minimal conjunctive octagonal invariant consistent with all accumulated `(+, -, ->)` constraints, converging to an inductive proof or refuting unsafe programs.
+- The **Learner** synthesizes a short conjunctive octagonal invariant consistent with all accumulated `(+, -, ->)` constraints: a greedy cover first, then the strongest octagon that fits the samples. When no octagon fits, a search of the reachable states separates `UNSAFE` (a bad state is reachable) from `UNKNOWN` (safe, but no octagon proves it).
 
 ```mermaid
 flowchart LR
@@ -38,10 +38,10 @@ python3 -W error -m unittest discover -s Reports/verification-chc-horn-clause-sy
 
 | Benchmark | Status | ICE Rounds | Pos (`+`) | Neg (`-`) | Imp (`->`) | Synthesized Inductive Invariant | Time (ms) |
 | :--- | :--- | ---: | ---: | ---: | ---: | :--- | ---: |
-| `lockstep_eq` | **SAFE** | 13 | 1 | 1 | 10 | `x - y <= 0` | `1.485` |
-| `sum_conservation` | **SAFE** | 6 | 1 | 3 | 1 | `-x - y <= -10 AND x + y <= 10` | `0.457` |
-| `bounded_gap` | **SAFE** | 5 | 1 | 2 | 1 | `x - y <= -2` | `0.352` |
-| `unsafe_overflow` | **UNSAFE** | 15 | 1 | 1 | 13 | `NONE (Counterexample reachable)` | `1.498` |
+| `lockstep_eq` | **SAFE** | 13 | 1 | 1 | 10 | `x - y <= 0` | `3.231` |
+| `sum_conservation` | **SAFE** | 6 | 1 | 3 | 1 | `-x - y <= -10 AND x + y <= 10` | `1.020` |
+| `bounded_gap` | **SAFE** | 5 | 1 | 2 | 1 | `x - y <= -2` | `0.722` |
+| `unsafe_overflow` | **UNSAFE** | 21 | 1 | 1 | 19 | `NONE (Counterexample reachable)` | `10.139` |
 
 ![CHC ICE Samples](charts/chc_ice_samples.svg)
 

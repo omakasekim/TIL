@@ -14,7 +14,7 @@ flowchart LR
     Q["k Adaptive Gaussian Queries (sigma=20.0)"] --> Basic["Basic Composition: O(k)"]
     Q --> Adv["Advanced Composition (DRV10): O(sqrt(k))"]
     Q --> RDP["RDP Accountant: sum alpha/(2*sigma^2)"]
-    RDP --> Opt["Minimize over alpha > 1 + ln(1/delta)/(alpha-1)"]
+    RDP --> Opt["Minimize k*alpha/(2*sigma^2) + ln(1/delta)/(alpha-1) over alpha > 1"]
     Opt --> Tight["Tightest (epsilon, delta)-DP Bound"]
 ```
 

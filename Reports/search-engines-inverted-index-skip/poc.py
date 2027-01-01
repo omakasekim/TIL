@@ -9,7 +9,7 @@ Implements from scratch:
 3. Benchmark comparing:
    - Storage size: Raw 32-bit int array vs. Delta + VByte compressed postings.
    - Query work: Linear two-pointer merge vs. Skip-pointer intersection across
-     varying selectivity ratios (1:1 to 1:100 posting list length skew).
+     varying selectivity ratios (4:1 to 400:1 posting list length skew).
 """
 
 from __future__ import annotations
@@ -93,7 +93,11 @@ def intersect_linear(a: List[int], b: List[int]) -> Tuple[List[int], int]:
 
 
 def intersect_with_skips(a: SkipPostingsList, b: SkipPostingsList) -> Tuple[List[int], int]:
-    """Skip-pointer accelerated intersection leaping over non-matching blocks."""
+    """Skip-pointer accelerated intersection leaping over non-matching blocks.
+
+    Every docID comparison is counted, including the probe of a skip target that turns
+    out to be too far, so a list too dense to skip costs more than the linear merge.
+    """
     i = j = 0
     comps = 0
     out: List[int] = []
@@ -105,18 +109,22 @@ def intersect_with_skips(a: SkipPostingsList, b: SkipPostingsList) -> Tuple[List
             i += 1
             j += 1
         elif ad[i] < bd[j]:
-            if i in a.skips and ad[a.skips[i]] <= bd[j]:
-                while i in a.skips and ad[a.skips[i]] <= bd[j]:
-                    comps += 1
-                    i = a.skips[i]
-            else:
+            start = i
+            while i in a.skips:
+                comps += 1
+                if ad[a.skips[i]] > bd[j]:
+                    break
+                i = a.skips[i]
+            if i == start:
                 i += 1
         else:
-            if j in b.skips and bd[b.skips[j]] <= ad[i]:
-                while j in b.skips and bd[b.skips[j]] <= ad[i]:
-                    comps += 1
-                    j = b.skips[j]
-            else:
+            start = j
+            while j in b.skips:
+                comps += 1
+                if bd[b.skips[j]] > ad[i]:
+                    break
+                j = b.skips[j]
+            if j == start:
                 j += 1
     return out, comps
 

@@ -25,7 +25,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements immutable `Capability` values with strict monotonic `derive()`, `forge_from_int()`, and `CHERIMemory` enforcing hardware tag, bounds, and permission checks. Benchmarks 5 classic memory-corruption exploits against unsafe raw pointers vs. CHERI and models DRAM footprint overhead across 10%–80% pointer densities.
+- [`poc.py`](poc.py): Implements immutable `Capability` values with strict monotonic `derive()`, `forge_from_int()`, and `CHERIMemory` enforcing hardware tag, bounds, and permission checks. Runs 5 classic memory-corruption exploits against a flat raw-pointer memory (`RawMemory`) and against CHERI, and models DRAM footprint overhead across 10%–80% pointer densities.
 - [`test_poc.py`](test_poc.py): Verifies valid in-bounds load/store execution and confirms CHERI traps all 5 exploit classes (`Heap Overflow`, `Sub-Object Overflow`, `Forged Pointer`, `RO Data Write`, `Bounds Widening`).
 
 ```bash
@@ -47,11 +47,11 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/security-ca
 | Write to Read-Only Data | Vulnerable (0) | **Blocked (1)** | Permission Violation |
 | Bounds-Widening Escalation | Vulnerable (0) | **Blocked (1)** | Monotonicity Violation |
 
-### DRAM Footprint Overhead vs. Pointer Density (Includes 0.78% Tag RAM)
+### DRAM Footprint Overhead vs. Pointer Density (Includes Tag RAM: 1/128 of the Enlarged Heap)
 
 | Workload Pointer Density | `10%` | `25%` | `40%` | `60%` | `80%` |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Total Heap Memory Overhead** | +10.78% | +25.78% | +40.78% | +60.78% | +80.78% |
+| **Total Heap Memory Overhead** | +10.86% | +25.98% | +41.09% | +61.25% | +81.41% |
 
 ![CHERI Exploit Mitigation](charts/cheri_exploit_mitigation.svg)
 

@@ -2,7 +2,7 @@
 <rect width="760" height="380" rx="12" fill="#0f172a"/>
 <rect x="76" y="74" width="652" height="234" rx="6" fill="#1e293b"/>
 <text x="76" y="30" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Mean Executions to Trigger KASAN OOB Read (ext4_xattr_set_entry)</text>
-<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Averaged over 10 seeds (budget=2500): KCOV edge feedback dramatically accelerates deep state reach</text>
+<text x="76" y="50" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">10 seeds, no crash counts as 2500: blind crashed in 1 of 10 runs, guided in 7 of 10</text>
 <line x1="76" y1="308.0" x2="728" y2="308.0" stroke="#334155" stroke-dasharray="3,3"/>
 <text x="66" y="312.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">0</text>
 <line x1="76" y1="249.5" x2="728" y2="249.5" stroke="#334155" stroke-dasharray="3,3"/>

@@ -81,15 +81,16 @@ class MisraGries:
 # ---------------------------------------------------------------------------
 
 class CountMinSketch:
-    def __init__(self, width: int, depth: int) -> None:
+    def __init__(self, width: int, depth: int, seed: int = 42) -> None:
         self.width = width
         self.depth = depth
         self.table: List[List[int]] = [[0] * width for _ in range(depth)]
-        # Fast pairwise-independent hash salts (a_i * x + b_i) mod P mod width
-        self._salts = [
-            (2654435761 + i * 97531, 1013904223 + i * 31337) for i in range(depth)
-        ]
+        # Pairwise-independent hashes (a_i * x + b_i) mod P mod width. Each a_i must be drawn
+        # from the whole range below P: with small ones the product never wraps around P,
+        # and keys that collide in one row collide in every row.
         self._prime = (1 << 61) - 1
+        rng = random.Random(seed)
+        self._salts = [(rng.randrange(1, self._prime), rng.randrange(self._prime)) for _ in range(depth)]
 
     def _hash(self, item: int, row: int) -> int:
         a, b = self._salts[row]
@@ -174,8 +175,8 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     mem_res_kb = round((500 * 8) / 1024.0, 2)
 
     bar_chart(
-        title="Streaming Data Structure Memory Footprint (3,000 Distinct Keys, 40K Events)",
-        subtitle="Sublinear sketches cut memory by >20x vs. exact hash-table counting",
+        title=f"Streaming Data Structure Memory Footprint ({len(exact):,} Distinct Keys, 40K Events)",
+        subtitle=f"Sublinear sketches need {mem_exact_kb / mem_cms_kb:.1f}x to {mem_exact_kb / mem_res_kb:.1f}x less memory than exact hash-table counting",
         labels=["Exact HashMap", "Count-Min (512x4)", "Misra-Gries (k=256)", "Reservoir (k=500)"],
         values=[mem_exact_kb, mem_cms_kb, mem_mg_kb, mem_res_kb],
         y_label="Memory Footprint (KiB)",

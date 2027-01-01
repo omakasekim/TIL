@@ -31,8 +31,8 @@ if str(ROOT) not in sys.path:
 
 from scripts.svg_charts import bar_chart, grouped_bar_chart
 
-# Scalar field F_r with prime r = 65537; base group prime P = 1 + 12 * r (prime!)
-# Check: 1 + 12 * 65537 = 786445 (not prime). Find smallest k with P = 2*k*r + 1 prime.
+# Scalar field F_r with prime r = 65537; group modulus P = 2*k*r + 1 for the smallest k that
+# makes it prime (k = 7, P = 917519).
 R = 65537
 
 
@@ -174,7 +174,12 @@ def trusted_setup(max_degree: int, seed: int = 1337) -> SRS:
 
 
 def pairing(srs: SRS, p1: int, p2: int) -> int:
-    """Exact bilinear pairing e(g^a, g^b) = g^(a*b mod R) mod P_GROUP."""
+    """Exact bilinear pairing e(g^a, g^b) = g^(a*b mod R) mod P_GROUP.
+
+    Raises ValueError for an input outside the order-R subgroup.
+    """
+    if p1 not in srs._dlog_table or p2 not in srs._dlog_table:
+        raise ValueError("Pairing input is not in the order-R subgroup")
     a = srs._dlog_table[p1]
     b = srs._dlog_table[p2]
     return pow(G_GEN, (a * b) % R, P_GROUP)
@@ -204,6 +209,8 @@ def kzg_open(srs: SRS, coeffs: Sequence[int], z: int) -> Tuple[int, int]:
 
 def kzg_verify(srs: SRS, commitment: int, z: int, y: int, proof: int) -> bool:
     """Check pairing equation: e(C / g^y, g) == e(pi, g^tau / g^z)."""
+    if commitment not in srs._dlog_table or proof not in srs._dlog_table:
+        return False
     g_y = pow(G_GEN, y % R, P_GROUP)
     lhs_g1 = (commitment * pow(g_y, P_GROUP - 2, P_GROUP)) % P_GROUP
     g_z = pow(G_GEN, z % R, P_GROUP)
@@ -213,6 +220,8 @@ def kzg_verify(srs: SRS, commitment: int, z: int, y: int, proof: int) -> bool:
 
 def kzg_batch_open(srs: SRS, coeffs: Sequence[int], zs: Sequence[int]) -> Tuple[List[int], int]:
     """Multi-point KZG opening at k points using vanishing polynomial Z_S(X) and interpolant I_S(X)."""
+    if len({z % R for z in zs}) != len(zs):
+        raise ValueError("Opening points must be distinct")
     ys = [poly_eval(coeffs, z) for z in zs]
     interp = lagrange_interpolate(list(zip(zs, ys)))
     vanish = [1]
@@ -225,7 +234,15 @@ def kzg_batch_open(srs: SRS, coeffs: Sequence[int], zs: Sequence[int]) -> Tuple[
 
 
 def kzg_batch_verify(srs: SRS, commitment: int, zs: Sequence[int], ys: Sequence[int], proof: int) -> bool:
-    """Verify multi-point opening: e(C / g^{I_S(tau)}, g) == e(pi, g^{Z_S(tau)})."""
+    """Verify multi-point opening: e(C / g^{I_S(tau)}, g) == e(pi, g^{Z_S(tau)}).
+
+    Repeated points are rejected: no interpolant exists for them, and the check would pass
+    for arbitrary values whenever the polynomial has a multiple root there.
+    """
+    if not zs or len(zs) != len(ys) or len({z % R for z in zs}) != len(zs):
+        return False
+    if commitment not in srs._dlog_table or proof not in srs._dlog_table:
+        return False
     interp = lagrange_interpolate(list(zip(zs, ys)))
     vanish = [1]
     for z in zs:

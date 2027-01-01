@@ -34,10 +34,10 @@ python3 -W error -m unittest discover -s Reports/program-synthesis-cegis-sygus -
 
 | Task | Verified Synthesized Program | CEGIS Rounds | Naive ASTs | OE-Pruned ASTs | Pruning Speedup |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| `abs_val` | `ite(x >= 0, x, (-x))` | 2 | 21 | **18** | `1.17x` |
-| `max2` | `ite((x - y) >= 0, x, y)` | 3 | 282 | **99** | `2.85x` |
-| `clear_lsb` | `((x - 1) & x)` | 4 | 276 | **111** | `2.49x` |
-| `diff_nonneg` | `ite((x - y) >= 0, (x - y), 0)` | 3 | 1,193 | **234** | **`5.10x`** |
+| `abs_val` | `ite(x >= 0, x, (-x))` | 2 | 18 | **15** | `1.20x` |
+| `max2` | `ite((x - y) >= 0, x, y)` | 3 | 376 | **91** | `4.13x` |
+| `clear_lsb` | `((x - 1) & x)` | 4 | 267 | **102** | `2.62x` |
+| `diff_nonneg` | `ite((x - y) >= 0, (x - y), 0)` | 3 | 4,510 | **207** | **`21.79x`** |
 
 ![CEGIS OE Pruning ASTs](charts/cegis_oe_pruning_asts.svg)
 

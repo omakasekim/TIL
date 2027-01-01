@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Exact 8-mer Pattern Count Operations: Linear Scan O(N) vs. FM-Index O(|P| log |Sigma|)</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">FM-Index backward search cost stays constant (~38 bitvector rank ops) regardless of text length N</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">FM-Index backward search cost stays at 39.4-41.6 bitvector rank ops regardless of text length N</text>
 <line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
 <text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Linear Scan Comparisons</text>
 <line x1="281" y1="66" x2="297" y2="66" stroke="#34d399" stroke-width="3"/>

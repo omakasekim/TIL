@@ -8,7 +8,7 @@
 
 - **Column-Parallel First Linear Layer ($W_1 = [W_{1,0} \mid \dots \mid W_{1,TP-1}]$):** Replicates input $X$ across ranks ($f$ is identity in forward, AllReduce on $\nabla X$ in backward). Each rank computes $Z_r = \text{GeLU}(X W_{1,r})$ with **zero** forward communication because $\text{GeLU}$ is elementwise.
 - **Row-Parallel Second Linear Layer ($W_2 = [W_{2,0}; \dots; W_{2,TP-1}]$):** Each rank computes partial output $Y_r = Z_r W_{2,r}$ followed by a single AllReduce ($g$ is AllReduce in forward, identity in backward).
-- **Exact Numerical Equivalence:** Forward output $Y$ and backward gradients $(\nabla X, \nabla W_1, \nabla W_2)$ match an unsharded single-GPU reference to $< 5 \times 10^{-17}$ max absolute error across $TP \in \{2, 4, 8\}$.
+- **Exact Numerical Equivalence:** Forward output $Y$ and backward gradients $(\nabla X, \nabla W_1, \nabla W_2)$ match an unsharded single-GPU reference to about one rounding step ($< 10^{-16}$ max absolute error on the benchmark inputs) across $TP \in \{2, 4, 8\}$.
 
 ```mermaid
 flowchart LR
@@ -30,6 +30,8 @@ python3 -W error -m unittest discover -s Reports/ml-systems-tensor-parallelism-m
 ---
 
 ## 3. Benchmark Results & Visual Analysis
+
+The times and volumes below come from an analytical model (FLOPs over peak TFLOPS, ring AllReduce bytes over link bandwidth), not from a GPU run.
 
 ### 3.1 Transformer Layer Scaling ($H = 4096$, $B \cdot S = 2048$, FP16, 312 TFLOPS, 300 GB/s NVLink)
 

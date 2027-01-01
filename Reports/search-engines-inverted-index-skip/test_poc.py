@@ -32,6 +32,34 @@ class TestInvertedIndexSkip(unittest.TestCase):
         self.assertEqual(out_lin, out_sk)
         self.assertLess(c_sk, c_lin / 3)
 
+    def test_every_docid_comparison_is_counted(self) -> None:
+        class CountingInt(int):
+            """Logs each merge step (==) and each skip-target probe (> or <=)."""
+
+            seen: list[tuple[int, int]] = []
+
+            def __eq__(self, other: object) -> bool:
+                CountingInt.seen.append((int(self), int(other)))
+                return int(self) == int(other)
+
+            def __gt__(self, other: int) -> bool:
+                CountingInt.seen.append((int(self), int(other)))
+                return int(self) > int(other)
+
+            def __le__(self, other: int) -> bool:
+                CountingInt.seen.append((int(self), int(other)))
+                return int(self) <= int(other)
+
+            __hash__ = int.__hash__
+
+        rng = random.Random(5)
+        for rare_len in (400, 20):
+            a = [CountingInt(x) for x in sorted(rng.sample(range(5_000), 1_000))]
+            b = [CountingInt(x) for x in sorted(rng.sample(range(5_000), rare_len))]
+            CountingInt.seen = []
+            _, comps = poc.intersect_with_skips(poc.SkipPostingsList(a), poc.SkipPostingsList(b))
+            self.assertEqual(comps, len(CountingInt.seen))
+
 
 if __name__ == "__main__":
     unittest.main()

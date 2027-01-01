@@ -52,6 +52,7 @@ python3 -W error -m unittest discover -s Reports/ml-systems-fp4-microscaling-mx-
 | `MXFP6` | `6.25` | `2.56x` | `3.21%` | `3.90%` |
 
 - **Outlier Resilience:** At `16x` outlier magnitude, `MXFP4` maintains `15.03 dB` SQNR (`+7.80 dB` over per-tensor INT4 and `+0.83 dB` over INT4 Group-32 at lower bit width), while `MXFP6` achieves `27.08 dB` SQNR and only `3.90%` GEMM error under `12x` outliers.
+- **Where MXFP4 does not win:** In the matrix product, where both operands are quantized, INT4 Group-32 has the lower error at 4 bits (`12.45%` vs. `13.53%` on normal data, `18.07%` vs. `20.41%` with outliers), and it has the better SQNR without outliers (`20.12` vs. `19.00 dB`). MXFP4 spends `0.25` bits per value less.
 
 ![Microscaling SQNR vs Outliers](charts/mx_sqnr_outliers.svg)
 

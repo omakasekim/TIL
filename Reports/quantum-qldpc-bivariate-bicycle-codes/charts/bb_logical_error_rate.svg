@@ -47,7 +47,7 @@
 <text x="592.5" y="315.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.02</text>
 <circle cx="764.0" cy="293.7" r="4" fill="#34d399" stroke="#0f172a" stroke-width="1.5"/>
 <text x="764.0" y="284.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.05</text>
-<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,342.0 249.5,342.0 421.0,331.7 592.5,321.3 764.0,286.9"/>
+<polyline fill="none" stroke="#f59e0b" stroke-width="2.6" points="78.0,342.0 249.5,342.0 421.0,331.7 592.5,321.3 764.0,293.7"/>
 <circle cx="78.0" cy="342.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
 <text x="78.0" y="333.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0</text>
 <circle cx="249.5" cy="342.0" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
@@ -56,6 +56,6 @@
 <text x="421.0" y="322.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.01</text>
 <circle cx="592.5" cy="321.3" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
 <text x="592.5" y="312.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.02</text>
-<circle cx="764.0" cy="286.9" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
-<text x="764.0" y="277.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.05</text>
+<circle cx="764.0" cy="293.7" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>
+<text x="764.0" y="284.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">0.05</text>
 </svg>

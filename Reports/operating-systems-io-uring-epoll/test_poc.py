@@ -35,6 +35,26 @@ class TestIoUringEpoll(unittest.TestCase):
         self.assertGreater(sq["kiops"], ur["kiops"])
         self.assertLess(ur["syscalls"], ep["syscalls"])
 
+    def test_full_completion_queue_never_loses_completions(self) -> None:
+        ring = poc.IoUringRing(depth=4)
+        for i in range(4):
+            self.assertTrue(ring.submit_sqe(poc.SQE(req_id=i, op="READ", fd=1, nbytes=1)))
+        self.assertEqual(ring.kernel_process_all(), 4)
+        for i in range(4, 8):
+            self.assertTrue(ring.submit_sqe(poc.SQE(req_id=i, op="READ", fd=1, nbytes=1)))
+        self.assertEqual(ring.kernel_process_all(), 0)
+        first = [c.req_id for c in iter(ring.reap_cqe, None)]
+        self.assertEqual(ring.kernel_process_all(), 4)
+        second = [c.req_id for c in iter(ring.reap_cqe, None)]
+        self.assertEqual(first + second, list(range(8)))
+
+    def test_latency_covers_the_wait_for_the_batch(self) -> None:
+        small = poc.simulate_io_model("io_uring", total_ops=1024, batch_size=1)
+        large = poc.simulate_io_model("io_uring", total_ops=1024, batch_size=32)
+        self.assertAlmostEqual(small["p99_us"], 0.65 + 0.43, places=6)
+        self.assertAlmostEqual(large["p99_us"], 0.65 + 32 * 0.43, places=6)
+        self.assertEqual(poc.simulate_io_model("io_uring", 1024, 512)["syscalls"], 2.0)
+
 
 if __name__ == "__main__":
     unittest.main()

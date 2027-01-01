@@ -3,7 +3,7 @@
 
 Implements:
 1. 1-out-of-2 Diffie-Hellman Oblivious Transfer (Chou-Orlandi / Bellare-Micali style)
-   over a verified prime-order subgroup (q = 1000000007, p = 44*q + 1), allowing Bob
+   over a prime-order subgroup (q = 1000000007, p = 44*q + 1, a toy size), allowing Bob
    to obtain exactly one of Alice's two wire labels without revealing his choice bit.
 2. Yao's Garbled Circuits with Point-and-Permute and Free-XOR optimization:
    - Global 128-bit offset Delta with LSB = 1
@@ -35,6 +35,7 @@ OT_P = 44 * OT_Q + 1  # 44000000309 (prime)
 OT_G = pow(2, 44, OT_P)  # generator of order OT_Q
 
 LABEL_BYTES = 16  # 128-bit wire labels
+GROUP_BYTES = (OT_P.bit_length() + 7) // 8
 
 
 def _xor_bytes(a: bytes, b: bytes) -> bytes:
@@ -67,7 +68,7 @@ def oblivious_transfer_1_of_2(m0: bytes, m1: bytes, choice_bit: int, rng: random
     gr = pow(OT_G, r, OT_P)
     cap_b = gr if choice_bit == 0 else (cap_a * gr) % OT_P
 
-    # Sender response (cannot distinguish choice_bit = 0 vs 1 under DDH)
+    # Sender response (cap_b is uniform in the subgroup for either choice_bit)
     k0 = _ot_kdf(pow(cap_b, a, OT_P), 0)
     k1 = _ot_kdf(pow((cap_b * cap_a_inv) % OT_P, a, OT_P), 1)
     e0 = _xor_bytes(m0, k0)
@@ -151,8 +152,13 @@ def build_greater_than_circuit(bit_width: int) -> BooleanCircuit:
     )
 
 
-def garble_circuit(circuit: BooleanCircuit, rng: random.Random) -> Tuple[Dict[int, Tuple[bytes, bytes]], Dict[int, List[bytes]], Dict[bytes, int]]:
-    """Garble circuit using Free-XOR + Point-and-Permute."""
+def garble_circuit(circuit: BooleanCircuit, rng: random.Random) -> Tuple[Dict[int, Tuple[bytes, bytes]], Dict[int, List[bytes]], int]:
+    """Garble circuit using Free-XOR + Point-and-Permute.
+
+    Returns (wire labels, garbled tables, decode bit). The decode bit is the permute bit of
+    the output wire's 0-label. Sending both output labels instead would give the evaluator
+    Delta (their XOR), and with it every other label in the circuit.
+    """
     delta_raw = bytearray(rng.getrandbits(8) for _ in range(LABEL_BYTES))
     delta_raw[-1] |= 1  # Ensure LSB(Delta) == 1 so label0 and label1 have opposite permute bits
     delta = bytes(delta_raw)
@@ -183,16 +189,15 @@ def garble_circuit(circuit: BooleanCircuit, rng: random.Random) -> Tuple[Dict[in
                     table[idx] = _xor_bytes(_prf(la, lb, g.gate_id), target)
             garbled_tables[g.gate_id] = table
 
-    out0, out1 = wire_labels[circuit.output_wire]
-    decoding_map = {out0: 0, out1: 1}
-    return wire_labels, garbled_tables, decoding_map
+    out0 = wire_labels[circuit.output_wire][0]
+    return wire_labels, garbled_tables, out0[-1] & 1
 
 
 def evaluate_garbled_circuit(
     circuit: BooleanCircuit,
     active_labels: Dict[int, bytes],
     garbled_tables: Dict[int, List[bytes]],
-    decoding_map: Dict[bytes, int],
+    decode_bit: int,
 ) -> int:
     wires = dict(active_labels)
     for g in circuit.gates:
@@ -203,13 +208,23 @@ def evaluate_garbled_circuit(
         else:
             idx = ((la[-1] & 1) << 1) | (lb[-1] & 1)
             wires[g.out] = _xor_bytes(_prf(la, lb, g.gate_id), garbled_tables[g.gate_id][idx])
-    return decoding_map[wires[circuit.output_wire]]
+    return (wires[circuit.output_wire][-1] & 1) ^ decode_bit
+
+
+def communication_bytes(bit_width: int, table_ciphertexts: int) -> int:
+    """Bytes the two parties exchange for one W-bit comparison.
+
+    Alice sends W input labels, the constant-one label, the garbled tables and one decode
+    byte. Each of Bob's W bits takes one OT: two group elements and two ciphertexts.
+    """
+    labels = bit_width + 1 + 2 * bit_width + table_ciphertexts
+    return labels * LABEL_BYTES + 2 * bit_width * GROUP_BYTES + 1
 
 
 def run_millionaires_protocol(alice_val: int, bob_val: int, bit_width: int, rng: random.Random) -> Tuple[int, int, int]:
     """Full 2PC Yao Millionaires' Protocol (Alice garbles, Bob receives labels via OT)."""
     circuit = build_greater_than_circuit(bit_width)
-    wire_labels, garbled_tables, decoding_map = garble_circuit(circuit, rng)
+    wire_labels, garbled_tables, decode_bit = garble_circuit(circuit, rng)
 
     active: Dict[int, bytes] = {}
     # Alice sends her own input labels directly + constant 1 label
@@ -224,7 +239,7 @@ def run_millionaires_protocol(alice_val: int, bob_val: int, bit_width: int, rng:
         l0, l1 = wire_labels[w]
         active[w] = oblivious_transfer_1_of_2(l0, l1, bit, rng)
 
-    result = evaluate_garbled_circuit(circuit, active, garbled_tables, decoding_map)
+    result = evaluate_garbled_circuit(circuit, active, garbled_tables, decode_bit)
     classic_ciphertexts = 4 * len(circuit.gates)
     freexor_ciphertexts = 4 * len(garbled_tables)
     return result, classic_ciphertexts, freexor_ciphertexts
@@ -250,9 +265,8 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         assert res == (1 if a > b else 0)
         classic_cts.append(float(c_ct))
         freexor_cts.append(float(f_ct))
-        # Wire labels transmitted: W for Alice + 2W OT ciphertexts for Bob + garbled tables
-        b_free = (3 * w + f_ct) * LABEL_BYTES
-        b_clas = (3 * w + c_ct) * LABEL_BYTES
+        b_free = communication_bytes(w, f_ct)
+        b_clas = communication_bytes(w, c_ct)
         total_bytes_freexor.append(float(b_free))
         total_bytes_classic.append(float(b_clas))
         bench[f"{w}-bit"] = {

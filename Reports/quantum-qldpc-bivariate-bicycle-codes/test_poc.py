@@ -44,6 +44,37 @@ class TestBivariateBicycleCodes(unittest.TestCase):
         self.assertTrue(cleared)
         self.assertEqual(residual, 0)
 
+    def test_residual_stabilizer_is_not_counted_as_a_frame_error(self) -> None:
+        bb72 = poc.BivariateBicycleCode.construct(
+            "BB-72", 6, 6, ((3, 0), (0, 1), (0, 2)), ((0, 3), (1, 0), (2, 0)), distance=6
+        )
+
+        def rate_for(residual: int) -> float:
+            bb72.decode_bitflip_z_checks = lambda err, max_iters=12: (True, residual)
+            return poc.simulate_decoding_error_rate(bb72, 0.01, trials=5)
+
+        stabilizer = bb72.hx_rows[0] ^ bb72.hx_rows[7]
+        self.assertEqual(rate_for(0), 0.0)
+        self.assertEqual(rate_for(stabilizer), 0.0)
+        # A kernel vector of H_Z outside the row space of H_X is a logical X operator.
+        rank = poc.gf2_rank(bb72.hx_rows)
+        logical = next(
+            v
+            for v in self._kernel(bb72.hz_rows, bb72.n)
+            if poc.gf2_rank(bb72.hx_rows + [v]) == rank + 1
+        )
+        self.assertEqual(rate_for(logical), 1.0)
+
+    @staticmethod
+    def _kernel(rows: list[int], n: int) -> list[int]:
+        """Vectors v with an even overlap with every row."""
+        vecs = [1 << i for i in range(n)]
+        for row in rows:
+            odd = [v for v in vecs if (v & row).bit_count() & 1]
+            vecs = [v for v in vecs if not (v & row).bit_count() & 1]
+            vecs += [odd[0] ^ v for v in odd[1:]]
+        return vecs
+
 
 if __name__ == "__main__":
     unittest.main()

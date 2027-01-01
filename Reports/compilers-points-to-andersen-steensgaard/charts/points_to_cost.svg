@@ -22,13 +22,13 @@
 <text x="306.7" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">40 Vars</text>
 <text x="535.3" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">80 Vars</text>
 <text x="764.0" y="364.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="11">120 Vars</text>
-<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,330.7 306.7,291.7 535.3,238.2 764.0,119.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.6" points="78.0,330.7 306.7,291.7 535.3,238.9 764.0,119.4"/>
 <circle cx="78.0" cy="330.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
 <text x="78.0" y="321.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">114</text>
 <circle cx="306.7" cy="291.7" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
 <text x="306.7" y="282.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">506</text>
-<circle cx="535.3" cy="238.2" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
-<text x="535.3" y="229.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1045</text>
+<circle cx="535.3" cy="238.9" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+<text x="535.3" y="229.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">1038</text>
 <circle cx="764.0" cy="119.4" r="4" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
 <text x="764.0" y="110.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="9.5">2241</text>
 <polyline fill="none" stroke="#34d399" stroke-width="2.6" points="78.0,312.1 306.7,281.4 535.3,222.0 764.0,160.1"/>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,24 @@ class TestTreeEnsembles(unittest.TestCase):
         rf.fit(X_tr, y_tr)
         preds = rf.predict(X_te)
         self.assertEqual(len(preds), len(y_te))
+
+    def test_split_is_the_best_of_all_thresholds(self) -> None:
+        def sse(ys):
+            return sum((v - sum(ys) / len(ys)) ** 2 for v in ys)
+
+        rng = random.Random(3)
+        for _ in range(25):
+            X = [[round(rng.uniform(0, 9), 1), rng.random()] for _ in range(60)]
+            y = [rng.gauss(0, 1) + (3.0 if row[0] > 6.3 else 0.0) for row in X]
+            tree = poc.CARTRegressor(max_depth=1)
+            tree.fit(X, y)
+            got = sum((a - b) ** 2 for a, b in zip(y, tree.predict(X)))
+            best = min(
+                sse([v for row, v in zip(X, y) if row[f] <= cut]) + sse([v for row, v in zip(X, y) if row[f] > cut])
+                for f in (0, 1)
+                for cut in sorted({row[f] for row in X})[:-1]
+            )
+            self.assertAlmostEqual(got, best, places=9)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Tableau Simplex Solve Time Across Problem Sizes</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Strong duality (primal c^T x* == dual b^T y*) verified to &lt;1e-3 at every dimension</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Strong duality (primal c^T x* == dual b^T y*) verified to &lt;1e-7 at every dimension</text>
 <line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
 <text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Simplex Solve Time (ms)</text>
 <line x1="78" y1="342.0" x2="764" y2="342.0" stroke="#334155" stroke-dasharray="3,3"/>

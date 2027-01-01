@@ -47,6 +47,16 @@ class TestGlusterKernelPoC(unittest.TestCase):
     def test_afr_finodelk_has_zero_divergence(self) -> None:
         self.assertEqual(poc.run_afr_concurrency_experiment(use_finodelk=True, rounds=40), 0)
 
+    def test_second_rebalance_drops_stale_linkto_stubs(self) -> None:
+        names = [f"file_{i}" for i in range(300)]
+        router = poc.DhtRouter(["brick-0", "brick-1"])
+        placed = {n: router.route(n) for n in names}
+        router.add_subvolume_with_linkto("brick-2", placed)
+        # Rebalance moves every file to its hashed brick, then a fourth brick joins
+        placed = {n: poc.DhtRouter(["brick-0", "brick-1", "brick-2"]).route(n) for n in names}
+        router.add_subvolume_with_linkto("brick-3", placed)
+        self.assertEqual({n: router.route(n) for n in names}, placed)
+
 
 if __name__ == "__main__":
     unittest.main()

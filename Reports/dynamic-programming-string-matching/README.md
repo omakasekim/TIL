@@ -4,7 +4,7 @@
 
 ## Overview
 
-Exact substring search and approximate sequence alignment illustrate two complementary algorithmic paradigms: linear-time finite-automaton/skip matching and dynamic programming with rolling state compression. This module implements Naive $O(NM)$, Knuth-Morris-Pratt (KMP) $O(N+M)$, and Boyer-Moore-Horspool exact matchers alongside full 2D vs. rolling 2-row $O(\min(N,M))$-space Levenshtein Edit Distance.
+Exact substring search and approximate sequence alignment illustrate two complementary algorithmic paradigms: linear-time finite-automaton/skip matching and dynamic programming with rolling state compression. This module implements Naive $O(NM)$, Knuth-Morris-Pratt (KMP) $O(N+M)$, and Boyer-Moore-Horspool exact matchers alongside full 2D vs. rolling 2-row $O(\min(N,M))$-space Levenshtein Edit Distance, and an edit-script backtrace over the full table.
 
 ## Architecture
 

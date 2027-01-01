@@ -41,7 +41,18 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/database-re
 | Every 30 Txns | 364 | 0 | 48 | 9 | 5 | 53 |
 | **Every 15 Txns** | 368 | **0** | **33** | **4** | 5 | **38** |
 
-Fuzzy checkpoints combined with periodic dirty-page flushing reduce total post-crash recovery work by **18.5×** (705 → 38 operations) with only a 2.2% increase in WAL volume.
+In this table the crash comes right after the last checkpoint (120 is a multiple of every interval), which is the best case: nothing is left for Analysis, and total recovery work falls by **18.5×** (705 → 38 operations) with a 2.2% larger WAL.
+
+With 119 transactions the crash comes just before the next checkpoint, which is the worst case:
+
+| Checkpoint Policy | Analysis Scanned | Redo Scanned | Undo Ops | Total Recovery Work |
+| :--- | ---: | ---: | ---: | ---: |
+| No Checkpoint | 347 | 347 | 5 | 699 |
+| Every 60 Txns | 167 | 318 | 5 | 490 |
+| Every 30 Txns | 77 | 138 | 5 | 220 |
+| **Every 15 Txns** | 32 | 78 | 5 | **115** |
+
+There the saving at 15 transactions is **6.1×**, and at 60 transactions only 1.4×.
 
 ![ARIES Checkpoint Recovery Breakdown](charts/aries_checkpoint_recovery.svg)
 

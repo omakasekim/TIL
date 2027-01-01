@@ -34,6 +34,19 @@ class TestNetworkRouting(unittest.TestCase):
         self.assertEqual(r10.local_pref, 200)
         self.assertGreater(bgp.loops_dropped, 0)
 
+    def test_bgp_drops_a_route_its_neighbor_has_replaced(self) -> None:
+        bgp = poc.BgpNetwork()
+        bgp.add_link(1, 9, "customer")
+        bgp.add_link(1, 2, "customer")  # AS2 first learns the short path from its provider AS1
+        bgp.add_link(2, 3, "customer")  # the longer customer path 2-3-4-9 arrives later and wins
+        bgp.add_link(3, 4, "customer")
+        bgp.add_link(4, 9, "customer")
+        bgp.add_link(2, 5, "customer")
+        bgp.originate(9, "10.0.0.0/8")
+        bgp.converge()
+        self.assertEqual(bgp.rib[2]["10.0.0.0/8"].as_path, (2, 3, 4, 9))
+        self.assertEqual(bgp.rib[5]["10.0.0.0/8"].as_path, (5, 2, 3, 4, 9))
+
 
 if __name__ == "__main__":
     unittest.main()

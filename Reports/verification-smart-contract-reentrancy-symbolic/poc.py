@@ -5,10 +5,10 @@ Implements:
 1. A miniature EVM-like smart contract IR with storage slots (`SLOAD`, `SSTORE`),
    balance checks (`REQUIRE_GE`), external calls (`EXT_CALL`), and mutex guards
    (`LOCK`/`UNLOCK`).
-2. Symbolic Execution Engine with bounded reentrant call-depth exploration:
+2. Path-forking execution engine with bounded reentrant call-depth exploration:
    forking execution paths at `EXT_CALL` into (a) benign return and (b)
-   adversarial reentrant callback into `withdraw(amount)`, while tracking
-   symbolic path constraints and concrete witness solving.
+   adversarial reentrant callback into `withdraw(amount)`. Only the callee's
+   behaviour is forked; balances and amounts are concrete integers.
 3. Automatic vulnerability classification across three canonical vault patterns:
    - Vulnerable DAO-style Vault (EXT_CALL before SSTORE) -> synthesizes concrete
      multi-step drain exploit trace violating total-balance conservation.
@@ -97,7 +97,7 @@ def symbolic_analyze_reentrancy(
     attacker_deposit: int = 20,
     max_reentry_depth: int = 4,
 ) -> AnalysisResult:
-    """Explore symbolic/concolic execution tree with adversarial reentrant callbacks."""
+    """Explore every callee choice at each external call, on concrete balances, with adversarial reentrant callbacks."""
     t0 = time.perf_counter()
     init_state = SymState(
         contract_eth=contract_eth,
@@ -159,10 +159,9 @@ def symbolic_analyze_reentrancy(
                 continue
             worklist.append(SymState(st.contract_eth, st.attacker_bal, st.attacker_stolen, st.locked, st.reentry_depth, st.trace, next_stack))
         elif ins.op == "SUB_BAL":
-            # Guard against underflow (Solidity 0.8+ checked arithmetic)
             if st.attacker_bal < amt:
-                # Even if inner state reverted or saturated, record pre-revert theft only if commit succeeds;
-                # model unchecked/saturating subtraction to demonstrate classic pre-0.8 / multi-withdrawal drain
+                # Unchecked pre-0.8 code does not revert here; model the balance as emptied. Checked
+                # subtraction (Solidity 0.8+) would revert the outer frames and undo the drain.
                 new_bal = 0
             else:
                 new_bal = st.attacker_bal - amt

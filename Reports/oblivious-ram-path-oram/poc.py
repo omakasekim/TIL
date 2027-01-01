@@ -6,10 +6,10 @@ Implements:
    - Binary tree of height L (2^L leaves, 2^(L+1)-1 buckets, Z blocks per bucket)
    - Client position map mapping each block ID to a uniformly random leaf
    - Client stash + Access(op, block_id, data): Read Path -> Remap -> Greedy Leaf-to-Root Eviction
-2. Empirical stash overflow analysis across bucket sizes Z in {2, 3, 4, 5}.
+2. Empirical stash size across bucket sizes Z in {2, 3, 4, 5}, averaged over 20 seeds.
 3. Bandwidth scaling comparison: Path ORAM O(Z log N) vs. Linear Scan O(N) across N = 32..512.
-4. Obliviousness verification: hotspot (90% accesses to block 0) vs. sequential scan
-   produce statistically uniform leaf access histograms.
+4. Obliviousness verification: hotspot (every access to block 0) vs. sequential scan
+   give leaf histograms as close to uniform as the same number of uniform draws.
 """
 
 from __future__ import annotations
@@ -123,31 +123,55 @@ def _uniformity_tvd(hist: List[int]) -> float:
     return 0.5 * sum(abs(c / total - u) for c in hist)
 
 
+def expected_uniform_tvd(draws: int, n: int) -> float:
+    """Expected TVD from uniform of a histogram of `draws` uniform draws over n bins (exact)."""
+    p = 1.0 / n
+    mean_abs_dev = sum(
+        math.comb(draws, k) * p**k * (1.0 - p) ** (draws - k) * abs(k - draws * p) for k in range(draws + 1)
+    )
+    return 0.5 * n * mean_abs_dev / draws
+
+
+def measure_stash(bucket_size: int, seeds: int = 20, num_blocks: int = 128, reads: int = 400) -> Dict[str, float]:
+    """Write every block once, then read at random; return stash sizes averaged over seeds."""
+    p95_sum = 0.0
+    max_sum = 0.0
+    worst = 0
+    for seed in range(seeds):
+        oram = PathOram(num_blocks=num_blocks, bucket_size=bucket_size, seed=2026 + seed)
+        rng = random.Random(100 + seed)
+        for b in range(num_blocks):
+            oram.access("write", b, f"val-{b}")
+        for _ in range(reads):
+            bid = rng.randrange(num_blocks)
+            if oram.access("read", bid) != f"val-{bid}":
+                raise RuntimeError(f"Path ORAM returned a wrong value for block {bid}")
+        sizes = sorted(oram.stash_history)
+        p95_sum += sizes[int(0.95 * len(sizes))]
+        max_sum += oram.max_stash_seen
+        worst = max(worst, oram.max_stash_seen)
+    return {
+        "mean_p95_stash": round(p95_sum / seeds, 2),
+        "mean_max_stash": round(max_sum / seeds, 2),
+        "worst_max_stash": float(worst),
+    }
+
+
 def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Stash size vs. bucket capacity Z (N = 128 blocks, 500 accesses)
+    # 1. Stash size vs. bucket capacity Z (N = 128 blocks, 528 accesses, 20 seeds)
     zs = [2, 3, 4, 5]
     max_stashes: List[float] = []
     p95_stashes: List[float] = []
     stash_bench: Dict[str, Dict[str, float]] = {}
 
     for z in zs:
-        oram = PathOram(num_blocks=128, bucket_size=z, seed=2026 + z)
-        rng = random.Random(100 + z)
-        for b in range(128):
-            oram.access("write", b, f"val-{b}")
-        for step in range(400):
-            bid = rng.randrange(128)
-            val = oram.access("read", bid)
-            assert val == f"val-{bid}"
-        sorted_hist = sorted(oram.stash_history)
-        p95 = float(sorted_hist[int(0.95 * len(sorted_hist))])
-        mx = float(oram.max_stash_seen)
-        max_stashes.append(mx)
-        p95_stashes.append(p95)
-        stash_bench[f"Z={z}"] = {"p95_stash": p95, "max_stash": mx}
+        row = measure_stash(z)
+        max_stashes.append(row["mean_max_stash"])
+        p95_stashes.append(row["mean_p95_stash"])
+        stash_bench[f"Z={z}"] = row
 
     # 2. Bandwidth scaling vs. trivial Linear Scan ORAM
     ns = [32, 64, 128, 256, 512]
@@ -172,9 +196,9 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Path ORAM Client Stash Size vs. Bucket Capacity Z (N=128)",
-        subtitle="Increasing Z from 2 to 4 collapses stash overflow from dozens of blocks to near zero",
+        subtitle="528 accesses, mean over 20 seeds: larger buckets leave fewer blocks in the stash",
         categories=[f"Z={z}" for z in zs],
-        series=[("p95 Stash (blocks)", p95_stashes), ("Max Stash (blocks)", max_stashes)],
+        series=[("Mean p95 Stash (blocks)", p95_stashes), ("Mean Max Stash (blocks)", max_stashes)],
         y_label="Client Stash Size (blocks)",
         out_path=out_dir / "path_oram_stash_by_z.svg",
     )
@@ -191,7 +215,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     return {
         "stash_by_z": stash_bench,
         "bandwidth_scaling": bw_bench,
-        "leaf_uniformity_tvd": {"hotspot_pattern": tvd_hot, "sequential_pattern": tvd_seq},
+        "leaf_uniformity_tvd": {
+            "hotspot_pattern": tvd_hot,
+            "sequential_pattern": tvd_seq,
+            "expected_for_uniform_draws": round(expected_uniform_tvd(640, 32), 4),
+        },
     }
 
 

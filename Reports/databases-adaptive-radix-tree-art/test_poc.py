@@ -37,5 +37,17 @@ class TestAdaptiveRadixTree(unittest.TestCase):
         self.assertLess(art.stats()["total_bytes"] * 20, trie.memory_bytes())
 
 
+    def test_key_that_is_a_prefix_of_another_is_refused_without_damage(self) -> None:
+        for tree_type in (poc.AdaptiveRadixTree, poc.FixedTrie256):
+            for keys, bad in (([b"ab"], b"a"), ([b"a"], b"ab"), ([b"abcx", b"abcy"], b"ab"), ([b"abcx", b"abcy"], b"abc")):
+                tree = tree_type()
+                for i, k in enumerate(keys):
+                    tree.insert(k, i)
+                with self.assertRaises(ValueError):
+                    tree.insert(bad, 99)
+                if tree_type is poc.AdaptiveRadixTree:
+                    self.assertEqual([tree.lookup(k)[0] for k in keys], list(range(len(keys))))
+
+
 if __name__ == "__main__":
     unittest.main()

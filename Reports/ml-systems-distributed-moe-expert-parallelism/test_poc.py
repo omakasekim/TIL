@@ -29,6 +29,14 @@ class TestDistributedMoE(unittest.TestCase):
         self.assertLess(bal.dropped_pct, 10.0)
         self.assertLess(bal.dropped_pct * 4.0, unbal.dropped_pct)
 
+    def test_imbalance_is_measured_before_the_capacity_limit(self) -> None:
+        rows = [poc.simulate_moe_step(1024, 8, 1.5, use_aux_balance=False, capacity_factor=cf, seed=3) for cf in (1.0, 3.0, 4.0)]
+        # At CF = 4 every expert can hold all tokens, so nothing is cut off there
+        self.assertEqual(rows[2].dropped_pct, 0.0)
+        self.assertGreater(rows[2].imbalance_ratio, 3.0)
+        self.assertEqual(len({(row.imbalance_ratio, row.aux_loss) for row in rows}), 1)
+        self.assertLess(rows[0].expert_gemm_ms, rows[2].expert_gemm_ms)
+
 
 if __name__ == "__main__":
     unittest.main()

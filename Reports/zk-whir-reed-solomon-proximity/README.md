@@ -4,20 +4,22 @@
 
 ## 1. Technical Overview
 
-WHIR (Wide-Hash IOP of Proximity for Reed-Solomon codes) accelerates hash-based polynomial commitment verification compared to classical FRI by combining multi-round sumcheck constraints with aggressive rate-shifting folds:
+WHIR is a proof of proximity for constrained Reed-Solomon codes. It has a smaller proof and a faster verifier than classical FRI, because the code rate falls from round to round:
 
-- **Constrained Reed-Solomon Folding:** Over a smooth multiplicative domain $D_0 \subset \mathbb{F}_{65537}^*$ ($p - 1 = 2^{16}$), each folding round commits to the codeword via a SHA-256 Merkle tree, folds paired evaluations $(f(x), f(-x))$ into $f'(x^2) = \frac{f(x)+f(-x)}{2} + \alpha \frac{f(x)-f(-x)}{2x}$, and binds an out-of-domain (OOD) evaluation $f'(z)$ to enforce list-decoding uniqueness.
-- **Query Complexity Reduction:** By shifting the code rate more rapidly across folding rounds, WHIR achieves $\lambda = 100$-bit conjectured soundness with roughly **2x fewer queries** on the largest initial domain than classical FRI, cutting Merkle authentication path bytes in half.
-- **Soundness Verification:** Any codeword corrupted on 25% of domain positions fails Merkle + folding consistency checks or final low-degree polynomial verification.
+- **Constrained Reed-Solomon Folding:** Over a smooth multiplicative domain $D_0 \subset \mathbb{F}_{65537}^*$ ($p - 1 = 2^{16}$), each round commits to a codeword via a SHA-256 Merkle tree and folds cosets of $2^k$ values with $k$ random challenges, one halving $\frac{f(x)+f(-x)}{2} + \alpha \frac{f(x)-f(-x)}{2x}$ at a time. The degree bound falls by $2^k$, but the domain only halves, so the rate falls by $2^{k-1}$.
+- **One Linear Constraint Instead of Separate Checks:** The folded polynomial must match the next oracle at one out-of-domain (OOD) point and at all queried points. These claims are merged into a single weighted sum over $\{0,1\}^m$, which the next round proves with $k$ sumcheck steps.
+- **Where the Saving Comes From:** Under the Johnson bound a round at rate $\rho$ needs $\lambda / \log_2(1/\sqrt{\rho})$ queries. The first oracle has the same rate in both protocols and costs the same number of queries; WHIR saves on the later ones.
+- **Non-Interactive Verification:** The verifier derives every challenge and query position itself from the commitments (Fiat-Shamir).
 
 ```mermaid
 flowchart LR
-    A["RS Codeword f^(0) on D_0"] --> B["Merkle Commit + OOD Sample z"]
-    B --> C["Random Fold Challenge alpha"]
-    C --> D["Spot-Check Paired Cosets (x, -x)"]
-    D --> E{"deg <= 2?"}
-    E -- "No" --> B
-    E -- "Yes" --> F["Direct Low-Degree + OOD Verification"]
+    A["Oracle f_i on D_i, Claim sum f*W = s"] --> B["k Sumcheck Steps -> alpha_1..alpha_k"]
+    B --> C["Commit Folded f_(i+1) on D_i^2 (half the size)"]
+    C --> D["OOD Point + Open Random Cosets of 2^k"]
+    D --> E["Merge Values into New Claim"]
+    E --> F{"Degree small?"}
+    F -- "No" --> A
+    F -- "Yes" --> G["Check Final Polynomial and Claim Directly"]
 ```
 
 ---
@@ -33,15 +35,29 @@ python3 -W error -m unittest discover -s Reports/zk-whir-reed-solomon-proximity 
 
 ## 3. Benchmark Results & Visual Analysis
 
-Measured over $\mathbb{F}_{65537}$ for degree $d = 16$ across blowup rates $\rho \in \{1/2, 1/4, 1/8\}$, with projected 100-bit soundness query counts and $N = 2^{20}$ Merkle proof sizes:
+### 3.1 Proof of Concept (Degree $< 64$, $k = 2$, 16-Bit Security Target)
 
-| Code Rate (`rho`) | PoC Domain `N` | WHIR Queries (100b) | FRI Queries (100b) | WHIR Proof ($2^{20}$, KB) | FRI Proof ($2^{20}$, KB) | Prove (ms) | Verify (ms) | Corrupt Rejected |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| `1/2` | 32 | **100** | 201 | **125.0** | 251.2 | 0.15 | 0.15 | Yes |
-| `1/4` | 64 | **50** | 100 | **62.5** | 125.0 | 0.19 | 0.17 | Yes |
-| `1/8` | 128 | **34** | 67 | **42.5** | 83.8 | 0.29 | 0.19 | Yes |
+The field has 16 bits, so this shows the protocol and not a secure instance. Repeated query positions are opened once:
 
-For rate `1/8`, domain sizes halve across rounds (`128 -> 64 -> 32 -> 16`) and WHIR reduces proof size from **83.8 KB** to **42.5 KB** (**1.97x** smaller) while rejecting all corrupted codewords.
+| Code Rate (`rho`) | Domain `N` | Opened Cosets per Round | Proof (Bytes) | Prove (ms) | Verify (ms) | Corrupt Rejected |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: |
+| `1/2` | 128 | 18 / 12 / 6 | 5,748 | 1.30 | 0.50 | Yes |
+| `1/4` | 256 | 14 / 7 / 7 | 5,332 | 1.78 | 0.37 | Yes |
+| `1/8` | 512 | 9 / 8 / 7 | 5,236 | 3.21 | 0.40 | Yes |
+
+For rate `1/8` the domain halves (`512 -> 256 -> 128`) while the degree bound falls by 4 (`64 -> 16 -> 4`). A first table that differs from the codeword in 25% of its positions is rejected.
+
+### 3.2 Model for 100 Bits and an Initial Domain of $2^{20}$
+
+Computed, not measured: Johnson bound for both protocols, 16 values folded per query, 16-byte field elements, 32-byte hashes, all Merkle paths counted in full:
+
+| Code Rate (`rho`) | WHIR Queries per Round | FRI Queries per Round | WHIR Openings (KB) | FRI Openings (KB) | FRI / WHIR |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `1/2` | 200 / 50 / 29 / 20 | 4 x 200 | **219.0** | 450.0 | **2.05x** |
+| `1/4` | 100 / 40 / 25 / 19 | 4 x 100 | **133.4** | 225.0 | **1.69x** |
+| `1/8` | 67 / 34 / 23 / 17 | 4 x 67 | **101.7** | 150.8 | **1.48x** |
+
+The gain is largest for a high starting rate, where the first round leaves the most room for the rate to fall.
 
 ![WHIR vs FRI Queries](charts/whir_vs_fri_queries.svg)
 

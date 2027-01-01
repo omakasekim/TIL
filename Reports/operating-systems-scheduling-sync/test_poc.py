@@ -24,8 +24,15 @@ class TestYear34Scheduling(unittest.TestCase):
         self.assertGreater(cfs["cpu_jain_fairness"], 0.98)
 
     def test_locks_preserve_exact_counter(self) -> None:
-        res = poc.bench_locks(threads=2, iters_per_thread=500)
+        res = poc.bench_locks(threads=2, iters_per_thread=20)
         self.assertEqual(set(res.keys()), {"naive_spin", "backoff_spin", "blocking_mutex"})
+
+    def test_lock_benchmark_has_real_contention(self) -> None:
+        # Held long enough that the other threads get to run even on a busy machine.
+        res = poc.bench_locks(threads=4, iters_per_thread=5, hold_s=0.005)
+        for mode, row in res.items():
+            self.assertGreater(row["failed_attempts"], 0, mode)
+        self.assertGreater(res["naive_spin"]["cpu_ms"], res["blocking_mutex"]["cpu_ms"])
 
 
 if __name__ == "__main__":

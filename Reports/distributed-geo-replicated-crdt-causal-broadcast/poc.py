@@ -15,8 +15,9 @@ Implements from scratch using only Python's standard library:
    - Verifies Strong Eventual Consistency (SEC): all 5 regions converge to
      identical set contents despite concurrent add/remove conflicts, out-of-order
      WAN delivery, and partition healing.
-   - Benchmarks local CRDT write latency vs. Strong Leader (US-East) WAN quorum
-     latency and measures tombstone memory savings from causal-stability GC.
+   - Models local CRDT write latency vs. Strong Leader (US-East) WAN quorum
+     latency from the delay matrix, and counts the tombstones that causal-stability
+     GC reclaims in the simulation.
 """
 
 from __future__ import annotations
@@ -260,8 +261,8 @@ def run_benchmarks() -> Dict[str, object]:
     _, trace_nogc, stats_nogc = simulate_geo_cluster(num_ops=300, enable_gc=False, seed=2026)
     _, trace_gc, stats_gc = simulate_geo_cluster(num_ops=300, enable_gc=True, seed=2026)
 
-    # Compare client write latency:
-    # - Causal CRDT local write: 0.8 ms local commit
+    # Model client write latency (nothing here is timed):
+    # - Causal CRDT local write: assumed 0.8 ms local commit
     # - Strong Leader (US-East) quorum write: 2 * one_way(region, US-East) + 2 * quorum_rtt(42 ms)
     strong_latencies: List[float] = []
     crdt_latencies: List[float] = []

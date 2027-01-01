@@ -120,9 +120,13 @@ def run_protocol(
     # Track per-key availability time (ms) for concurrency/contention modeling
     key_free_at: Dict[Tuple[int, int], float] = {}
     latencies: List[float] = []
+    last_finish = 0.0
     committed = 0
     aborted = 0
-    anomalies = 0
+    # Saga only: when the source account shows a debit whose transfer is not finished, and
+    # when each account is used. 2PC keeps that account locked and TCC shows it as `reserved`.
+    half_done: List[Tuple[Tuple[int, int], float, float, int]] = []
+    accesses: Dict[Tuple[int, int], List[Tuple[float, int]]] = {}
     arrival_step_ms = 0.35
 
     for idx, tx in enumerate(workload):
@@ -152,11 +156,13 @@ def run_protocol(
             # Step 1: Local debit on src_shard (short local lock only)
             s1_start = max(arrival, key_free_at.get(src_key, 0.0))
             s1_done = s1_start + LOCAL_COMMIT_MS
+            accesses.setdefault(src_key, []).append((s1_start, idx))
             key_free_at[src_key] = s1_done
 
             if src_acc.balance < tx.amount:
                 aborted += 1
                 latencies.append(s1_done - arrival)
+                last_finish = max(last_finish, s1_done)
                 continue
 
             src_acc.balance -= tx.amount
@@ -164,19 +170,18 @@ def run_protocol(
             s2_arrival = s1_done + SHARD_RTT_MS * 0.5
             s2_start = max(s2_arrival, key_free_at.get(dst_key, 0.0))
             s2_done = s2_start + LOCAL_COMMIT_MS
+            accesses.setdefault(dst_key, []).append((s2_start, idx))
             key_free_at[dst_key] = s2_done
 
             if tx.inject_dst_abort:
-                # Downstream failure -> must compensate src_shard (exposed dirty debit window!)
-                anomalies += 1
+                # Downstream failure -> must compensate src_shard
                 comp_done = s2_done + SHARD_RTT_MS * 0.5 + LOCAL_COMMIT_MS
                 src_acc.balance += tx.amount
                 aborted += 1
+                half_done.append((src_key, s1_done, comp_done, idx))
                 latencies.append(comp_done - arrival)
             else:
-                # Even on success, another reader observing src during in-flight sees missing funds
-                if key_free_at.get(src_key, 0.0) < s2_done:
-                    anomalies += 1
+                half_done.append((src_key, s1_done, s2_done, idx))
                 dst_acc.balance += tx.amount
                 committed += 1
                 latencies.append(s2_done - arrival)
@@ -190,6 +195,7 @@ def run_protocol(
             if src_acc.balance < tx.amount:
                 aborted += 1
                 latencies.append(t1_done - arrival)
+                last_finish = max(last_finish, t1_done)
                 continue
 
             src_acc.balance -= tx.amount
@@ -213,13 +219,20 @@ def run_protocol(
             latencies.append(t2_done - arrival)
         else:
             raise ValueError(f"Unknown protocol: {protocol}")
+        last_finish = max(last_finish, arrival + latencies[-1])
 
     # Strict conservation invariant: total supply unchanged and no dangling reservations
     assert ledger.total_supply() == initial_supply, "Balance conservation violated!"
     assert ledger.total_reserved() == 0, "Dangling TCC reservation!"
 
+    # A transfer is an anomaly when another transaction used the account while it was half done
+    anomalies = sum(
+        any(start <= at < end and other != idx for at, other in accesses[key])
+        for key, start, end, idx in half_done
+    )
+
     latencies.sort()
-    makespan_s = max(latencies[-1] + len(workload) * arrival_step_ms, 1.0) / 1000.0
+    makespan_s = max(last_finish, 1.0) / 1000.0
     tps = committed / makespan_s
     p95_ms = latencies[int(len(latencies) * 0.95)]
     return {

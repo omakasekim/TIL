@@ -158,7 +158,8 @@ class AriesStorageEngine:
         analysis_scanned = 0
         for rec in self.wal[start_idx:]:
             analysis_scanned += 1
-            if rec.kind == "END":
+            if rec.kind in ("COMMIT", "END"):
+                # A logged COMMIT is final, even when the crash came before the END record
                 att.pop(rec.txn_id, None)
             elif rec.txn_id != 0:
                 att[rec.txn_id] = rec.lsn
@@ -195,6 +196,11 @@ class AriesStorageEngine:
             if rec.kind == "CLR":
                 if rec.undo_next_lsn is not None:
                     to_undo.add(rec.undo_next_lsn)
+                else:
+                    # Rollback was complete, only its END record was lost in the crash
+                    end_lsn = self.next_lsn
+                    self.next_lsn += 1
+                    self._append_log(LogRecord(lsn=end_lsn, txn_id=rec.txn_id, kind="END", prev_lsn=cur_lsn))
                 continue
             if rec.kind == "UPDATE" and rec.page_id is not None:
                 assert rec.before_val is not None
@@ -214,6 +220,7 @@ class AriesStorageEngine:
                 )
                 page.value = rec.before_val
                 page.page_lsn = clr_lsn
+                att[rec.txn_id] = clr_lsn
                 undo_ops += 1
                 if rec.prev_lsn is not None:
                     to_undo.add(rec.prev_lsn)
@@ -275,7 +282,10 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     intervals = [0, 60, 30, 15]
     labels = ["No Checkpoint", "Every 60 Txns", "Every 30 Txns", "Every 15 Txns"]
+    # 120 is a multiple of every interval, so the crash comes right after a checkpoint (best case);
+    # with 119 transactions it comes just before the next one (worst case)
     results = [simulate_checkpoint_interval(n_txns=120, checkpoint_every=iv) for iv in intervals]
+    worst_case = [simulate_checkpoint_interval(n_txns=119, checkpoint_every=iv) for iv in intervals]
 
     grouped_bar_chart(
         title="ARIES Recovery Log Scan Cost vs. Checkpoint Frequency",
@@ -292,7 +302,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="Total Recovery Operations (Analysis + Redo + Undo) by Checkpoint Policy",
-        subtitle="Fuzzy checkpoints cut post-crash recovery work by >5x while preserving ACID durability",
+        subtitle="Best case: 120 transactions, the crash comes right after the last checkpoint",
         labels=labels,
         values=[float(r["analysis_scanned"] + r["redo_scanned"] + r["undo_ops"]) for r in results],
         y_label="Total Recovery Steps",
@@ -300,7 +310,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         colors=["#f43f5e", "#f59e0b", "#38bdf8", "#34d399"],
     )
 
-    return {"runs": results}
+    return {"runs": results, "worst_case_runs": worst_case}
 
 
 if __name__ == "__main__":

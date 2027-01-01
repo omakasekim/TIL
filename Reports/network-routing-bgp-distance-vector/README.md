@@ -4,7 +4,7 @@
 
 ## Overview
 
-Distributed routing protocols must converge quickly after topology changes without forming forwarding loops. This module implements a Bellman-Ford Distance-Vector simulator contrasting Naive DV count-to-infinity behavior against Split-Horizon with Poison Reverse on a link-failure topology, alongside an AS-level BGP-4 Path-Vector simulator enforcing `AS-PATH` loop prevention and Gao-Rexford valley-free business policy ranking (`Customer > Peer > Provider`).
+Distributed routing protocols must converge quickly after topology changes without forming forwarding loops. This module implements a Bellman-Ford Distance-Vector simulator contrasting Naive DV count-to-infinity behavior against Split-Horizon with Poison Reverse on a link-failure topology, alongside an AS-level BGP-4 Path-Vector simulator enforcing `AS-PATH` loop prevention, replacement of routes a neighbor no longer uses, and Gao-Rexford valley-free business policy ranking (`Customer > Peer > Provider`).
 
 ## Architecture
 

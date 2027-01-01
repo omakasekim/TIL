@@ -25,8 +25,8 @@ sequenceDiagram
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements ephemeral DHE over a 256-bit safe prime, RFC 8446 `hkdf_extract`, `hkdf_expand`, `hkdf_expand_label`, `derive_secret`, full bidirectional `Finished` HMAC verification, downgrade sentinel detection, and TTFB latency comparison across TLS 1.2 (2-RTT), TLS 1.3 (1-RTT), and TLS 1.3 PSK (0-RTT).
-- [`test_poc.py`](test_poc.py): Verifies shared-secret agreement, bidirectional `Finished` MAC validation, distinct directional AES-128 keys, deterministic HKDF derivation, and downgrade detection.
+- [`poc.py`](poc.py): Implements ephemeral DHE over a 256-bit safe prime ($2^{256} - 36113$, a toy size for finite-field DH), RFC 8446 `hkdf_extract`, `hkdf_expand`, `hkdf_expand_label`, `derive_secret`, full bidirectional `Finished` HMAC verification, downgrade sentinel detection, and TTFB latency comparison across TLS 1.2 (2-RTT), TLS 1.3 (1-RTT), and TLS 1.3 PSK (0-RTT).
+- [`test_poc.py`](test_poc.py): Checks the key schedule against the RFC 8448 trace and HKDF against RFC 5869, and verifies shared-secret agreement, bidirectional `Finished` MAC validation, distinct directional AES-128 keys, deterministic HKDF derivation, and downgrade detection.
 
 ```bash
 uv run --python 3.12 python -W error Reports/network-security-tls13-handshake/poc.py
@@ -37,7 +37,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/network-sec
 
 ## 3. Benchmark Results & Visual Analysis
 
-Measured average pure-Python DHE + full HKDF key schedule compute time: **0.36 ms** (20 live handshakes; downgrade sentinel verified: `True`).
+Measured average pure-Python DHE + full HKDF key schedule compute time: **0.36 ms** (20 live handshakes; downgrade sentinel verified: `True`). The latencies below are computed, not measured on a network: round trips times RTT, plus that compute time. TLS 1.2 is assumed to need 1.4x the compute and PSK resumption 0.5x.
 
 | Network RTT | TLS 1.2 (2-RTT + TCP) | TLS 1.3 (1-RTT + TCP) | TLS 1.3 PSK (0-RTT + TCP) | TLS 1.3 Savings vs. 1.2 |
 | :--- | ---: | ---: | ---: | ---: |

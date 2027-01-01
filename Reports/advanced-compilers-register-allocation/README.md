@@ -44,7 +44,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/advanced-co
 | `K=8` | 20 | 20 | **1,246.0** | 1,475.0 | 100.83 | **13.79** |
 | `K=12` | 16 | 16 | **923.0** | 1,141.0 | 98.96 | **17.46** |
 
-Chaitin–Briggs reduces loop-weighted spill cost by **15–19%** across all register budgets by keeping hot loop variables in registers, while Linear Scan executes **6–10× faster**, explaining why JIT compilers (HotSpot C1, V8 Sparkplug/Baseline, Cranelift) favor Linear Scan whereas ahead-of-time optimizing compilers (LLVM/GCC) use graph coloring.
+Every pair of variables interferes somewhere in this program, so the graph is complete (378 = 28·27/2 edges) and both allocators must spill exactly $28 - K$ variables. They differ only in which ones. Chaitin–Briggs reduces loop-weighted spill cost by **8% at $K=2$ up to 19% at $K=12$** by keeping hot loop variables in registers, while Linear Scan executes about **6–11× faster**, explaining why JIT compilers (HotSpot C1, V8 Sparkplug/Baseline, Cranelift) favor Linear Scan whereas ahead-of-time optimizing compilers (LLVM/GCC) use graph coloring.
 
 ![Register Spills Comparison](charts/register_spills_comparison.svg)
 

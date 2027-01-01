@@ -2,8 +2,9 @@
 """DNS Infrastructure: Hierarchical Recursive Resolver, TTL Cache & Consistent Hashing.
 
 Implements:
-1. Full hierarchical DNS resolution (Root -> TLD -> Authoritative nameserver) with
-   TTL-aware LRU caching at the recursive resolver.
+1. Hierarchical DNS resolution by referral (Root -> TLD -> Authoritative nameserver)
+   with TTL-aware LRU caching at the recursive resolver. Each hop has a fixed
+   latency cost; no network traffic is sent.
 2. Consistent Hash Ring with configurable virtual nodes (vnodes) for sharding DNS cache
    resolvers, comparing key remapping fraction vs. modulo hashing when a shard fails.
 """
@@ -34,40 +35,75 @@ class DnsRecord:
     ttl: int
 
 
+CACHE_HIT_MS = 0.8
+ROOT_HOP_MS = 12.0
+TLD_HOP_MS = 18.0
+AUTH_HOP_MS = 25.0
+
+
+def normalize_qname(qname: str) -> str:
+    """DNS names compare case-insensitively, and a trailing root dot is optional (RFC 4343)."""
+    return qname.rstrip(".").lower()
+
+
 class RecursiveDnsResolver:
     """Hierarchical Root -> TLD -> Auth DNS resolver with TTL-enforced LRU cache."""
 
     def __init__(self, cache_capacity: int = 128) -> None:
         self.cache_capacity = cache_capacity
         self.cache: OrderedDict[str, Tuple[str, float]] = OrderedDict()  # qname -> (ip, expire_at)
-        self.auth_zones: Dict[str, DnsRecord] = {}
+        # tld -> registered domain -> host name -> record: one level per kind of name server
+        self.root_zone: Dict[str, Dict[str, Dict[str, DnsRecord]]] = {}
         self.hits = 0
         self.misses = 0
         self.upstream_hops = 0
 
     def register(self, qname: str, ip: str, ttl: int = 60) -> None:
-        self.auth_zones[qname] = DnsRecord(qname=qname, ip=ip, ttl=ttl)
+        name = normalize_qname(qname)
+        tld, domain = self._delegation(name)
+        zone = self.root_zone.setdefault(tld, {}).setdefault(domain, {})
+        zone[name] = DnsRecord(qname=name, ip=ip, ttl=ttl)
+
+    @staticmethod
+    def _delegation(name: str) -> Tuple[str, str]:
+        labels = name.split(".")
+        return labels[-1], ".".join(labels[-2:])
+
+    def _resolve_upstream(self, name: str) -> Tuple[Optional[DnsRecord], float]:
+        """Follow referrals from the root. The first server that does not know the name ends the walk."""
+        tld, domain = self._delegation(name)
+        self.upstream_hops += 1
+        latency = ROOT_HOP_MS
+        domains = self.root_zone.get(tld)
+        if domains is None:
+            return None, latency
+        self.upstream_hops += 1
+        latency += TLD_HOP_MS
+        zone = domains.get(domain)
+        if zone is None:
+            return None, latency
+        self.upstream_hops += 1
+        return zone.get(name), latency + AUTH_HOP_MS
 
     def resolve(self, qname: str, now: float) -> Tuple[Optional[str], float]:
         """Resolve qname at timestamp `now`, returning (ip, simulated_latency_ms)."""
+        qname = normalize_qname(qname)
         if qname in self.cache:
             ip, exp = self.cache[qname]
             if now < exp:
                 self.cache.move_to_end(qname)
                 self.hits += 1
-                return ip, 0.8  # Local cache hit ~0.8 ms
+                return ip, CACHE_HIT_MS
             del self.cache[qname]
 
         self.misses += 1
-        # Simulate Root (12ms) -> TLD (18ms) -> Authoritative (25ms)
-        self.upstream_hops += 3
-        rec = self.auth_zones.get(qname)
+        rec, latency = self._resolve_upstream(qname)
         if rec is None:
-            return None, 55.0
+            return None, latency
         if len(self.cache) >= self.cache_capacity:
             self.cache.popitem(last=False)
         self.cache[qname] = (rec.ip, now + rec.ttl)
-        return rec.ip, 55.0
+        return rec.ip, latency
 
 
 class ConsistentHashRing:

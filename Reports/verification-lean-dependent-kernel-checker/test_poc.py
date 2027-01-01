@@ -35,6 +35,64 @@ class TestDependentKernel(unittest.TestCase):
         with self.assertRaises(poc.TypeErrorKernel):
             kernel.infer(poc.App(poc.Zero(), poc.Zero()), {})
 
+    def test_shadowed_binder_does_not_prove_every_proposition(self) -> None:
+        # fun (A : Type) (a : A) (A : Type) => a has type Pi A. A -> Pi A'. A. If the inner A is
+        # confused with the outer one, it proves Pi A. A -> Pi B. B: every type is inhabited.
+        sort1, var = poc.Sort(1), poc.Var
+        term = poc.Lam("A", sort1, poc.Lam("a", var("A"), poc.Lam("A", sort1, var("a"))))
+        explosion = poc.Pi("A", sort1, poc.Pi("a", var("A"), poc.Pi("B", sort1, var("B"))))
+        honest = poc.Pi("A", sort1, poc.Pi("a", var("A"), poc.Pi("B", sort1, var("A"))))
+        with self.assertRaises(poc.TypeErrorKernel):
+            poc.Kernel().define("explosion", explosion, term)
+        poc.Kernel().define("honest", honest, term)
+
+    def test_bound_variable_is_not_unfolded_as_a_definition(self) -> None:
+        # After `x := 0`, a binder called x must stay a variable: Pi x. x = 0 is false.
+        nat, zero, var = poc.NatT(), poc.Zero(), poc.Var
+        kernel = poc.Kernel()
+        kernel.define("x", nat, zero)
+        x_is_zero = poc.EqT(nat, var("x"), zero)
+        proof = poc.Lam("x", nat, poc.App(poc.Lam("h", x_is_zero, var("h")), poc.Refl(nat, zero)))
+        with self.assertRaises(poc.TypeErrorKernel):
+            kernel.define("all_zero", poc.Pi("m", nat, poc.EqT(nat, var("m"), zero)), proof)
+
+    def test_recursor_step_type_does_not_capture_motive_variables(self) -> None:
+        # Same term with the outer variable called n or k: both are valid proofs of k = k.
+        nat, var = poc.NatT(), poc.Var
+        for name in ("n", "ih", "k"):
+            motive = poc.Lam("m", nat, poc.Pi("h", poc.EqT(nat, var(name), var("m")), poc.EqT(nat, var(name), var("m"))))
+            term = poc.Lam(
+                name,
+                nat,
+                poc.NatRec(
+                    motive,
+                    poc.Lam("h", poc.EqT(nat, var(name), poc.Zero()), var("h")),
+                    poc.Lam(
+                        "j",
+                        nat,
+                        poc.Lam("r", poc.App(motive, var("j")), poc.Lam("h", poc.EqT(nat, var(name), poc.Succ(var("j"))), var("h"))),
+                    ),
+                    poc.Succ(poc.Zero()),
+                ),
+            )
+            self.assertIsInstance(poc.Kernel().infer(term, {}), poc.Pi)
+
+    def test_recursor_motives_must_be_families_of_types(self) -> None:
+        nat, zero, var = poc.NatT(), poc.Zero(), poc.Var
+        # The motive Nat applied to an index is ill-typed: (Nat n) is not a type at all
+        unbound = poc.Lam("z", nat, poc.App(poc.Lam("_", poc.Sort(1), nat), var("no_such_variable")))
+        with self.assertRaises(poc.TypeErrorKernel):
+            poc.Kernel().infer(poc.EqRec(nat, zero, unbound, zero, zero, poc.Refl(nat, zero)), {})
+
+    def test_definitions_cannot_be_replaced(self) -> None:
+        # Otherwise a proof of x = 0 would turn into a proof of 1 = 0 once x is redefined.
+        nat, zero = poc.NatT(), poc.Zero()
+        kernel = poc.Kernel()
+        kernel.define("x", nat, zero)
+        kernel.define("x_is_zero", poc.EqT(nat, poc.Var("x"), zero), poc.Refl(nat, zero))
+        with self.assertRaises(poc.TypeErrorKernel):
+            kernel.define("x", nat, poc.Succ(zero))
+
 
 if __name__ == "__main__":
     unittest.main()

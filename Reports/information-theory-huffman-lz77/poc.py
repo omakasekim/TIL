@@ -55,6 +55,8 @@ def build_huffman_codes(data: bytes) -> Tuple[Dict[int, str], HuffNode]:
     for sym, freq in sorted(counts.items()):
         heapq.heappush(heap, (freq, uid, HuffNode(freq=freq, sym=sym)))
         uid += 1
+    if not heap:
+        return {}, HuffNode(freq=0)  # empty input: no symbols, no bits
     if len(heap) == 1:
         _, _, only = heap[0]
         return {only.sym: "0"} if only.sym is not None else {}, only

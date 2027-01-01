@@ -79,6 +79,13 @@ def root_hermite_factor(basis: Sequence[IntVec]) -> float:
     return gh_ratio ** (1.0 / n)
 
 
+def orthogonality_defect(basis: Sequence[IntVec]) -> float:
+    """Compute the Hadamard ratio prod ||b_i|| / det(L): 1 for an orthogonal basis, larger otherwise."""
+    _, _, b_sq = gram_schmidt(basis)
+    log_defect = sum(math.log(norm_sq_i(v)) - math.log(max(s, 1e-18)) for v, s in zip(basis, b_sq))
+    return math.exp(0.5 * log_defect)
+
+
 def size_reduce(basis: List[IntVec], k: int, mu: List[List[float]]) -> None:
     """Babai size-reduction of vector basis[k] against basis[0..k-1]."""
     dim = len(basis[0])
@@ -274,6 +281,8 @@ def run_benchmarks() -> Dict[str, object]:
                 "bkz_b0_norm": round(norm_i(bkz_b[0]), 2),
                 "lll_rhf": round(root_hermite_factor(lll_b), 4),
                 "bkz_rhf": round(root_hermite_factor(bkz_b), 4),
+                "lll_defect": round(orthogonality_defect(lll_b), 2),
+                "bkz_defect": round(orthogonality_defect(bkz_b), 2),
                 "lll_swaps": lll_swaps,
                 "bkz_enum_nodes": bkz_nodes,
                 "bkz_improvements": bkz_imps,

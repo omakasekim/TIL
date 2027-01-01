@@ -2,7 +2,7 @@
 """CKKS Homomorphic Encryption: Approximate Arithmetic & Rescaling Simulator.
 
 Implements:
-1. Canonical embedding (CKKS encode/decode) mapping N/2-dimensional real/complex
+1. Canonical embedding (CKKS encode/decode) mapping N/2-dimensional real
    vectors into the cyclotomic ring R = Z[X]/(X^N + 1) via odd 2N-th roots of unity
    with scaling factor Delta.
 2. RLWE encryption/decryption over R_{Q_L} with modulus chain Q_L > Q_{L-1} > ... > Q_0.
@@ -35,6 +35,11 @@ from scripts.svg_charts import bar_chart, grouped_bar_chart
 def center_mod(x: int, q: int) -> int:
     v = x % q
     return v - q if v > q // 2 else v
+
+
+def div_round(x: int, d: int) -> int:
+    """Nearest integer to x / d for either sign of x (// floors, so adding d/2 is enough)."""
+    return (x + d // 2) // d
 
 
 def poly_add_mod(a: Sequence[int], b: Sequence[int], q: int) -> List[int]:
@@ -192,7 +197,7 @@ def ckks_decrypt(keys: CKKSKeys, ct: CKKSCiphertext) -> List[float]:
 
 
 def ckks_add(keys: CKKSKeys, ct1: CKKSCiphertext, ct2: CKKSCiphertext) -> CKKSCiphertext:
-    assert ct1.level == ct2.level
+    assert ct1.level == ct2.level and ct1.scale == ct2.scale, "Levels and scales must match"
     q = keys.q_chain[ct1.level]
     return CKKSCiphertext(
         c0=poly_add_mod(ct1.c0, ct2.c0, q),
@@ -212,10 +217,7 @@ def ckks_rescale(keys: CKKSKeys, ct: CKKSCiphertext) -> CKKSCiphertext:
     def _round_div(poly: Sequence[int]) -> List[int]:
         out: List[int] = []
         for c in poly:
-            centered = center_mod(c, q_cur)
-            # Round to nearest integer
-            q_val = (centered + (delta // 2 if centered >= 0 else -(delta // 2))) // delta
-            out.append(q_val % q_next)
+            out.append(div_round(center_mod(c, q_cur), delta) % q_next)
         return out
 
     return CKKSCiphertext(
@@ -244,9 +246,7 @@ def ckks_mul(keys: CKKSKeys, ct1: CKKSCiphertext, ct2: CKKSCiphertext, do_rescal
     def _scale_p(poly: Sequence[int]) -> List[int]:
         out: List[int] = []
         for c in poly:
-            cent = center_mod(c, pq)
-            val = (cent + (p_s // 2 if cent >= 0 else -(p_s // 2))) // p_s
-            out.append(val % q)
+            out.append(div_round(center_mod(c, pq), p_s) % q)
         return out
 
     c0 = poly_add_mod(d0, _scale_p(p0), q)
@@ -291,7 +291,7 @@ def run_benchmarks() -> Dict[str, object]:
             }
         )
 
-    # Also evaluate a degree-3 polynomial P(x) = x^2 + x homomorphically
+    # Also evaluate a degree-2 polynomial P(x) = x^2 + x homomorphically
     ct_x = ckks_encrypt(keys, vec, rng)
     ct_x2 = ckks_mul(keys, ct_x, ct_x, do_rescale=True)
     # Match level for addition by rescaling ct_x (multiply by 1 or drop modulus)

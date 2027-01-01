@@ -8,7 +8,7 @@ Modern web applications face three high-severity OWASP vulnerability classes tha
 
 1. **Content-Security-Policy (CSP Level 3):** Mitigates Cross-Site Scripting (XSS) by replacing fragile host allowlists with cryptographic `'nonce-<val>'` tokens and `'strict-dynamic'`, which automatically ignores `'unsafe-inline'` and blocks parser-inserted unauthenticated scripts.
 2. **Cross-Site Request Forgery (CSRF) Defense:** Combines `SameSite=Lax/Strict` cookie isolation, `Origin` header validation, and constant-time HMAC Synchronizer Token verification on state-changing HTTP methods (`POST`, `PUT`, `DELETE`).
-3. **Server-Side Request Forgery (SSRF) Prevention:** Validates both URL syntax and all DNS-resolved IP addresses, rejecting non-HTTP(S) schemes (`file://`), embedded credentials, loopback/RFC1918/link-local cloud metadata (`169.254.169.254`), decimal/hex obfuscated IPs (`2130706433`, `0x7f000001`), IPv6-mapped IPv4 (`::ffff:127.0.0.1`), and dual-record DNS rebinding.
+3. **Server-Side Request Forgery (SSRF) Prevention:** Validates both URL syntax and all DNS-resolved IP addresses, rejecting non-HTTP(S) schemes (`file://`), embedded credentials, loopback/RFC1918/link-local cloud metadata (`169.254.169.254`), carrier-grade NAT (`100.64.0.0/10`), decimal/hex/octal/short IPv4 spellings (`2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`), IPv6-mapped IPv4 (`::ffff:127.0.0.1`), and dual-record DNS rebinding. The caller resolves the name and passes the addresses; a name without any is rejected.
 
 ```mermaid
 flowchart LR

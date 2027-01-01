@@ -30,9 +30,9 @@ flowchart LR
 ## 2. Proof-of-Concept Implementation
 
 - [`poc.py`](poc.py):
-  - `MiniBpfVerifier`: Tracks `PTR_TO_CTX` / `PTR_TO_MEM` / `SCALAR` register state and causal provenance, emitting structured diagnostics on kfunc contract violations (`bpf_cpumask_populate`).
-  - `simulate_cve_mitigation()`: Quantifies exploit blocking vs. benign availability for Killswitch vs. eBPF live-patch.
-  - `bench_veth_vs_netkit()`: Benchmarks backlog-queued packet handoff vs. direct zero-copy peer dispatch.
+  - `MiniBpfVerifier`: Tracks `PTR_TO_CTX` / `PTR_TO_MEM` / `SCALAR` register state and causal provenance, emitting structured diagnostics on kfunc contract violations (`bpf_cpumask_populate`). It also rejects reads of unset registers (including `r1`–`r5` after a call, and `r0` at exit), pointer arithmetic, and unknown instructions or kfuncs.
+  - `simulate_cve_mitigation()`: Sends one stream of good and oversized requests to a toy vulnerable function behind a Killswitch and behind an eBPF live-patch, and counts what gets through.
+  - `bench_veth_vs_netkit()`: Times a Python stand-in: packet copy and backlog queue vs. direct peer dispatch without a copy.
   - `BpfToken` capability checker & `bench_bpf_arena_zerocopy()` shared-page vs. copy benchmark.
 - [`test_poc.py`](test_poc.py): Validates verifier rejection/acceptance, causal path diagnostics, BPF Token enforcement, and datapath/arena speedups.
 
@@ -45,11 +45,13 @@ python3 -W error -m unittest discover -s Reports/04-ebpf-2026-runtime-verifier-n
 
 ## 3. Benchmark Results & Visual Analysis
 
-| Subsystem | Baseline | Modern eBPF Mechanism | Measured Result |
+| Subsystem | Baseline | Modern eBPF Mechanism | Result |
 | :--- | :--- | :--- | :--- |
 | CVE Mitigation (Benign Availability) | Killswitch: `0.0%` | eBPF Live-Patch: **`100.0%`** | 100% exploit block without outage |
-| Container Packet Pipeline | `veth`: `15,709.9 Kpps` (`0.064 µs/pkt`) | `netkit`: **`59,649.6 Kpps`** (`0.017 µs/pkt`) | **3.8x higher local pipeline rate** |
-| Shared Data Transfer (400 x 256 KB) | Map Copy: `1.503 ms` | `bpf_arena`: **`0.013 ms`** | **116.7x speedup** |
+| Container Packet Pipeline | `veth`: `5,035.3 Kpps` (`0.199 µs/pkt`) | `netkit`: **`17,574.2 Kpps`** (`0.057 µs/pkt`) | **3.5x higher local pipeline rate** |
+| Shared Data Transfer (400 x 256 KB) | Map Copy: `2.859 ms` | `bpf_arena`: **`0.034 ms`** | **84.1x speedup** |
+
+The last two rows time Python stand-ins (a packet copy plus a queue, and a buffer copy) in one process. They show what removing the copy saves, not the speed of a real `veth`, `netkit` or `bpf_arena`, and they vary from run to run. The mitigation row is exact: 200 exploit and 9,800 benign requests go through both hooks.
 
 ![Killswitch vs eBPF Live-Patch](charts/killswitch_vs_ebpf_livepatch.svg)
 

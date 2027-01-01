@@ -9,9 +9,8 @@ Implements a Smallfoot-style symbolic heap prover for Separation Logic:
   - Union-Find congruence closure for pure equalities
   - Unsatisfiability detection (x != x, nil |-> _, alias collision x |-> _ * x |-> _)
   - Points-to matching, list-segment matching, empty-ls folding/unfolding,
-    and inductive cons-rule: x |-> z * ls(z, y) |- ls(x, y)
-- Symbolic Execution for heap-manipulating commands (alloc, load, store, free)
-  proving memory safety (no null deref, no use-after-free, frame preservation)
+    and inductive cons-rule: x != y & x |-> z * ls(z, y) |- ls(x, y)
+- Symbolic execution of `free`, which rejects double frees and unallocated pointers
 """
 
 from __future__ import annotations
@@ -85,40 +84,65 @@ class UnionFind:
         self.parent[rb] = ra
 
 
+def _pair(a: str, b: str) -> Tuple[str, str]:
+    return (min(a, b), max(a, b))
+
+
+def _allocation_facts(
+    neqs: Set[Tuple[str, str]], spatial: Sequence[SpatialAtom]
+) -> Tuple[Set[Tuple[str, str]], List[int]]:
+    """Return the disequalities the heap implies and the atoms known to own their source cell.
+
+    x |-> _ owns x. ls(x, y) owns x once x != y is known, because an acyclic segment is
+    empty exactly when x = y. Owned cells are not nil and differ pairwise, which may in
+    turn show that further segments are non-empty.
+    """
+    implied = set(neqs)
+    while True:
+        owners = [
+            idx
+            for idx, atom in enumerate(spatial)
+            if isinstance(atom, PointsTo) or _pair(atom.src, atom.dst) in implied
+        ]
+        facts = {_pair(spatial[i].src, NIL) for i in owners}
+        facts |= {_pair(spatial[i].src, spatial[j].src) for i in owners for j in owners if i < j}
+        if facts <= implied:
+            return implied, owners
+        implied |= facts
+
+
 def canonicalize(heap: SymbolicHeap) -> Tuple[UnionFind, Set[Tuple[str, str]], List[SpatialAtom]]:
+    """Rewrite the heap over class representatives and drop segments that must be empty.
+
+    ls(x, x) is emp. If x is nil or owned by another atom, ls(x, y) can only be empty, so
+    x = y holds as well.
+    """
     uf = UnionFind()
     for a, b in heap.eqs:
         uf.union(a, b)
-    neqs: Set[Tuple[str, str]] = set()
-    for a, b in heap.neqs:
-        ra, rb = uf.find(a), uf.find(b)
-        neqs.add((min(ra, rb), max(ra, rb)))
-    spatial: List[SpatialAtom] = []
-    for atom in heap.spatial:
-        if isinstance(atom, PointsTo):
-            spatial.append(PointsTo(uf.find(atom.src), uf.find(atom.dst)))
-        else:
-            spatial.append(ListSeg(uf.find(atom.src), uf.find(atom.dst)))
-    return uf, neqs, spatial
+    while True:
+        neqs = {_pair(uf.find(a), uf.find(b)) for a, b in heap.neqs}
+        spatial: List[SpatialAtom] = []
+        for atom in heap.spatial:
+            src, dst = uf.find(atom.src), uf.find(atom.dst)
+            if isinstance(atom, PointsTo):
+                spatial.append(PointsTo(src, dst))
+            elif src != dst:
+                spatial.append(ListSeg(src, dst))
+        _, owners = _allocation_facts(neqs, spatial)
+        taken = {NIL} | {spatial[i].src for i in owners}
+        empty = next((a for i, a in enumerate(spatial) if i not in owners and a.src in taken), None)
+        if empty is None:
+            return uf, neqs, spatial
+        uf.union(empty.src, empty.dst)
 
 
 def is_unsat(heap: SymbolicHeap) -> bool:
     """Detect pure or spatial contradictions in a symbolic heap."""
-    uf, neqs, spatial = canonicalize(heap)
-    # 1. Pure contradiction: x != x
-    for a, b in neqs:
-        if a == b:
-            return True
-    # 2. Spatial contradictions: nil |-> _ or separating conjunction aliasing x |-> _ * x |-> _
-    allocated: Set[str] = set()
-    for atom in spatial:
-        if isinstance(atom, PointsTo):
-            if atom.src == NIL:
-                return True
-            if atom.src in allocated:
-                return True
-            allocated.add(atom.src)
-    return False
+    _, neqs, spatial = canonicalize(heap)
+    # Covers x != x, nil |-> _, and two atoms of the separating conjunction owning one cell
+    implied, _ = _allocation_facts(neqs, spatial)
+    return any(a == b for a, b in implied)
 
 
 @dataclass
@@ -130,26 +154,18 @@ class EntailmentResult:
 
 
 def infer_frame(lhs: SymbolicHeap, rhs: SymbolicHeap) -> EntailmentResult:
-    """Decide LHS |- RHS * ?F and return the inferred spatial frame F if valid.
+    """Prove LHS |- RHS * ?F and return the inferred spatial frame F if a proof is found.
 
-    Uses backtracking proof search over Smallfoot subtraction & inductive ls rules.
+    Uses backtracking proof search over Smallfoot subtraction & inductive ls rules. The rules
+    are sound but do no case analysis, so a failure can also mean that no proof was found.
     """
     if is_unsat(lhs):
         return EntailmentResult(valid=True, frame=(), steps=1, reason="ex_falso_unsat_lhs")
 
     uf, lhs_neqs, lhs_spatial = canonicalize(lhs)
 
-    # Pure side-conditions implied by LHS spatial heap:
-    # - Every x |-> _ implies x != nil
-    # - Distinct x |-> _ * y |-> _ implies x != y
-    implied_neqs = set(lhs_neqs)
-    pt_srcs = [a.src for a in lhs_spatial if isinstance(a, PointsTo)]
-    for s in pt_srcs:
-        implied_neqs.add((min(s, NIL), max(s, NIL)))
-    for i in range(len(pt_srcs)):
-        for j in range(i + 1, len(pt_srcs)):
-            a, b = pt_srcs[i], pt_srcs[j]
-            implied_neqs.add((min(a, b), max(a, b)))
+    # Pure side-conditions implied by LHS spatial heap (allocated cells are non-nil and distinct)
+    implied_neqs, owners = _allocation_facts(lhs_neqs, lhs_spatial)
 
     # Check RHS pure obligations
     for a, b in rhs.eqs:
@@ -157,7 +173,7 @@ def infer_frame(lhs: SymbolicHeap, rhs: SymbolicHeap) -> EntailmentResult:
             return EntailmentResult(valid=False, frame=(), steps=1, reason=f"pure_eq_failed:{a}={b}")
     for a, b in rhs.neqs:
         ra, rb = uf.find(a), uf.find(b)
-        if ra == rb or (min(ra, rb), max(ra, rb)) not in implied_neqs:
+        if ra == rb or _pair(ra, rb) not in implied_neqs:
             return EntailmentResult(valid=False, frame=(), steps=1, reason=f"pure_neq_failed:{a}!={b}")
 
     rhs_spatial: List[SpatialAtom] = []
@@ -168,6 +184,12 @@ def infer_frame(lhs: SymbolicHeap, rhs: SymbolicHeap) -> EntailmentResult:
             rhs_spatial.append(ListSeg(uf.find(atom.src), uf.find(atom.dst)))
 
     steps = 0
+
+    def lies_outside(cell: str, segment: ListSeg) -> bool:
+        """True iff `cell` cannot be one of the cells owned by `segment`, an atom of the LHS."""
+        return cell == NIL or any(
+            lhs_spatial[i].src == cell and lhs_spatial[i] is not segment for i in owners
+        )
 
     def search(rem_lhs: Tuple[SpatialAtom, ...], rem_rhs: Tuple[SpatialAtom, ...]) -> Optional[Tuple[SpatialAtom, ...]]:
         nonlocal steps
@@ -195,18 +217,29 @@ def infer_frame(lhs: SymbolicHeap, rhs: SymbolicHeap) -> EntailmentResult:
                     return res
 
         # Rule 3: Inductive list-segment introduction (Cons):
-        # If goal is ls(x, y) and LHS has x |-> z, consume x |-> z and prove ls(z, y)
+        # If goal is ls(x, y), x != y and LHS has x |-> z, consume x |-> z and prove ls(z, y).
+        # Without x != y the cells could form a cycle, which ls(x, x) = emp does not cover.
         if isinstance(goal, ListSeg):
             for idx, atom in enumerate(rem_lhs):
-                if isinstance(atom, PointsTo) and atom.src == goal.src:
+                if (
+                    isinstance(atom, PointsTo)
+                    and atom.src == goal.src
+                    and _pair(goal.src, goal.dst) in implied_neqs
+                ):
                     nxt_lhs = rem_lhs[:idx] + rem_lhs[idx + 1 :]
                     nxt_rhs = (ListSeg(atom.dst, goal.dst),) + rest_rhs
                     res = search(nxt_lhs, nxt_rhs)
                     if res is not None:
                         return res
                 # Rule 4: List-segment transitivity / append:
-                # If goal is ls(x, y) and LHS has ls(x, z), consume ls(x, z) and prove ls(z, y)
-                if isinstance(atom, ListSeg) and atom.src == goal.src and atom.dst != goal.src:
+                # If goal is ls(x, y) and LHS has ls(x, z), consume ls(x, z) and prove ls(z, y).
+                # Sound only if y is not a cell inside ls(x, z), which would close a cycle.
+                if (
+                    isinstance(atom, ListSeg)
+                    and atom.src == goal.src
+                    and atom.dst != goal.src
+                    and lies_outside(goal.dst, atom)
+                ):
                     nxt_lhs = rem_lhs[:idx] + rem_lhs[idx + 1 :]
                     nxt_rhs = (ListSeg(atom.dst, goal.dst),) + rest_rhs
                     res = search(nxt_lhs, nxt_rhs)

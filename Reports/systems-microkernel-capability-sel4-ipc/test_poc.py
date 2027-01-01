@@ -52,6 +52,22 @@ class TestSeL4Capabilities(unittest.TestCase):
         with self.assertRaises(poc.CapSecurityError):
             k.ipc_call("leaf", 0, "srv", 0, (1, 2))
 
+    def test_mint_cannot_overwrite_a_live_capability(self) -> None:
+        k = poc.SeL4Kernel()
+        for name in ("srv", "mid", "leaf"):
+            k.create_cnode(name)
+        k.create_root_cap("srv", 0, "ep1")
+        k.mint("srv", 0, "mid", 0, poc.Rights.WRITE)
+        k.mint("mid", 0, "leaf", 0, poc.Rights.WRITE)
+        with self.assertRaises(poc.CapSecurityError):
+            k.mint("srv", 0, "mid", 0, poc.Rights.WRITE)
+        with self.assertRaises(poc.CapSecurityError):
+            k.create_root_cap("mid", 0, "ep2")
+        # The leaf is still reachable from mid, so revoking at mid removes its access
+        self.assertEqual(k.revoke("mid", 0), 1)
+        with self.assertRaises(poc.CapSecurityError):
+            k.ipc_call("leaf", 0, "srv", 0, (1,))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 """Virtual Machines: Stack-Based Bytecode Compiler & VM vs. Tree-Walking AST Interpreter.
 
 Implements:
-1. Mini-imperative AST (Assign, While, If, BinOp, Var, Const) and a Tree-Walking Interpreter.
+1. Mini-imperative AST (Assign, While, BinOp, Var, Const) and a Tree-Walking Interpreter.
 2. Single-pass Bytecode Compiler emitting flat stack-VM instructions (PUSH, LOAD, STORE,
    ADD, SUB, MUL, MOD, LT, JMP, JMP_IF_FALSE, HALT) with backpatched jump targets.
 3. Stack-Based Bytecode Virtual Machine executing the compiled instruction stream.

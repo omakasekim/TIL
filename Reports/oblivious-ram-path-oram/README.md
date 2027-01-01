@@ -32,14 +32,16 @@ python3 -W error -m unittest discover -s Reports/oblivious-ram-path-oram -v
 
 ## 3. Benchmark Results & Visual Analysis
 
-### 3.1 Client Stash Size vs. Bucket Capacity `Z` (`N = 128` blocks, 528 accesses)
+### 3.1 Client Stash Size vs. Bucket Capacity `Z` (`N = 128` blocks, 528 accesses, 20 seeds)
 
-| Bucket Size `Z` | p95 Stash Size (blocks) | Max Stash Size (blocks) |
-| :--- | ---: | ---: |
-| `Z = 2` | 3.0 | 6.0 |
-| `Z = 3` | **0.0** | **2.0** |
-| `Z = 4` | **0.0** | 5.0 |
-| `Z = 5` | **0.0** | **2.0** |
+| Bucket Size `Z` | Mean p95 Stash (blocks) | Mean Max Stash (blocks) | Largest Stash in Any Run |
+| :--- | ---: | ---: | ---: |
+| `Z = 2` | 3.70 | 7.10 | 14 |
+| `Z = 3` | 0.55 | 3.95 | 8 |
+| `Z = 4` | **0.00** | 2.35 | 6 |
+| `Z = 5` | **0.00** | **1.35** | 5 |
+
+Larger buckets leave fewer blocks in the stash. The tree has as many leaves as there are blocks, so even `Z = 2` stays small at this size.
 
 ### 3.2 Bandwidth per Access: Path ORAM (`Z = 4`) vs. Linear Scan & Leaf Uniformity
 
@@ -51,7 +53,7 @@ python3 -W error -m unittest discover -s Reports/oblivious-ram-path-oram -v
 | `N = 256` | **72** | 256 |
 | `N = 512` | **80** | 512 |
 
-Under 640 accesses on `N = 32`, the Total Variation Distance (TVD) of server-observed leaf accesses from uniform is **0.0875** for a 100% single-block hotspot and **0.0797** for a sequential scan — confirming access-pattern indistinguishability.
+Under 640 accesses on `N = 32`, the Total Variation Distance (TVD) of server-observed leaf accesses from uniform is **0.0875** for a 100% single-block hotspot and **0.0797** for a sequential scan. 640 perfectly uniform draws over 32 leaves give **0.0874** on average, so neither workload can be told from uniform by its leaf counts.
 
 ![Path ORAM Stash by Z](charts/path_oram_stash_by_z.svg)
 

@@ -55,9 +55,11 @@ class BullsharkNode:
         self.committed_anchors: List[VertexId] = []
 
     def add_vertex(self, v: DAGVertex) -> bool:
-        """Accept a certified DAG vertex if all its parents are already present."""
+        """Accept a certified DAG vertex if it has a quorum of distinct, known parents one round earlier."""
         if v.round_num > 0:
-            if len(v.parents) < self.quorum:
+            if len(set(v.parents)) < self.quorum:
+                return False
+            if any(p[0] != v.round_num - 1 for p in v.parents):
                 return False
             if not all(p in self.dag for p in v.parents):
                 return False
@@ -227,7 +229,7 @@ def run_benchmarks() -> Dict[str, object]:
     charts_dir = Path(__file__).parent / "charts"
     grouped_bar_chart(
         title="Narwhal + Bullshark Throughput (Committed Tx / Round)",
-        subtitle="Parallel DAG vertex production scales linearly with n even under f Byzantine crashes",
+        subtitle="20 rounds: linear in n without faults; silent anchors at the end leave rounds uncommitted",
         categories=[f"n={r['n']} (f={r['f']})" for r in clean_rows],
         series=[
             ("Fault-Free (0 faulty)", [float(r["txs_per_round"]) for r in clean_rows]),

@@ -31,5 +31,14 @@ class TestCalvinDatabase(unittest.TestCase):
         self.assertLess(rtt1, rtt_2pl)
 
 
+    def test_2pl_retries_aborted_transactions_until_all_commit(self) -> None:
+        for skew in (0.0, 0.8):
+            txns = poc.generate_workload(200, 32, skew, random.Random(3))
+            calvin, _, _ = poc.execute_calvin(txns, 32, 4)
+            locking, aborts, _ = poc.execute_2pl_2pc(txns, 32, 4)
+            self.assertGreater(aborts, 0)
+            self.assertEqual(locking, calvin)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ def laplace_mechanism(true_value: float, sensitivity: float, epsilon: float, rng
 
 
 def gaussian_single_eps(sigma: float, delta: float) -> float:
-    """Standard analytic Gaussian mechanism single-step (eps, delta)-DP bound."""
+    """Classical Gaussian mechanism (eps, delta)-DP bound. It is proven for eps < 1 only."""
     return math.sqrt(2.0 * math.log(1.25 / delta)) / sigma
 
 

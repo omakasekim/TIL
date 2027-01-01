@@ -7,7 +7,7 @@
 Unit tests and stress benchmarks explore only a tiny fraction of possible thread interleavings in concurrent and distributed protocols, frequently missing subtle race conditions. **Explicit-State Model Checking** (as implemented in TLA+/TLC) exhaustively explores the reachable state graph of a formal specification via **Breadth-First Search (BFS)**:
 
 1. **Shortest Counterexample Discovery:** Because BFS explores states in increasing distance from `INIT`, the first state violating a safety invariant (e.g., `MutualExclusion`) yields the **mathematically shortest counterexample trace** via parent pointers.
-2. **Exhaustive Safety Verification:** When the BFS queue empties with zero invariant violations, the safety property is proven to hold across **100% of reachable interleavings** (e.g., Peterson's 2-process mutex).
+2. **Exhaustive Safety Verification:** When the BFS queue empties with zero invariant violations, the safety property is proven to hold across **100% of reachable interleavings** (e.g., Peterson's 2-process mutex). The same pass counts reachable states with no successor, which are deadlocks.
 3. **Symmetry Reduction:** In protocols with $P$ identical processes, permuting process IDs produces isomorphic states. Canonicalizing each state by sorting the process-state tuple collapses the reachable state space by up to $P!$, mitigating state-space explosion.
 
 ```mermaid
@@ -24,7 +24,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements a TLC-style `bfs_model_check` engine with shortest counterexample reconstruction and optional symmetry canonicalization. Model-checks (1) a broken flag-only mutex (finds 4-step `MutualExclusion` counterexample), (2) Peterson's 2-process mutex (exhaustively verifies all 20 reachable states / 34 transitions), and (3) an $N$-process spinlock protocol comparing Full BFS vs. Symmetry Reduction for $P \in \{2, 3, 4, 5\}$.
+- [`poc.py`](poc.py): Implements a TLC-style `bfs_model_check` engine with shortest counterexample reconstruction and optional symmetry canonicalization. Model-checks (1) a broken flag-only mutex (finds 4-step `MutualExclusion` counterexample), (2) Peterson's 2-process mutex (exhaustively verifies all 20 reachable states / 34 transitions, no deadlock), and (3) an $N$-process spinlock protocol comparing Full BFS vs. Symmetry Reduction for $P \in \{2, 3, 4, 5\}$.
 - [`test_poc.py`](test_poc.py): Verifies exact 4-step counterexample discovery on the broken mutex, exhaustive verification of Peterson's algorithm, and `> 10×` state-space collapse via symmetry reduction at $P = 5$.
 
 ```bash

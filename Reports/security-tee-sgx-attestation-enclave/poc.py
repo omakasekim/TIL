@@ -3,7 +3,7 @@
 
 Implements:
 1. Enclave Page Cache (EPC) Hardware Memory Isolation: blocks untrusted ring-0
-   OS/hypervisor reads/writes to EPC pages while allowing controlled ECALL entry.
+   OS/hypervisor reads of EPC pages.
 2. Cryptographic Enclave Measurement (`MRENCLAVE` via SHA-256 chain over code
    and initial data pages) and Hardware-Signed Remote Attestation Quotes
    (`HMAC-SHA256` with hardware Attestation Key over MRENCLAVE || report_data || nonce).
@@ -47,6 +47,12 @@ class AttestationQuote:
     signature: str
 
 
+def _quote_payload(mrenclave: str, report_data: str, nonce: str) -> bytes:
+    """Signed bytes of a quote. Each field is length-prefixed, so none can spill into the next."""
+    fields = [f.encode("utf-8") for f in (mrenclave, report_data, nonce)]
+    return b"".join(len(f).to_bytes(4, "big") + f for f in fields)
+
+
 class SGXHardware:
     """Models CPU enclave isolation, MRENCLAVE measurement, and hardware quote signing."""
 
@@ -63,6 +69,7 @@ class SGXHardware:
             self._epc_pages[idx] = page
             h.update(b"EEXTEND")
             h.update(idx.to_bytes(4, "little"))
+            h.update(len(page).to_bytes(8, "little"))  # so page boundaries are measured too
             h.update(page)
         self.mrenclave = h.hexdigest()
         return self.mrenclave
@@ -74,7 +81,7 @@ class SGXHardware:
         return b""
 
     def generate_quote(self, report_data: str, nonce: str) -> AttestationQuote:
-        payload = f"{self.mrenclave}|{report_data}|{nonce}".encode("utf-8")
+        payload = _quote_payload(self.mrenclave, report_data, nonce)
         sig = hmac.new(self._hw_key, payload, hashlib.sha256).hexdigest()
         return AttestationQuote(self.mrenclave, report_data, nonce, sig)
 
@@ -90,7 +97,7 @@ class RemoteVerifier:
     def verify(self, quote: AttestationQuote) -> tuple[bool, str]:
         if quote.nonce in self._used_nonces:
             return False, "REPLAY_NONCE_REJECTED"
-        payload = f"{quote.mrenclave}|{quote.report_data}|{quote.nonce}".encode("utf-8")
+        payload = _quote_payload(quote.mrenclave, quote.report_data, quote.nonce)
         expected_sig = hmac.new(self._hw_key, payload, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(quote.signature, expected_sig):
             return False, "INVALID_SIGNATURE_REJECTED"
@@ -101,11 +108,17 @@ class RemoteVerifier:
 
 
 def simulate_epc_paging(working_set_mb: int, epc_capacity_mb: int = 128, seed: int = 42) -> Dict[str, float]:
-    """Simulate enclave memory accesses under a 128 MiB hardware EPC (4 KiB pages scaled 1:1024)."""
+    """Simulate uniform random accesses to a built enclave under an EPC with LRU eviction.
+
+    One slot stands for 1 MiB. The enclave was loaded in full before the run, so a page
+    is missing only if the EPC had to evict it: every miss counted is an EWB + ELDU swap.
+    """
     rng = random.Random(seed)
     epc_slots = epc_capacity_mb
     ws_slots = working_set_mb
-    epc_lru: OrderedDict[int, None] = OrderedDict()
+    epc_lru: OrderedDict[int, None] = OrderedDict(
+        (page, None) for page in range(max(0, ws_slots - epc_slots), ws_slots)
+    )
     total_accesses = 4000
     epc_hits = 0
     epc_swaps = 0

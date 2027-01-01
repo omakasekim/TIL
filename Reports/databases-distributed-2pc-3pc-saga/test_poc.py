@@ -36,5 +36,12 @@ class TestDistributedTx(unittest.TestCase):
         self.assertEqual(res.blocked_participants, 0)
 
 
+    def test_2pc_crash_blocks_only_participants_that_voted_yes(self) -> None:
+        some = poc.run_2pc(4, abort_ids={0, 2}, coord_crash_after_prepare=True)
+        self.assertEqual((some.outcome, some.blocked_participants), ("BLOCKED", 2))
+        none = poc.run_2pc(3, abort_ids={0, 1, 2}, coord_crash_after_prepare=True)
+        self.assertEqual((none.outcome, none.blocked_participants), ("ABORTED", 0))
+
+
 if __name__ == "__main__":
     unittest.main()

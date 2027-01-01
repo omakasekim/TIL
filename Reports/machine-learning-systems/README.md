@@ -39,7 +39,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/machine-lea
 
 | Component | Metric | Measured Result |
 | :--- | :--- | ---: |
-| Reverse-Mode Autograd | Max Gradient Error vs. Central Finite Diff | `1.42e-10` |
+| Reverse-Mode Autograd | Max Gradient Error vs. Central Finite Diff | `~2e-10` (rounding noise, varies by platform) |
 | FlashAttention ($N=32, d=8, B=8$) | Max Abs Numerical Diff vs. Standard Attention | `8.33e-17` |
 | Symmetric INT8 Quantization (4,096 weights) | FP32 Footprint vs. INT8 Footprint | `16,384 B -> 4,100 B` (**4.00×**) |
 | Symmetric INT8 Quantization (4,096 weights) | Signal-to-Quantization-Noise Ratio (SQNR) | **41.11 dB** |

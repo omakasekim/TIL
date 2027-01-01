@@ -37,6 +37,15 @@ class TestNeuralTangentKernel(unittest.TestCase):
         drift_w = poc._rel_frob_diff(wide.empirical_ntk(xs), k0_w)
         self.assertLess(drift_w, drift_n)
 
+    def test_reported_end_loss_is_after_the_last_step(self) -> None:
+        xs = [[math.cos(math.pi * i / 4), math.sin(math.pi * i / 4)] for i in range(8)]
+        ys = [math.sin(math.pi * i / 2) for i in range(8)]
+        net = poc.TwoLayerNtkNet(2, 16, random.Random(2026 + 16))
+        for _ in range(25):
+            net.gd_step(xs, ys, lr=0.4)
+        after = sum(0.5 * (net.forward(x) - y) ** 2 for x, y in zip(xs, ys)) / 8
+        self.assertEqual(poc.run_benchmark_and_charts()["benchmarks"]["m=16"]["loss_end"], round(after, 4))
+
 
 if __name__ == "__main__":
     unittest.main()

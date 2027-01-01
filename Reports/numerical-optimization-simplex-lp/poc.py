@@ -7,7 +7,8 @@ Implements from scratch (pure Python stdlib):
    with Bland's anti-cycling rule (smallest-index entering & leaving variables),
    unboundedness detection, and automatic extraction of dual shadow prices (y*).
 2. Strong Duality verification: confirms primal optimal objective c^T x* equals
-   dual optimal objective b^T y* and complementary slackness holds within 1e-7.
+   dual optimal objective b^T y* and complementary slackness holds within 1e-7,
+   both on the unrounded solution.
 3. Benchmarks pivot counts and runtime across random feasible resource-allocation
    LPs scaling from 4 to 24 decision variables.
 """
@@ -31,13 +32,15 @@ from scripts.svg_charts import bar_chart, line_chart
 
 @dataclass
 class LPResult:
-    status: str  # "OPTIMAL" or "UNBOUNDED"
+    status: str  # "OPTIMAL", "UNBOUNDED" or "PIVOT_LIMIT" (feasible, not proven optimal)
     objective: float
     primal_x: List[float]
     dual_y: List[float]
     dual_objective: float
     pivots: int
     elapsed_ms: float
+    duality_gap: float = float("inf")  # |c^T x - b^T y| before rounding
+    slackness: float = float("inf")  # largest |y_i (b - Ax)_i| or |x_j (A^T y - c)_j| before rounding
 
 
 def solve_simplex(c: List[float], A: List[List[float]], b: List[float], max_pivots: int = 5000) -> LPResult:
@@ -59,7 +62,8 @@ def solve_simplex(c: List[float], A: List[List[float]], b: List[float], max_pivo
     pivots = 0
     eps = 1e-9
 
-    while pivots < max_pivots:
+    status = "OPTIMAL"
+    while True:
         # Bland's rule: pick smallest column index with negative reduced cost
         enter_col = -1
         for j in range(n + m):
@@ -68,6 +72,9 @@ def solve_simplex(c: List[float], A: List[List[float]], b: List[float], max_pivo
                 break
         if enter_col == -1:
             break  # Optimal reached
+        if pivots >= max_pivots:
+            status = "PIVOT_LIMIT"
+            break
 
         # Minimum ratio test with Bland's tie-breaking on smallest basis index
         leave_row = -1
@@ -110,18 +117,32 @@ def solve_simplex(c: List[float], A: List[List[float]], b: List[float], max_pivo
     for i, col in enumerate(basis):
         if col < n:
             primal_x[col] = max(0.0, tab[i][width - 1])
-    dual_y = [max(0.0, tab[m][n + i]) for i in range(m)]
     primal_obj = tab[m][width - 1]
+    if status == "PIVOT_LIMIT":
+        return LPResult(
+            status=status,
+            objective=round(primal_obj, 6),
+            primal_x=[round(v, 6) for v in primal_x],
+            dual_y=[],
+            dual_objective=float("inf"),
+            pivots=pivots,
+            elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+        )
+    dual_y = [max(0.0, tab[m][n + i]) for i in range(m)]
     dual_obj = sum(b[i] * dual_y[i] for i in range(m))
+    row_products = [dual_y[i] * (b[i] - sum(A[i][j] * primal_x[j] for j in range(n))) for i in range(m)]
+    col_products = [primal_x[j] * (sum(A[i][j] * dual_y[i] for i in range(m)) - c[j]) for j in range(n)]
 
     return LPResult(
-        status="OPTIMAL",
+        status=status,
         objective=round(primal_obj, 6),
         primal_x=[round(v, 6) for v in primal_x],
         dual_y=[round(v, 6) for v in dual_y],
         dual_objective=round(dual_obj, 6),
         pivots=pivots,
         elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+        duality_gap=abs(sum(ci * xi for ci, xi in zip(c, primal_x)) - dual_obj),
+        slackness=max(abs(v) for v in row_products + col_products),
     )
 
 
@@ -148,7 +169,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         b=[100.0, 90.0, 80.0],
     )
     assert canon.status == "OPTIMAL"
-    assert abs(canon.objective - canon.dual_objective) < 1e-4
+    assert canon.duality_gap < 1e-7 and canon.slackness < 1e-7
 
     # 2. Scaling sweep across LP dimensions
     dims = [(4, 4), (8, 8), (12, 12), (16, 16), (24, 24)]
@@ -160,7 +181,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         c, A, b = generate_random_lp(nv, nc, seed=100 + idx)
         res = solve_simplex(c, A, b)
         assert res.status == "OPTIMAL"
-        assert abs(res.objective - res.dual_objective) < 1e-3
+        assert res.duality_gap < 1e-7 and res.slackness < 1e-7
         pivots_list.append(float(res.pivots))
         times_ms.append(res.elapsed_ms)
         rows.append(
@@ -170,13 +191,14 @@ def run_benchmark_and_charts() -> Dict[str, object]:
                 "elapsed_ms": res.elapsed_ms,
                 "primal_obj": res.objective,
                 "dual_obj": res.dual_objective,
-                "duality_gap": round(abs(res.objective - res.dual_objective), 8),
+                "duality_gap": float(f"{res.duality_gap:.1e}"),
+                "slackness": float(f"{res.slackness:.1e}"),
             }
         )
 
     bar_chart(
         title="Simplex Pivot Count vs. Linear Program Dimension (n vars x m constraints)",
-        subtitle="Empirically scales linearly O(m) on typical instances despite exponential worst-case Klee-Minty",
+        subtitle="One random LP per size: far fewer pivots than the exponential worst case (Klee-Minty)",
         labels=[f"{nv}x{nc}" for nv, nc in dims],
         values=pivots_list,
         y_label="Simplex Pivots",
@@ -186,7 +208,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Tableau Simplex Solve Time Across Problem Sizes",
-        subtitle="Strong duality (primal c^T x* == dual b^T y*) verified to <1e-3 at every dimension",
+        subtitle="Strong duality (primal c^T x* == dual b^T y*) verified to <1e-7 at every dimension",
         x_labels=[f"{nv}x{nc}" for nv, nc in dims],
         series=[("Simplex Solve Time (ms)", times_ms)],
         y_label="Solve Time (ms)",
@@ -200,6 +222,8 @@ def run_benchmark_and_charts() -> Dict[str, object]:
             "dual_shadow_prices": canon.dual_y,
             "dual_objective": canon.dual_objective,
             "pivots": canon.pivots,
+            "duality_gap": float(f"{canon.duality_gap:.1e}"),
+            "slackness": float(f"{canon.slackness:.1e}"),
         },
         "scaling": rows,
     }

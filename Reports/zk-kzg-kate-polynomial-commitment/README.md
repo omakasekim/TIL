@@ -10,6 +10,7 @@ The KZG polynomial commitment scheme enables a prover to commit to a degree-$d$ 
 - **Single-Point Opening:** Because $(X - z) \mid (f(X) - f(z))$, the prover computes the quotient polynomial $q(X) = \frac{f(X) - y}{X - z}$ and outputs the single group element $\pi = [q(\tau)]_1$. The verifier checks the bilinear pairing equation:
   $$e(C - [y]_1, G_2) \stackrel{?}{=} e(\pi, [\tau]_2 - [z]_2)$$
 - **Multi-Point Batch Opening:** Opens $k$ distinct points $S = \{z_1, \dots, z_k\}$ with a **single** proof element $\pi = [q(\tau)]_1$ where $q(X) = (f(X) - I_S(X)) / Z_S(X)$, achieving $k\times$ proof compression.
+- **Modelled Pairing:** The group is the order-65,537 subgroup of $\mathbb{Z}_{917519}^*$, and the pairing $e(g^a, g^b) = g^{ab}$ is read from a table of all discrete logarithms. The algebra of the scheme is exact, but the group is far too small to be secure, and the verify times below hold table lookups instead of an elliptic-curve pairing.
 
 ```mermaid
 flowchart LR

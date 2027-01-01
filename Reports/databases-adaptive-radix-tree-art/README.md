@@ -26,7 +26,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements a full `AdaptiveRadixTree` with dynamic `Node4`/`Node16`/`Node48`/`Node256` transitions and pessimistic path compression alongside a `FixedTrie256` baseline, benchmarking 2,000 keys across Dense Sequential, Sparse 64-bit, and URL-Prefix workloads.
+- [`poc.py`](poc.py): Implements a full `AdaptiveRadixTree` with dynamic `Node4`/`Node16`/`Node48`/`Node256` transitions and pessimistic path compression alongside a `FixedTrie256` baseline (keys must be prefix-free: fixed length or ending in a terminator byte), benchmarking 2,000 keys across Dense Sequential, Sparse 64-bit, and URL-Prefix workloads.
 - [`test_poc.py`](test_poc.py): Verifies exact insert/lookup correctness, missing-key handling, automatic promotion to `Node256`, and `> 20×` memory reduction over `FixedTrie256` on URL prefixes.
 
 ```bash

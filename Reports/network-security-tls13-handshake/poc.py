@@ -9,7 +9,7 @@ Implements:
    Early Secret -> Handshake Secret -> Client/Server Handshake Traffic Secrets ->
    Master Secret -> Client/Server Application Traffic Secrets + Finished MAC verification.
 4. Downgrade-attack sentinel detection (RFC 8446 Section 4.1.3 ServerHello.random).
-5. Handshake RTT & latency comparison across TLS 1.2 (2-RTT), TLS 1.3 (1-RTT),
+5. Modeled handshake latency (round trips x RTT + measured crypto time) across TLS 1.2 (2-RTT), TLS 1.3 (1-RTT),
    and TLS 1.3 PSK (0-RTT) over varying network RTTs.
 """
 
@@ -32,11 +32,10 @@ if str(ROOT) not in sys.path:
 
 from scripts.svg_charts import grouped_bar_chart, line_chart
 
-# 256-bit safe prime (p = 2q + 1) for deterministic, fast pure-Python DHE PoC
-DH_P = int(
-    "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", 16
-)
-DH_G = 5
+# Largest 256-bit safe prime (p = 2q + 1, q prime): 2^256 - 36113. Fast enough for pure
+# Python, and far too small for real finite-field DHE (RFC 7919 starts at 2048 bits).
+DH_P = (1 << 256) - 36113
+DH_G = 4  # A square, so it generates the subgroup of prime order q
 DOWNGRADE_TLS12_SENTINEL = bytes.fromhex("444F574E47524401")  # "DOWNGRD\x01"
 
 
@@ -184,13 +183,14 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     # Total time-to-first-application-byte (TCP 1-RTT + TLS handshake RTT + crypto)
     rtts_ms = [5, 25, 50, 100, 200]
+    # The 1.4x and 0.5x compute factors for TLS 1.2 and PSK resumption are assumptions.
     tls12_ttfb = [round(3 * rtt + avg_crypto_ms * 1.4, 2) for rtt in rtts_ms]  # 1 TCP + 2 TLS
     tls13_1rtt = [round(2 * rtt + avg_crypto_ms, 2) for rtt in rtts_ms]        # 1 TCP + 1 TLS
     tls13_0rtt = [round(1 * rtt + avg_crypto_ms * 0.5, 2) for rtt in rtts_ms]  # 1 TCP + 0-RTT PSK
 
     line_chart(
         title="Time to First Application Byte: TLS 1.2 vs. TLS 1.3 (1-RTT & 0-RTT)",
-        subtitle="Includes TCP 3-way handshake (1 RTT) + live measured HKDF/DHE cryptographic compute",
+        subtitle="Model: round trips x RTT (incl. 1 RTT for TCP) + measured HKDF/DHE compute time",
         x_labels=[f"{r}ms" for r in rtts_ms],
         series=[
             ("TLS 1.2 (2-RTT)", tls12_ttfb),

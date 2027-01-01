@@ -32,6 +32,8 @@ python3 -W error -m unittest discover -s Reports/systems-hardware-speculative-sp
 
 ## 3. Benchmark Results & Visual Analysis
 
+All cycle counts come from the simulator in `poc.py`, which uses fixed costs (L1 hit 4, DRAM miss 180, LFENCE +18, masking +2, with jitter on probes). Nothing here was timed on a CPU.
+
 ### 3.1 Spectre v1 Attack Recovery & Benign Access Latency (`SECRET_KEY_2026!`, 16 Bytes)
 
 | Mitigation Mode | Bytes Leaked | Leak Rate (%) | Avg Benign Cycles | Secret Line Probe Latency |

@@ -36,20 +36,24 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/garbage-col
 
 ### 3.1 Pause Work Under Weak Generational Hypothesis (3,000 Allocations, 12% Long-Lived)
 
+Both collectors get the same heap: 720 objects, split into 120 nursery and 600 old slots for the generational one. Work is counted in objects, not timed: mark-and-sweep counts every object traced and every slot swept, a minor GC counts only the objects it traces, as a copying nursery does.
+
 | Collector | GC Cycles | Avg Pause Work | p95 Pause Work | Max Pause Work | Total GC Work | Reclaimed Objects |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Mark-and-Sweep | 410 | 928.21 | 973.0 | 978.0 | 380,567 | 2,551 |
+| Mark-and-Sweep | 6 | 1,041.50 | 1,197.0 | 1,197.0 | 6,249 | 2,391 |
 | **Generational (Nursery + Old)** | **29** | **56.31** | **70.0** | **71.0** | **1,633** | 2,473 |
 
 ### 3.2 Total GC Work vs. Long-Lived Survival Rate (2,500 Allocations)
 
 | Long-Lived Survival Ratio | Mark-and-Sweep Work | Generational Work | Work Reduction |
 | :--- | ---: | ---: | ---: |
-| 5% | 4,214 | **826** | 5.1× |
-| 10% | 6,940 | **1,189** | 5.8× |
-| 20% | 14,069 | **1,829** | 7.7× |
-| 35% | 13,178 | **4,827** | 2.7× |
-| 50% | 13,135 | **5,850** | 2.2× |
+| 5% | 3,548 | **826** | 4.3× |
+| 10% | 3,785 | **1,189** | 3.2× |
+| 20% | 5,175 | **1,829** | 2.8× |
+| 35% | 5,228 | **4,827** | 1.1× |
+| 50% | **5,239** | 5,850 | 0.9× |
+
+At 12% survival the generational collector does 3.8× less work in total and its average pause is 18× shorter. The gain depends on objects dying young: at 35% it is almost gone, and at 50% mark-and-sweep does less work, because survivors are traced in the nursery, promoted, and traced again in major GCs.
 
 ![GC Pause Work Comparison](charts/gc_pause_comparison.svg)
 

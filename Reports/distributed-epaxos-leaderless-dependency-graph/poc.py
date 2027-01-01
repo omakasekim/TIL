@@ -3,7 +3,7 @@
 
 Implements:
 1. 5-Replica Geo-Distributed WAN Cluster (us-west, us-east, eu-west, ap-east,
-   sa-east) with asymmetric inter-region RTT matrix.
+   sa-east) with a fixed inter-region RTT matrix.
 2. EPaxos Commit Protocol:
    - Any replica acts as command leader for local clients (no WAN forwarding to
      a single leader!).
@@ -27,7 +27,7 @@ import random
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Dict, Iterator, List, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -65,34 +65,44 @@ def tarjan_scc(nodes: List[Tuple[int, int]], adj: Dict[Tuple[int, int], Set[Tupl
     lowlink: Dict[Tuple[int, int], int] = {}
     sccs: List[List[Tuple[int, int]]] = []
 
-    def strongconnect(v: Tuple[int, int]) -> None:
+    # Explicit call stack: a hot key links thousands of commands into one chain, too deep to recurse
+    calls: List[Tuple[Tuple[int, int], Iterator[Tuple[int, int]]]] = []
+
+    def enter(v: Tuple[int, int]) -> None:
         nonlocal index_counter
         indices[v] = index_counter
         lowlink[v] = index_counter
         index_counter += 1
         stack.append(v)
         on_stack.add(v)
-
-        for w in sorted(adj.get(v, set())):
-            if w not in indices:
-                strongconnect(w)
-                lowlink[v] = min(lowlink[v], lowlink[w])
-            elif w in on_stack:
-                lowlink[v] = min(lowlink[v], indices[w])
-
-        if lowlink[v] == indices[v]:
-            comp: List[Tuple[int, int]] = []
-            while True:
-                w = stack.pop()
-                on_stack.remove(w)
-                comp.append(w)
-                if w == v:
-                    break
-            sccs.append(comp)
+        calls.append((v, iter(sorted(adj.get(v, set())))))
 
     for node in sorted(nodes):
-        if node not in indices:
-            strongconnect(node)
+        if node in indices:
+            continue
+        enter(node)
+        while calls:
+            v, successors = calls[-1]
+            for w in successors:
+                if w not in indices:
+                    enter(w)
+                    break
+                if w in on_stack:
+                    lowlink[v] = min(lowlink[v], indices[w])
+            else:
+                calls.pop()
+                if calls:
+                    parent = calls[-1][0]
+                    lowlink[parent] = min(lowlink[parent], lowlink[v])
+                if lowlink[v] == indices[v]:
+                    comp: List[Tuple[int, int]] = []
+                    while True:
+                        w = stack.pop()
+                        on_stack.remove(w)
+                        comp.append(w)
+                        if w == v:
+                            break
+                    sccs.append(comp)
     return sccs
 
 
@@ -117,7 +127,7 @@ def simulate_workload(conflict_prob: float, n_cmds: int = 200, seed: int = 42) -
     """Simulate n_cmds across all 5 regions under EPaxos vs. Single-Leader Multi-Paxos (leader=us-east)."""
     rng = random.Random(seed)
     n_rep = len(REGIONS)
-    fast_q = 3  # Fast quorum for F=1 fault tolerance (N=5 geo cluster): 2 remotes + self = 3
+    fast_q = 3  # Fast quorum F + floor((F+1)/2) = 3 for N=5, F=2: 2 remotes + self
     classic_q = 3  # Classic majority quorum = 3 (2 remotes + self)
     leader = 1  # us-east single leader for Multi-Paxos
 
@@ -143,12 +153,11 @@ def simulate_workload(conflict_prob: float, n_cmds: int = 200, seed: int = 42) -
 
         # Concurrent conflict probability triggers EPaxos slow path (2 RTTs)
         # Fast path succeeds when no concurrent conflicting command is in-flight at fast quorum
-        concurrent_race = is_conflict and (step > 0) and (rng.random() < 0.75)
-        if concurrent_race:
+        prev = key_last_cmd.get(key)
+        concurrent_race = is_conflict and (step > 0) and (rng.random() < 0.75) and prev is not None
+        if concurrent_race and prev is not None:
             # Create a mutual dependency cycle with the previous conflicting command to test Tarjan SCC!
-            prev = key_last_cmd.get(key)
-            if prev is not None:
-                instances[prev].deps.add(cid)
+            instances[prev].deps.add(cid)
             lat_ep = _quorum_rtt(r, fast_q) + _quorum_rtt(r, classic_q)
             fast_ok = False
         else:

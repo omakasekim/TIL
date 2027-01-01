@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -36,6 +37,31 @@ class TestLexicalParsing(unittest.TestCase):
         self.assertGreater(actions, 10)
         with self.assertRaises(SyntaxError):
             poc.parse_lr0(poc.tokenize("(1 + )"), table)
+
+    def test_evaluate_matches_python(self) -> None:
+        table = poc.build_ll1_table(poc.LL1_GRAMMAR, "E")
+        rng = random.Random(4)
+
+        def expr(depth: int) -> str:
+            if depth == 0:
+                return str(rng.randrange(20))
+            left, right = expr(rng.randrange(depth)), expr(rng.randrange(depth))
+            text = f"{left} {rng.choice('+*')} {right}"
+            return f"({text})" if rng.random() < 0.5 else text
+
+        cases = [(src, eval(src)) for src in (expr(6) for _ in range(200))] + [("+".join(["1"] * 3000), 3000)]
+        for src, value in cases:
+            tree = poc.parse_tree_ll1(poc.tokenize(src), table)
+            self.assertEqual(poc.evaluate(tree), value)
+
+    def test_grammar_that_is_not_ll1_is_refused(self) -> None:
+        for grammar in (
+            {"S": [("a",), ("a", "b")]},
+            {"E": [("E", "+", "num"), ("num",)]},
+            {"S": [("A", "a")], "A": [("a",), (poc.EPS,)]},
+        ):
+            with self.assertRaises(ValueError):
+                poc.build_ll1_table(grammar, next(iter(grammar)))
 
 
 if __name__ == "__main__":

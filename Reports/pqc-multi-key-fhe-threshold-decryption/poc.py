@@ -6,9 +6,8 @@ Implements:
    polynomial a(X) shared across N independent parties.
 2. Multi-Key Public Key Aggregation: party i generates (s_i, b_i = -a*s_i + e_i).
    Joint public key is b_joint = sum b_i, corresponding to joint secret s_joint = sum s_i.
-3. Homomorphic multi-party linear evaluation over ciphertexts encrypted under
-   individual or joint keys (ciphertext expansion + addition/scaling).
-4. Distributed Threshold Partial Decryption with Smudging Noise (Noise Flooding):
+3. Homomorphic addition of the parties' ciphertexts, all encrypted under the joint key.
+4. Distributed N-of-N Threshold Partial Decryption with Smudging Noise (Noise Flooding):
    each party computes p_i = c_1 * s_i + e_smudge,i. Without smudging noise,
    revealing p_i leaks s_i directly; with B_smudge >> B_eval, statistical
    distance drops as O(B_eval / B_smudge) while preserving exact decryption
@@ -147,6 +146,14 @@ def combine_partial_decryptions(ct: MKCiphertext, shares: Sequence[Sequence[int]
     return decoded, max_noise
 
 
+def decryption_noise(ct: MKCiphertext, shares: Sequence[Sequence[int]], msg: Sequence[int]) -> int:
+    """Largest distance from Delta * msg; Delta / 2 or more decrypts to a wrong value."""
+    acc = list(ct.c0)
+    for sh in shares:
+        acc = poly_add(acc, sh)
+    return max(abs(center_mod(v - m * DELTA)) for v, m in zip(acc, msg))
+
+
 def run_benchmarks() -> Dict[str, object]:
     """Benchmark Multi-Key FHE threshold decryption across party counts and smudging scales."""
     rng = random.Random(2026)
@@ -191,17 +198,17 @@ def run_benchmarks() -> Dict[str, object]:
     _, b_eval = combine_partial_decryptions(ct_ref, raw_shares)
 
     smudge_rows = []
-    for bits in (8, 10, 12, 14, 16):
+    for bits in (8, 10, 12, 14, 16, 17, 18):
         b_smudge = 1 << bits
         ok_trials = 0
         trials = 20
         avg_noise = 0
         for _ in range(trials):
             sh = [partial_decrypt(ct_ref, p, smudge_bound=b_smudge, rng=rng) for p in parties8]
-            dec, mx = combine_partial_decryptions(ct_ref, sh)
+            dec, _ = combine_partial_decryptions(ct_ref, sh)
             if dec == m_ref:
                 ok_trials += 1
-            avg_noise += mx
+            avg_noise += decryption_noise(ct_ref, sh, m_ref)
         # Statistical security bits ~ log2(B_smudge / max(B_eval, 1))
         sec_bits = round(math.log2(b_smudge / max(b_eval, 1)), 2)
         smudge_rows.append(
@@ -224,7 +231,7 @@ def run_benchmarks() -> Dict[str, object]:
     )
     grouped_bar_chart(
         title="Smudging Noise Security vs Decryption Reliability (N=8 Parties)",
-        subtitle="Excessive noise flooding (>2^16) overflows Delta/2 and causes decryption failure",
+        subtitle="From 2^17 the flooding noise of 8 parties passes Delta/2 and decryption starts to fail",
         categories=[f"2^{r['smudge_bits']}" for r in smudge_rows],
         series=[
             ("Success Rate (%)", [r["success_rate_pct"] for r in smudge_rows]),

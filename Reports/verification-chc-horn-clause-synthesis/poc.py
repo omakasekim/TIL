@@ -101,13 +101,52 @@ def _build_candidate_pool(prob: CHCProblem) -> List[LinearPred]:
     return pool
 
 
+def _strongest_conjunction(
+    pool: Sequence[LinearPred],
+    pos: Sequence[State],
+    neg: Sequence[State],
+    imp: Sequence[Tuple[State, State]],
+) -> Optional[List[LinearPred]]:
+    """Return the strongest octagon consistent with the samples, or None if no octagon is.
+
+    Every consistent conjunction contains all positive states, so any (s, s') whose s
+    lies in the strongest octagon forces s' to be positive as well. Once no implication
+    adds a state, the octagon is the least consistent one: if it still admits a negative
+    state, every weaker conjunction does too.
+    """
+    must_hold = list(pos)
+    while True:
+        tightest: Dict[Tuple[int, int], LinearPred] = {}
+        for p in pool:
+            if all(p.holds(s) for s in must_hold):
+                cur = tightest.get((p.a, p.b))
+                if cur is None or p.c < cur.c:
+                    tightest[(p.a, p.b)] = p
+        octagon = list(tightest.values())
+        forced = {
+            sp
+            for s, sp in imp
+            if all(p.holds(s) for p in octagon) and not all(p.holds(sp) for p in octagon)
+        }
+        if not forced:
+            break
+        must_hold.extend(sorted(forced))
+    if any(all(p.holds(s) for p in octagon) for s in neg):
+        return None
+    return octagon
+
+
 def _synthesize_conjunction(
     pool: Sequence[LinearPred],
     pos: Sequence[State],
     neg: Sequence[State],
     imp: Sequence[Tuple[State, State]],
 ) -> Optional[List[LinearPred]]:
-    """ICE Learner: find a minimal conjunction of predicates satisfying all (+, -, ->) samples."""
+    """ICE Learner: find a short conjunction of predicates satisfying all (+, -, ->) samples.
+
+    A greedy cover keeps the invariant short. Where the greedy choice gets stuck, the
+    strongest consistent octagon is used, so None means that no octagon fits the samples.
+    """
     # Filter predicates that hold on ALL positive samples
     valid_preds = [p for p in pool if all(p.holds(s) for s in pos)]
 
@@ -132,7 +171,7 @@ def _synthesize_conjunction(
                 best_score = score
                 best_p = p
         if best_p is None:
-            return None
+            return _strongest_conjunction(pool, pos, neg, imp)
         chosen.append(best_p)
         uncovered_neg = {s for s in uncovered_neg if best_p.holds(s)}
 
@@ -149,14 +188,23 @@ def _synthesize_conjunction(
         # Find a predicate holding on all pos that falsifies s_bad and minimizes new breaks
         cands = [p for p in valid_preds if p not in chosen and not p.holds(s_bad)]
         if not cands:
-            return None
+            return _strongest_conjunction(pool, pos, neg, imp)
         best_fix = min(
             cands,
             key=lambda p: sum(1 for a, b in imp if inv_holds(a) and p.holds(a) and not (inv_holds(b) and p.holds(b))),
         )
         chosen.append(best_fix)
 
-    return chosen if all((not inv_holds(s)) or inv_holds(sp) for s, sp in imp) else None
+    if all((not inv_holds(s)) or inv_holds(sp) for s, sp in imp):
+        return chosen
+    return _strongest_conjunction(pool, pos, neg, imp)
+
+
+def _no_invariant_str(status: str) -> str:
+    """Say why no invariant was returned; only UNSAFE has a reachable bad state."""
+    if status == "UNSAFE":
+        return "NONE (Counterexample reachable)"
+    return "NONE (No octagonal invariant found)"
 
 
 def solve_chc_ice(prob: CHCProblem, max_rounds: int = 40) -> CHCResult:
@@ -178,8 +226,6 @@ def solve_chc_ice(prob: CHCProblem, max_rounds: int = 40) -> CHCResult:
             if prob.bad(cur):
                 return True
             for nxt in prob.step(cur):
-                if nxt in prob.domain_x and False:
-                    break
                 if nxt[0] in prob.domain_x and nxt[1] in prob.domain_y and nxt not in visited:
                     visited.add(nxt)
                     frontier.append(nxt)
@@ -238,7 +284,7 @@ def solve_chc_ice(prob: CHCProblem, max_rounds: int = 40) -> CHCResult:
                 pos_samples=len(pos),
                 neg_samples=len(neg),
                 imp_samples=len(imp),
-                invariant_str="NONE (Counterexample reachable)",
+                invariant_str=_no_invariant_str(status),
                 elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
             )
         inv = new_inv
@@ -251,7 +297,7 @@ def solve_chc_ice(prob: CHCProblem, max_rounds: int = 40) -> CHCResult:
         pos_samples=len(pos),
         neg_samples=len(neg),
         imp_samples=len(imp),
-        invariant_str="NONE",
+        invariant_str=_no_invariant_str(status),
         elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 3),
     )
 

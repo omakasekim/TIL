@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location("y4_02_poc", Path(__file__).parent / "poc.py")
 assert _SPEC and _SPEC.loader
@@ -43,6 +44,24 @@ class TestGarbageCollection(unittest.TestCase):
         gen = poc.run_workload("generational", total_allocs=2000, long_lived_ratio=0.10, seed=42)
         self.assertLess(gen["avg_pause_work"], ms["avg_pause_work"])
         self.assertLess(gen["total_gc_work"], ms["total_gc_work"])
+
+    def test_both_collectors_get_the_same_heap(self) -> None:
+        sizes = []
+        real_ms, real_gen = poc.MarkSweepHeap.__init__, poc.GenerationalHeap.__init__
+
+        def spy_ms(self, gc_threshold=400):
+            sizes.append(gc_threshold)
+            real_ms(self, gc_threshold)
+
+        def spy_gen(self, nursery_limit=120, old_limit=600, promotion_age=2):
+            sizes.append(nursery_limit + old_limit)
+            real_gen(self, nursery_limit, old_limit, promotion_age)
+
+        with mock.patch.object(poc.MarkSweepHeap, "__init__", spy_ms):
+            with mock.patch.object(poc.GenerationalHeap, "__init__", spy_gen):
+                poc.run_workload("mark_sweep", total_allocs=50)
+                poc.run_workload("generational", total_allocs=50)
+        self.assertEqual(sizes[0], sizes[1])
 
 
 if __name__ == "__main__":

@@ -39,14 +39,14 @@ python3 -W error -m unittest discover -s Reports/systems-formal-filesystem-crash
 
 ### 3.1 Exhaustive Crash-State Refinement Verification
 
-| Tx Size (Blocks) | Naive Crash States | Naive Violations | WAL Crash States Checked | WAL Refinement Violations | WAL Double-Crash Violations | WAL Barriers | Verify Time (ms) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `2 blks` | 4 | `2` | 12 | `0` | `0` | 4 | `0.07` |
-| `4 blks` | 16 | `14` | 36 | `0` | `0` | 4 | `0.13` |
-| `6 blks` | 64 | `62` | 132 | `0` | `0` | 4 | `0.61` |
-| `8 blks` | 256 | `254` | 516 | `0` | `0` | 4 | `2.73` |
+| Tx Size (Blocks) | Naive Crash States | Naive Violations | WAL Crash States Checked | WAL Refinement Violations | Crash-During-Recovery States Checked | WAL Double-Crash Violations | WAL Barriers | Verify Time (ms) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `2 blks` | 4 | `2` | 12 | `0` | 20 | `0` | 4 | `0.27` |
+| `4 blks` | 16 | `14` | 36 | `0` | 116 | `0` | 4 | `0.94` |
+| `6 blks` | 64 | `62` | 132 | `0` | 860 | `0` | 4 | `6.47` |
+| `8 blks` | 256 | `254` | 516 | `0` | 7,076 | `0` | 4 | `57.79` |
 
-- **Zero Refinement Violations:** Across `516` exhaustively enumerated post-crash disk images for an 8-block transaction (plus nested recovery crashes), `WALRefinedFS` exhibits `0` atomicity violations and `0` double-crash idempotence violations, whereas `NaiveInPlaceFS` fails on `254 / 256` (`99.2%`) of crash states.
+- **Zero Refinement Violations:** Across `516` exhaustively enumerated post-crash disk images for an 8-block transaction, plus the `7,076` images a second crash can leave at any point of the recovery itself, `WALRefinedFS` exhibits `0` atomicity violations and `0` double-crash violations, whereas `NaiveInPlaceFS` fails on `254 / 256` (`99.2%`) of crash states.
 
 ![Crash Refinement Violations](charts/crash_refinement_violations.svg)
 

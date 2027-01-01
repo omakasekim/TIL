@@ -51,6 +51,35 @@ class TestMemoryAllocators(unittest.TestCase):
         res = poc.benchmark_allocators(n_ops=1000, seed=7)
         self.assertLess(res["slab"]["avg_internal_frag_pct"], res["buddy"]["avg_internal_frag_pct"])
 
+    def test_buddy_takes_a_block_without_scanning_the_free_list(self) -> None:
+        class NoScan(set):
+            def __iter__(self):
+                raise AssertionError("free list was scanned")
+
+        b = poc.BuddyAllocator(total_bytes=4096, min_block=64)
+        addrs = [b.alloc(64) for _ in range(64)]
+        for a in addrs[::2]:
+            b.free(a)
+        b.free_lists = {order: NoScan(blocks) for order, blocks in b.free_lists.items()}
+        self.assertEqual([b.alloc(64) for _ in range(32)], addrs[::2])
+
+    def test_slab_does_not_look_at_full_pages(self) -> None:
+        looks = []
+
+        class Counted(list):
+            def __len__(self):
+                looks.append(1)
+                return super().__len__()
+
+        s = poc.SlabAllocator(total_bytes=65536, page_size=4096)
+        addrs = [s.alloc(768) for _ in range(5 * 15)]
+        for _, page, _ in list(s.allocated.values()):
+            page.free_slots = Counted(page.free_slots)
+        looks.clear()
+        addrs.append(s.alloc(768))
+        self.assertLess(len(looks), 5)
+        self.assertEqual(len(set(addrs)), 76)
+
 
 if __name__ == "__main__":
     unittest.main()

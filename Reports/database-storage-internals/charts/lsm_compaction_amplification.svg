@@ -18,10 +18,10 @@
 <line x1="78" y1="86.0" x2="768" y2="86.0" stroke="#334155" stroke-dasharray="3,3"/>
 <text x="68" y="90.0" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,monospace" font-size="11">25.4</text>
 <text x="18" y="211.0" transform="rotate(-90 18 211.0)" text-anchor="middle" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Factor / Scaled Count</text>
-<rect x="200.5" y="293.7" width="48.0" height="42.3" rx="3" fill="#38bdf8"/>
-<text x="224.5" y="287.7" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">4.30</text>
-<rect x="252.5" y="326.3" width="48.0" height="9.7" rx="3" fill="#34d399"/>
-<text x="276.5" y="320.3" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.99</text>
+<rect x="200.5" y="293.4" width="48.0" height="42.6" rx="3" fill="#38bdf8"/>
+<text x="224.5" y="287.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">4.33</text>
+<rect x="252.5" y="326.2" width="48.0" height="9.8" rx="3" fill="#34d399"/>
+<text x="276.5" y="320.2" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">1</text>
 <text x="250.5" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Space Amplification (x)</text>
 <rect x="545.5" y="124.1" width="48.0" height="211.9" rx="3" fill="#38bdf8"/>
 <text x="569.5" y="118.1" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">21.5</text>

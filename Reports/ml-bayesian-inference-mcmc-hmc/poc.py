@@ -120,14 +120,25 @@ def autocorrelation(xs: List[float], max_lag: int = 10) -> List[float]:
     return acfs
 
 
-def effective_sample_size(xs: List[float], max_lag: int = 40) -> float:
-    acfs = autocorrelation(xs, max_lag=max_lag)
+def effective_sample_size(xs: List[float]) -> float:
+    """ESS = n / tau, where tau sums the autocorrelation up to its first non-positive lag.
+
+    There is no fixed lag limit: a slowly mixing chain is still correlated at high lags,
+    and stopping early would report too many effective samples.
+    """
+    n = len(xs)
+    mean = sum(xs) / n
+    dev = [x - mean for x in xs]
+    var = sum(v * v for v in dev) / n
+    if var < 1e-12:
+        return 1.0  # the chain never moved
     tau = 1.0
-    for rho_k in acfs:
+    for lag in range(1, n):
+        rho_k = sum(dev[t] * dev[t + lag] for t in range(n - lag)) / (n - lag) / var
         if rho_k <= 0.0:
             break
         tau += 2.0 * rho_k
-    return round(len(xs) / tau, 1)
+    return round(n / tau, 1)
 
 
 def summarize_chain(samples: List[Tuple[float, float]], acc_pct: float) -> Dict[str, object]:
@@ -172,7 +183,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     hmc_acf = [max(0.0, v) for v in hmc_sum["acf_lags_1_to_8"]]  # type: ignore[index]
     line_chart(
         title="Posterior Sample Autocorrelation Decay (Lags 1 to 8)",
-        subtitle="RWMH remains >0.75 correlated at lag 8; HMC decorrelates immediately",
+        subtitle="RWMH remains >0.75 correlated at lag 8; HMC is below 0.05 from lag 4 on",
         x_labels=[f"Lag {k}" for k in range(1, 9)],
         series=[
             ("Random-Walk MH ACF", rw_acf),

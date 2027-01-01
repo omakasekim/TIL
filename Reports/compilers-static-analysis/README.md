@@ -24,8 +24,8 @@ flowchart TD
 ## 2. Proof-of-Concept & Verification
 
 ```bash
-python3 Graduate/03-compilers-static-analysis/poc.py
-python3 -W error -m unittest discover -s Graduate/03-compilers-static-analysis -v
+python3 Reports/compilers-static-analysis/poc.py
+python3 -W error -m unittest discover -s Reports/compilers-static-analysis -v
 ```
 
 ---

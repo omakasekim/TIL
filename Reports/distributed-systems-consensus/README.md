@@ -24,8 +24,8 @@ flowchart LR
 ## 2. Proof-of-Concept & Verification
 
 ```bash
-python3 Graduate/02-distributed-systems-consensus/poc.py
-python3 -W error -m unittest discover -s Graduate/02-distributed-systems-consensus -v
+python3 Reports/distributed-systems-consensus/poc.py
+python3 -W error -m unittest discover -s Reports/distributed-systems-consensus -v
 ```
 
 ---
@@ -36,7 +36,7 @@ python3 -W error -m unittest discover -s Graduate/02-distributed-systems-consens
 
 | Placement Strategy | Keys Remapped (%) | Load Std Dev (% of Mean) |
 | :--- | ---: | ---: |
-| Naive Modulo (`h % N`) | 88.94% | — |
+| Naive Modulo (`h % N`) | 88.94% | 2.84% |
 | Consistent Ring (1 vnode) | 12.84% | 65.56% |
 | Consistent Ring (16 vnodes) | 13.57% | 24.07% |
 | **Consistent Ring (128 vnodes)** | **12.08%** | **11.38%** |

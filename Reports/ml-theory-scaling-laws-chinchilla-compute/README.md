@@ -46,7 +46,8 @@ python3 -W error -m unittest discover -s Reports/ml-theory-scaling-laws-chinchil
 | `1e22` | `5.160` | `322.97` | `62.6` | `2.1386` | `2.1398` | `2.1791` | `1.57e-07` |
 | `1e23` | `14.598` | `1,141.68` | `78.2` | `2.0050` | `2.0052` | `2.0335` | `1.48e-07` |
 
-- **Asymmetry of IsoFLOP Bowls:** Over-parameterizing by $4\times$ (Kaplan regime) incurs a substantial `+0.0405` nat penalty at $10^{22}$ FLOPs (`2.1791` vs `2.1386`), whereas over-training a smaller model to $D/N = 100$ costs only `+0.0012` nats (`2.1398`) while reducing serving size by `20.9%` (`4.082B` vs `5.160B`).
+- **Shape of the IsoFLOP Bowl:** At $10^{22}$ FLOPs the penalty is nearly symmetric in $\log N$: a model of $4 N^*$ loses `+0.0405` nats (`2.1791` vs `2.1386`) and one of $N^*/4$ loses `+0.0429`; $2 N^*$ and $N^*/2$ lose `+0.0102` and `+0.0104`.
+- **Why Over-Training Is Cheap Here:** $D/N = 100$ costs only `+0.0012` nats (`2.1398`) because it is a small step from the optimum, $0.79 N^*$, where the bowl is flat. It still cuts serving size by `20.9%` (`4.082B` vs `5.160B`).
 
 ![IsoFLOP Loss Contours](charts/chinchilla_isoflop_curves.svg)
 

@@ -25,7 +25,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Evaluates `sgd`, `momentum`, `rmsprop`, and `adam` on an ill-conditioned quadratic bowl ($\kappa = 50$, 150 steps) and the non-convex 2D Rosenbrock banana valley ($f(x, y) = (1-x)^2 + 100(y-x^2)^2$, 1,500 steps).
+- [`poc.py`](poc.py): Evaluates `sgd`, `momentum`, `rmsprop`, and `adam` on an ill-conditioned quadratic bowl ($\kappa = 50$, 150 steps), and `sgd` and `adam` on the non-convex 2D Rosenbrock banana valley ($f(x, y) = (1-x)^2 + 100(y-x^2)^2$, 1,500 steps).
 - [`test_poc.py`](test_poc.py): Verifies Adam converges faster than SGD on the ill-conditioned bowl and reaches `< 1e-3` loss on the Rosenbrock valley.
 
 ```bash
@@ -45,6 +45,8 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/machine-lea
 | Momentum ($\eta = 0.015$) | 74 | 0.000016 | `(-0.0008, 0.0008)` |
 | RMSProp ($\eta = 0.15$) | **39** | 0.184068 | `(0.0945, -0.0848)` |
 | **Adam ($\eta = 0.25$)** | 73 | **0.000012** | `(-0.0004, -0.0007)` |
+
+The step count is the first time the loss drops below $10^{-3}$. RMSProp gets there first but does not stay: with a constant step size it keeps jumping across the steep axis and ends at a loss of 0.18. Adam and Momentum take about 74 steps and do settle; SGD needs 128.
 
 ### 3.2 Non-Convex Rosenbrock Valley (1,500 Steps)
 

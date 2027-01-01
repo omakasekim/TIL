@@ -133,7 +133,7 @@ class BPlusTreeIndex:
     def memory_bytes(self) -> int:
         # Internal levels store 8-byte keys + 8-byte child pointers (exclude base key array)
         internal_entries = sum(len(node) for lvl in self.levels[:-1] for node in lvl)
-        return internal_entries * 16 + len(self.levels[-1]) * 16
+        return internal_entries * 16
 
     def lookup(self, key: int) -> Tuple[int, int]:
         comps = 0
@@ -170,7 +170,9 @@ class BPlusTreeIndex:
 def generate_datasets(n: int = 8192, seed: int = 42) -> Dict[str, List[int]]:
     rng = random.Random(seed)
     uniform = sorted(set(rng.sample(range(1, n * 100), n)))
-    lognormal = sorted(set(int(math.exp(rng.gauss(10.0, 0.8))) for _ in range(n * 2)))[:n]
+    # Thin the distinct values at random: taking the n smallest would cut off the long upper tail
+    distinct = sorted(set(int(math.exp(rng.gauss(10.0, 0.8))) for _ in range(n * 2)))
+    lognormal = sorted(random.Random(seed + 1).sample(distinct, min(n, len(distinct))))
     clustered: List[int] = []
     for c in range(16):
         base = c * 1_000_000
@@ -224,7 +226,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Index Metadata Memory Footprint: 2-Stage RMI vs. B+Tree (8,192 Keys)",
-        subtitle="RMI stores 65 linear models (1.27 KiB) vs. B+Tree internal separator pages (~4.3 KiB)",
+        subtitle="RMI stores 65 linear models (1.27 KiB) vs. B+Tree internal separator pages (~4.1 KiB)",
         categories=cats,
         series=[("B+Tree Index (KiB)", bt_mem_kb), ("2-Stage RMI (KiB)", rmi_mem_kb)],
         y_label="Index Size (KiB)",
@@ -233,7 +235,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Average Key Comparisons per Point Lookup: RMI vs. B+Tree",
-        subtitle="500 exact lookups per distribution: RMI shines on smooth CDFs; clustered gaps widen error bounds",
+        subtitle="500 exact lookups per distribution: RMI shines on smooth CDFs; long tails and cluster gaps widen error bounds",
         categories=cats,
         series=[("B+Tree (Fanout=32)", bt_comps), ("2-Stage RMI (64 Leaves)", rmi_comps)],
         y_label="Avg Key Comparisons",

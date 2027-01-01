@@ -56,6 +56,29 @@ class TestWeakMemoryModels(unittest.TestCase):
         self.assertFalse(poc.has_outcome(tso_out, weak))
         self.assertTrue(poc.has_outcome(arm_out, weak))
 
+    def test_same_address_stores_are_never_seen_in_reverse(self) -> None:
+        # CoRR: once a thread reads the newer store, it cannot read the older one again.
+        prog = (
+            (poc.Inst("ST", "x", 1), poc.Inst("ST", "x", 2)),
+            (poc.Inst("LD", "x", reg="r0"), poc.Inst("LD", "x", reg="r1")),
+        )
+        for explore in (poc.explore_sc, poc.explore_tso, poc.explore_arm_relaxed):
+            outcomes, _ = explore(prog)
+            self.assertFalse(poc.has_outcome(outcomes, {"r0": 2, "r1": 1}), explore.__name__)
+            self.assertEqual(len(outcomes), 6, explore.__name__)
+
+    def test_two_readers_agree_on_the_order_of_two_writers(self) -> None:
+        prog = (
+            (poc.Inst("ST", "x", 1),),
+            (poc.Inst("ST", "x", 2),),
+            (poc.Inst("LD", "x", reg="r0"), poc.Inst("LD", "x", reg="r1")),
+            (poc.Inst("LD", "x", reg="r2"), poc.Inst("LD", "x", reg="r3")),
+        )
+        for explore in (poc.explore_sc, poc.explore_tso, poc.explore_arm_relaxed):
+            outcomes, _ = explore(prog)
+            weak = {"r0": 1, "r1": 2, "r2": 2, "r3": 1}
+            self.assertFalse(poc.has_outcome(outcomes, weak), explore.__name__)
+
 
 if __name__ == "__main__":
     unittest.main()

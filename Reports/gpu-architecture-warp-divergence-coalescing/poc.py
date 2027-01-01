@@ -10,7 +10,7 @@ Implements:
    - Coalesced SoA (stride = 1 -> 1 transaction, 100% bus utilization),
    - Unaligned offset (stride = 1, offset = 16 -> 2 transactions),
    - AoS struct-of-4-floats (stride = 4 -> 4 transactions),
-   - Strided (stride = 8, 16, 32 -> up to 32 serialized transactions),
+   - Strided (stride = 8, 32 -> up to 32 serialized transactions),
    - Random gather.
 """
 
@@ -114,7 +114,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Global Memory Coalescing: 128B Transactions & Bus Utilization",
-        subtitle="SoA stride-1 hits 1 transaction (100% bus efficiency); stride-32/random causes 32x amplification",
+        subtitle="SoA stride-1 hits 1 transaction (100% bus efficiency); stride-32 needs 32, random gather 29",
         categories=[c[0] for c in mem_cases],
         series=[
             ("128B Cache-Line Txns", [mem_results[c[0]]["transactions"] for c in mem_cases]),

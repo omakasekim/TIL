@@ -32,14 +32,18 @@ python3 -W error -m unittest discover -s Reports/ml-systems-distributed-moe-expe
 
 ## 3. Benchmark Results & Visual Analysis
 
+This is a simulation with a cost model (`1.4 us` per token on an expert, `180 us` plus `0.22 us` per token for each All-to-All). No router is trained: the aux-balanced rows assume that training with $\mathcal{L}_{\text{aux}}$ shrinks the router's bias by 85%.
+
+Imbalance and $\mathcal{L}_{\text{aux}}$ describe what the router asks for, before the capacity limit. With top-2 of 8 experts the worst possible imbalance is `4x`. The step times include the limit, here `CF = 3.0`, which is why the unbalanced step stays at about `5.05 ms`.
+
 ### 3.1 Straggler Load Imbalance & Step Latency vs. Routing Skew ($T = 4,096$, Top-2, $E = 8$)
 
 | Routing Skew ($\alpha$) | Unbalanced Imbalance | Aux-Balanced Imbalance | Unbalanced Step (ms) | Aux-Balanced Step (ms) | Unbalanced $\mathcal{L}_{\text{aux}}$ | Aux-Balanced $\mathcal{L}_{\text{aux}}$ |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `0.0` | `1.048x` | `1.048x` | `2.256` | `2.256` | `1.000` | `1.000` |
-| `0.5` | `3.000x` | `1.374x` | `5.054` | `2.724` | `1.508` | `1.012` |
-| `1.0` | `3.000x` | `1.720x` | `5.054` | `3.219` | `2.213` | `1.048` |
-| `1.5` | `3.000x` | `2.095x` | `5.056` | `3.756` | `2.730` | `1.113` |
+| `0.5` | `3.298x` | `1.374x` | `5.054` | `2.724` | `1.606` | `1.012` |
+| `1.0` | `3.970x` | `1.720x` | `5.054` | `3.219` | `2.799` | `1.048` |
+| `1.5` | `3.999x` | `2.095x` | `5.056` | `3.756` | `3.550` | `1.113` |
 
 ### 3.2 Token Drop Rate (%) vs. Expert Capacity Factor ($\alpha = 1.2$)
 

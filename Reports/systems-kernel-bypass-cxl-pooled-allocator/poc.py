@@ -263,7 +263,7 @@ def run_benchmark() -> Dict[str, object]:
     charts_dir = Path(__file__).parent / "charts"
     line_chart(
         title="Effective Memory Access Latency vs. Local DRAM Ratio",
-        subtitle="Kernel-Bypass CXL.mem + Epoch Tiering vs. Kernel Page-Fault Migration (6,000 Zipf accesses)",
+        subtitle="Kernel-Bypass CXL.mem + Epoch Tiering vs. Kernel Page-Fault Migration (6,000 hot/cold accesses)",
         x_labels=[f"{r['local_dram_pct']}%" for r in latency_rows],
         series=[
             ("Kernel Fault Migration (ns)", [float(r["kernel_avg_ns"]) for r in latency_rows]),

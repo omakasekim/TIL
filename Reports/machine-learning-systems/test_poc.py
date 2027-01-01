@@ -36,6 +36,14 @@ class TestGraduateMLSystems(unittest.TestCase):
         self.assertGreater(res["sqnr_db"], 35.0)
         self.assertGreater(res["compression_x"], 3.9)
 
+    def test_backward_on_a_deep_graph(self) -> None:
+        x = poc.Value(0.5)
+        total = poc.Value(0.0)
+        for _ in range(3000):
+            total = total + x * x
+        total.backward()
+        self.assertAlmostEqual(x.grad, 3000 * 2 * 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

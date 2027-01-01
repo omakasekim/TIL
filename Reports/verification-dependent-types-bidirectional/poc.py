@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Dict, List, Tuple, Union
 
@@ -192,6 +192,13 @@ class DepTypeError(Exception):
     """Raised on bidirectional type-checking or conversion failure."""
 
 
+def _mentions(term: Term, name: str) -> bool:
+    """True iff the quoted term mentions variable `name` (quoted names are unique per level)."""
+    if isinstance(term, Var):
+        return term.name == name
+    return any(_mentions(getattr(term, f.name), name) for f in fields(term) if f.name != "param")
+
+
 class DepTypeChecker:
     def __init__(self) -> None:
         self.eval_steps = 0
@@ -287,8 +294,12 @@ class DepTypeChecker:
             v_var = VNeutral(NVar(lvl))
             return Pi(f"v{lvl}", self.quote(lvl, val.dom), self.quote(lvl + 1, self.apply_closure(val.cod, v_var)))
         if isinstance(val, VLam):
-            v_var = VNeutral(NVar(lvl))
-            return Lam(f"v{lvl}", self.quote(lvl + 1, self.apply_closure(val.clos, v_var)))
+            name = f"v{lvl}"
+            body = self.quote(lvl + 1, self.apply_closure(val.clos, VNeutral(NVar(lvl))))
+            # Eta: \v. f v is read back as f when f does not mention v
+            if isinstance(body, App) and body.arg == Var(name) and not _mentions(body.fn, name):
+                return body.fn
+            return Lam(name, body)
         if isinstance(val, VEq):
             return Eq(self.quote(lvl, val.ty), self.quote(lvl, val.lhs), self.quote(lvl, val.rhs))
         if isinstance(val, VRefl):
@@ -378,9 +389,10 @@ class DepTypeChecker:
             m_val = self.eval_term(term.motive, env)
             self.check(ctx, env, lvl, term.base, self.v_app(m_val, VZero()))
             # step : Pi (k : Nat). motive k -> motive (Succ k)
+            # The motive enters as a value, so its own variables k and ih cannot be captured.
             step_ty = self.eval_term(
-                Pi("k", Nat(), Pi("ih", App(term.motive, Var("k")), App(term.motive, Succ(Var("k"))))),
-                env,
+                Pi("k", Nat(), Pi("ih", App(Var("motive"), Var("k")), App(Var("motive"), Succ(Var("k"))))),
+                {"motive": m_val},
             )
             self.check(ctx, env, lvl, term.step, step_ty)
             self.check(ctx, env, lvl, term.target, VNat())

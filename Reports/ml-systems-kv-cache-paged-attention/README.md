@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements a `PagedKVManager` with block allocation (`block_size = 16`), reference-counted Copy-on-Write prefix forking (`fork_sequence_cow`), and a benchmark comparing contiguous pre-allocation against PagedAttention under a 32,768-token HBM budget (`max_seq_len = 2,048`) plus parallel-sampling CoW sharing across $n \in \{1, 2, 4, 8\}$.
+- [`poc.py`](poc.py): Implements a `PagedKVManager` with block allocation (`block_size = 16`), reference-counted Copy-on-Write prefix forking (`fork_sequence_cow`), writes that copy a shared tail block (`append_tokens`), release of finished sequences (`free_sequence`), and a benchmark comparing contiguous pre-allocation against PagedAttention under a 32,768-token HBM budget (`max_seq_len = 2,048`) plus parallel-sampling CoW sharing across $n \in \{1, 2, 4, 8\}$.
 - [`test_poc.py`](test_poc.py): Verifies that PagedAttention reduces HBM waste from `> 70%` to `< 5%`, expands concurrent batch size by `> 4×`, and shares physical prompt blocks via CoW without duplication.
 
 ```bash

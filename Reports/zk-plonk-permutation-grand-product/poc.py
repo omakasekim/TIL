@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """PhD Year 2: PLONK Arithmetization & Permutation Grand-Product Argument.
 
-Implements a complete PLONKish constraint system over a 2-adic prime field F_P:
+Implements a PLONKish constraint system over a 2-adic prime field F_P:
 - Multiplicative evaluation domain H = {1, omega, ..., omega^{n-1}}
 - PLONK gate equation: qL*a + qR*b + qO*c + qM*a*b + qC = 0
 - Copy-constraint permutation sigma across 3 wire columns using cosets H, k1*H, k2*H
 - Grand-product accumulator Z(omega^i) verifying wire equality cycles via
   Z(omega^0) = 1 and Z(omega^n) = 1 under Fiat-Shamir challenges (beta, gamma)
-- Quotient check on the vanishing polynomial Z_H(X) = X^n - 1
+- Row-by-row verifier that reads the witness: polynomial commitments and the quotient
+  by Z_H(X) = X^n - 1, which make the full protocol succinct, are not modelled
 """
 
 from __future__ import annotations
@@ -29,8 +30,10 @@ from scripts.svg_charts import bar_chart, line_chart
 # 2-adic prime: P = 7 * 2^20 + 1 = 7_340_033 (primitive root g = 3)
 P = 7_340_033
 PRIMITIVE_ROOT = 3
-K1 = 5  # Quadratic non-residue / distinct coset shift for wire b
-K2 = 7  # Distinct coset shift for wire c
+# H, K1*H and K2*H must be disjoint for every domain up to n = 2^20, which means that none of
+# K1, K2 and K2/K1 is a 2^20-th root of unity (5 is one, and so is 7/3).
+K1 = 4  # coset shift for wire b
+K2 = 7  # coset shift for wire c
 
 
 def inv_mod(x: int) -> int:

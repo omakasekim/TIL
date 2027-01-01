@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import random
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -34,6 +35,22 @@ class TestMambaParallelScan(unittest.TestCase):
         last = res["benchmarks"][-1]
         self.assertEqual(last["seq_len"], 1024)
         self.assertGreater(last["speedup_vs_attn"], 5.0)
+
+    def test_mamba_time_includes_the_discretization(self) -> None:
+        real = poc.selective_ssm_discretize
+
+        def slow(*args: object) -> object:
+            time.sleep(0.01)
+            return real(*args)
+
+        poc.selective_ssm_discretize = slow
+        try:
+            rows = poc.run_benchmarks()["benchmarks"]
+        finally:
+            poc.selective_ssm_discretize = real
+        for row in rows:
+            self.assertGreaterEqual(row["ssm_seq_ms"], 10.0)
+            self.assertGreaterEqual(row["ssm_scan_ms"], 10.0)
 
 
 if __name__ == "__main__":

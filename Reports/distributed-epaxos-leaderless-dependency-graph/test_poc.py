@@ -34,5 +34,20 @@ class TestEPaxos(unittest.TestCase):
         self.assertLess(r50["fast_path_pct"], r0["fast_path_pct"])
 
 
+    def test_long_dependency_chain_on_a_hot_key(self) -> None:
+        # Command i depends on command i-1; the newest one is visited first
+        n = 5000
+        chain = {}
+        for i in range(n):
+            cid = (0, n - i)
+            chain[cid] = poc.CommandInstance(cid, "hot", seq=i + 1, deps={(0, n - i + 1)} if i else set())
+        self.assertEqual(poc.execute_dependency_graph(chain), [(0, n - i) for i in range(n)])
+
+    def test_slow_path_only_with_a_command_to_race_against(self) -> None:
+        # With this seed only the first command on the hot key draws a race, and nothing came before it
+        res = poc.simulate_workload(0.05, n_cmds=20, seed=1)
+        self.assertEqual(res["fast_path_pct"], 100.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -41,5 +41,16 @@ class TestContainerIsolation(unittest.TestCase):
         self.assertEqual(f.check("mount"), "ERRNO_EPERM")
 
 
+    def test_cpu_quota_is_shared_by_all_requests_in_one_period(self) -> None:
+        cg = poc.CgroupV2("web", cpu_quota_ms=60)
+        self.assertEqual(cg.try_consume_cpu(40), (40, False))
+        self.assertEqual(cg.try_consume_cpu(40), (20, True))
+        self.assertEqual(cg.try_consume_cpu(5), (0, True))
+        self.assertEqual(cg.throttled_periods, 1)
+        cg.start_period()
+        self.assertEqual(cg.try_consume_cpu(40), (40, False))
+        self.assertEqual(cg.cpu_used_ms, 100)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -42,6 +42,11 @@ class TestPlonkPermutation(unittest.TestCase):
         self.assertNotEqual(proof.z_wrap, 1)  # Permutation grand product catches broken copy!
         self.assertFalse(poc.plonk_verify(circuit, wit, proof))
 
+    def test_wire_cosets_are_disjoint_for_every_domain_size(self) -> None:
+        # k*H = H for the domain of size n exactly when k^n = 1; 2^20 is the largest domain
+        for shift in (poc.K1, poc.K2, poc.K2 * poc.inv_mod(poc.K1)):
+            self.assertNotEqual(pow(shift, 1 << 20, poc.P), 1)
+
     def test_gate_violation_rejected(self) -> None:
         circuit, wit = poc.build_fibonacci_circuit(8)
         wit.c[7] = (wit.c[7] + 1) % poc.P

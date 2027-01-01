@@ -6,7 +6,7 @@ Implements:
    and Karger-Stein Recursive Contraction (branching at n/sqrt(2) boosting success to Omega(1/log n))
    on a barbell graph of two K_8 cliques joined by a unique min-cut of size 3.
 2. Johnson-Lindenstrauss (JL) Random Projection using i.i.d. +/- 1/sqrt(k) Rademacher
-   matrices projecting 50 vectors in R^160 down to k in {10, 20, 40, 80, 120}, measuring
+   matrices projecting 40 vectors in R^160 down to k in {10, 20, 40, 80, 120}, measuring
    mean and max pairwise Euclidean distance distortion vs. projection dimension k.
 """
 

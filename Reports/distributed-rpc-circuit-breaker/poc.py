@@ -44,6 +44,7 @@ class CircuitBreaker:
     state: CBState = CBState.CLOSED
     opened_at: int = -1
     probes_ok: int = 0
+    probes_sent: int = 0
     history: Deque[bool] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -57,10 +58,14 @@ class CircuitBreaker:
             if tick - self.opened_at >= self.cooldown_ticks:
                 self.state = CBState.HALF_OPEN
                 self.probes_ok = 0
+                self.probes_sent = 1
                 return True
             return False
-        # HALF_OPEN: allow limited probes
-        return True
+        # HALF_OPEN: admit at most `half_open_probes` calls until their results are recorded
+        if self.probes_sent < self.half_open_probes:
+            self.probes_sent += 1
+            return True
+        return False
 
     def record(self, ok: bool, tick: int) -> None:
         if self.state == CBState.HALF_OPEN:
@@ -171,6 +176,7 @@ def simulate_rpc(policy: str, ticks: int = 100, base_rps: int = 12, seed: int = 
         "failed": failed,
         "shed_fast": shed_fast,
         "backend_calls": total_backend_calls,
+        "outage_backend_calls": int(sum(backend_load_series[30:55])),
         "goodput_pct": round(goodput_pct, 2),
         "p50_ms": round(p50, 2),
         "p95_ms": round(p95, 2),

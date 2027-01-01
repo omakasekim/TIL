@@ -9,6 +9,8 @@ Simulates:
 2. NVMe ZNS SSD (Sequential-Write-Only Zones + Zone Append + Zone Reset):
    host-managed log-structured placement aligns data lifetimes to zones,
    achieving WAF = 1.00 and eliminating device-side GC tail-latency spikes.
+3. The same random overwrites on ZNS through a host-side log: the drive still never
+   copies data, but the host must move live pages before it resets a zone.
 """
 
 from __future__ import annotations
@@ -154,6 +156,53 @@ class ZNSDrive:
         return self.flash_writes / max(self.host_writes, 1)
 
 
+class HostLogOnZNS:
+    """Log-structured host store on a ZNS drive, for updates whose lifetimes do not match zones.
+
+    Live pages must be appended elsewhere before their zone may be reset, so the copying
+    that an FTL does inside the drive is done here by the host.
+    """
+
+    def __init__(self, num_zones: int, pages_per_zone: int) -> None:
+        self.drive = ZNSDrive(num_zones, pages_per_zone)
+        self.location: Dict[int, tuple[int, int]] = {}
+        self.live: List[Dict[int, int]] = [{} for _ in range(num_zones)]  # zone -> {page: key}
+        self.active = 0
+        self.empty: List[int] = list(range(1, num_zones))
+        self.user_writes = 0
+
+    def _append(self, key: int) -> None:
+        if self.drive.write_ptrs[self.active] >= self.drive.pages_per_zone:
+            self.active = self.empty.pop(0)
+        if key in self.location:
+            old_zone, old_page = self.location[key]
+            self.live[old_zone].pop(old_page)
+        page = self.drive.zone_append(self.active, key)
+        self.live[self.active][page] = key
+        self.location[key] = (self.active, page)
+
+    def write(self, key: int) -> None:
+        self.user_writes += 1
+        self._append(key)
+        while len(self.empty) < 2:  # one zone to clean into, one in reserve
+            full = [
+                z
+                for z, wp in enumerate(self.drive.write_ptrs)
+                if z != self.active and wp >= self.drive.pages_per_zone
+            ]
+            victim = min(full, key=lambda z: len(self.live[z]))
+            if len(self.live[victim]) >= self.drive.pages_per_zone:
+                raise RuntimeError("No space: every full zone holds only live pages")
+            for moved in list(self.live[victim].values()):
+                self._append(moved)
+            self.drive.zone_reset(victim)
+            self.empty.append(victim)
+
+    def read_all(self) -> Dict[int, int]:
+        """Key stored at each recorded location, for checking that no live page was lost."""
+        return {key: self.drive.zone_data[z][page] for key, (z, page) in self.location.items()}
+
+
 def percentile(values: List[float], pct: float) -> float:
     if not values:
         return 0.0
@@ -176,10 +225,11 @@ def run_utilization_experiment(utilization: float, seed: int = 42) -> Dict[str, 
     ftl.latencies_us.clear()
     ftl.host_writes = 0
     ftl.flash_writes = 0
-    for _ in range(4000):
-        ftl.write(rng.randrange(logical_pages))
+    overwrites = [rng.randrange(logical_pages) for _ in range(4000)]
+    for lba in overwrites:
+        ftl.write(lba)
 
-    # 2. ZNS SSD: host writes sequentially into active zones and resets expired zones
+    # 2. ZNS SSD, zone-aligned lifetimes: a whole zone has expired by the time it is reset
     zns = ZNSDrive(num_zones=num_blocks, pages_per_zone=pages_per_block)
     active_zone = 0
     for step in range(4000):
@@ -189,10 +239,21 @@ def run_utilization_experiment(utilization: float, seed: int = 42) -> Dict[str, 
                 zns.zone_reset(active_zone)
         zns.zone_append(active_zone, step)
 
+    # 3. ZNS SSD, the FTL's own random overwrites: the host cleans zones itself
+    host = HostLogOnZNS(num_zones=num_blocks, pages_per_zone=pages_per_block)
+    for lba in range(logical_pages):
+        host.write(lba)
+    host.user_writes = 0
+    host.drive.flash_writes = 0
+    for lba in overwrites:
+        host.write(lba)
+    assert host.read_all() == {lba: lba for lba in range(logical_pages)}
+
     return {
         "utilization_pct": round(utilization * 100.0, 1),
         "ftl_waf": round(ftl.waf, 2),
         "zns_waf": round(zns.waf, 2),
+        "zns_host_cleaning_waf": round(host.drive.flash_writes / host.user_writes, 2),
         "ftl_p99_us": round(percentile(ftl.latencies_us, 99.0), 1),
         "zns_p99_us": round(percentile(zns.latencies_us, 99.0), 1),
         "ftl_erases": float(ftl.erases),
@@ -208,11 +269,12 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Write Amplification Factor (WAF): Conventional FTL vs. NVMe ZNS",
-        subtitle="4,000 random updates on 40-block SSD (32 pages/block): FTL GC spikes vs. ZNS constant 1.00x",
+        subtitle="4,000 updates on 40 blocks: ZNS stays at 1.00x only when whole zones expire together",
         x_labels=[f"{int(r['utilization_pct'])}%" for r in results],
         series=[
             ("Conventional FTL (Greedy GC)", [r["ftl_waf"] for r in results]),
-            ("NVMe ZNS (Sequential Append)", [r["zns_waf"] for r in results]),
+            ("ZNS, Zone-Aligned Lifetimes", [r["zns_waf"] for r in results]),
+            ("ZNS, Random Overwrites (Host Cleaning)", [r["zns_host_cleaning_waf"] for r in results]),
         ],
         y_label="Write Amplification Factor (x)",
         out_path=out_dir / "zns_vs_ftl_waf.svg",

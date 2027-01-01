@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Proof-Carrying Code (PCC): VCGen, Proof Certificates & Tiny Trusted Checker.
+"""Proof-Carrying Code (PCC): Proof Certificates & Tiny Trusted Checker.
 
 Implements:
-1. A minimal typed register bytecode language with safe array loads/stores
-   (LOAD arr, idx -> requires 0 <= idx < len(arr)), arithmetic, and bounded loops.
-2. Verification Condition Generator (VCGen) via backward weakest-precondition
-   transformation over linear interval invariants [lo, hi].
-3. Untrusted Automated Prover: synthesizes explicit, checkable proof-certificate
-   derivation trees (IntervalRule, AddRule, SubRule, BoundsRule, ConseqRule)
-   justifying every memory access is within bounds.
+1. A minimal straight-line register bytecode with safe array loads/stores
+   (LOAD arr, idx -> requires 0 <= idx < len(arr)), constants, offsets and masks.
+2. One verification condition per memory access: the interval [lo, hi] of the index
+   register at that program point lies inside the array.
+3. Untrusted Automated Prover: a forward interval analysis that emits explicit,
+   checkable derivation trees (AXIOM_PARAM, AXIOM_CONST, RULE_ADD, RULE_MASK,
+   RULE_BOUNDS_OK) justifying every memory access.
 4. Tiny Trusted Proof Checker (TCB): mechanically validates each certificate
-   rule in O(|cert|) linear time without trusting the compiler or prover,
-   and rejects any forged/unsound proof certificate or tampered bytecode.
+   rule in O(|code| + |cert|) time without trusting the compiler or prover. Each rule
+   must cite the definition that reaches the point where its value is used.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def prover_generate_certificate(
     preconditions: Dict[str, Interval],
     array_len: int,
 ) -> Tuple[List[ProofNode], float]:
-    """Untrusted prover: performs abstract interpretation + backtracking search
+    """Untrusted prover: performs a forward interval analysis
     to synthesize explicit ProofNode certificates for every LOAD/STORE instruction.
     """
     t0 = time.perf_counter()
@@ -73,20 +73,25 @@ def prover_generate_certificate(
     }
     obligations: List[ProofNode] = []
 
+    def source_proof(pc: int, var: str) -> ProofNode:
+        if var not in env:
+            raise ValueError(f"No known interval for {var} at pc={pc}")
+        return env[var]
+
     for pc, ins in enumerate(program):
         if ins.op == "CONST":
             env[ins.dst] = ProofNode("AXIOM_CONST", ins.dst, Interval(ins.imm, ins.imm), note=f"pc={pc}")
         elif ins.op == "ADD_CONST":
-            parent = env[ins.src]
+            parent = source_proof(pc, ins.src)
             iv = Interval(parent.interval.lo + ins.imm, parent.interval.hi + ins.imm)
             env[ins.dst] = ProofNode("RULE_ADD", ins.dst, iv, children=(parent,), note=f"pc={pc}:+{ins.imm}")
         elif ins.op == "CLAMP_MASK":
             # Bitwise AND with (2^k - 1) guarantees result in [0, mask]
-            parent = env[ins.src]
+            parent = source_proof(pc, ins.src)
             iv = Interval(0, ins.imm)
             env[ins.dst] = ProofNode("RULE_MASK", ins.dst, iv, children=(parent,), note=f"pc={pc}:&{ins.imm}")
         elif ins.op in ("LOAD", "STORE"):
-            idx_proof = env[ins.src]
+            idx_proof = source_proof(pc, ins.src)
             if not (0 <= idx_proof.interval.lo and idx_proof.interval.hi < array_len):
                 raise ValueError(
                     f"Cannot prove memory safety at pc={pc}: {ins.src} in {idx_proof.interval} vs [0, {array_len - 1}]"
@@ -100,6 +105,8 @@ def prover_generate_certificate(
                     note=f"pc={pc}:len={array_len}",
                 )
             )
+            if ins.op == "LOAD":
+                env.pop(ins.dst, None)  # array contents are unknown, so dst has no interval
         else:
             raise ValueError(f"Unknown op {ins.op}")
 
@@ -107,58 +114,46 @@ def prover_generate_certificate(
     return obligations, prover_ms
 
 
+PARAM = -1  # definition site of a register that still holds its precondition value
+
+
+def _reaching_definitions(program: Sequence[Instr]) -> List[int]:
+    """For each pc, the pc that last wrote the instruction's source register (or PARAM)."""
+    last_write: Dict[str, int] = {}
+    reaching: List[int] = []
+    for pc, ins in enumerate(program):
+        reaching.append(last_write.get(ins.src, PARAM))
+        if ins.op != "STORE":  # STORE writes the array and only reads its dst register
+            last_write[ins.dst] = pc
+    return reaching
+
+
 def _check_node(
     node: ProofNode,
+    def_pc: int,
     preconditions: Dict[str, Interval],
     program: Sequence[Instr],
-    array_len: int,
+    reaching: Sequence[int],
 ) -> bool:
-    """Tiny Trusted Computing Base (TCB) proof checker (~35 lines)."""
-    if node.rule == "AXIOM_PARAM":
-        return node.var in preconditions and preconditions[node.var] == node.interval
+    """Trusted rule checker: `node` must derive the interval of `node.var` as written at `def_pc`."""
+    if def_pc == PARAM:
+        return node.rule == "AXIOM_PARAM" and preconditions.get(node.var) == node.interval
+    ins = program[def_pc]
+    if ins.dst != node.var or node.note.split(":")[0] != f"pc={def_pc}":
+        return False
     if node.rule == "AXIOM_CONST":
-        pc = int(node.note.split("=")[1])
-        ins = program[pc]
-        return ins.op == "CONST" and ins.dst == node.var and node.interval == Interval(ins.imm, ins.imm)
+        return ins.op == "CONST" and node.interval == Interval(ins.imm, ins.imm)
+    if node.rule not in ("RULE_ADD", "RULE_MASK") or len(node.children) != 1:
+        return False
+    ch = node.children[0]
+    if ch.var != ins.src or not _check_node(ch, reaching[def_pc], preconditions, program, reaching):
+        return False
     if node.rule == "RULE_ADD":
-        if len(node.children) != 1:
-            return False
-        pc = int(node.note.split(":")[0].split("=")[1])
-        ins = program[pc]
-        ch = node.children[0]
-        if not _check_node(ch, preconditions, program, array_len):
-            return False
         expected = Interval(ch.interval.lo + ins.imm, ch.interval.hi + ins.imm)
-        return ins.op == "ADD_CONST" and ins.src == ch.var and ins.dst == node.var and node.interval == expected
-    if node.rule == "RULE_MASK":
-        if len(node.children) != 1:
-            return False
-        pc = int(node.note.split(":")[0].split("=")[1])
-        ins = program[pc]
-        ch = node.children[0]
-        if not _check_node(ch, preconditions, program, array_len):
-            return False
-        # Mask must be non-negative 2^k - 1
-        valid_mask = ins.imm >= 0 and ((ins.imm + 1) & ins.imm) == 0
-        return (
-            ins.op == "CLAMP_MASK"
-            and valid_mask
-            and ins.src == ch.var
-            and ins.dst == node.var
-            and node.interval == Interval(0, ins.imm)
-        )
-    if node.rule == "RULE_BOUNDS_OK":
-        if len(node.children) != 1:
-            return False
-        ch = node.children[0]
-        if not _check_node(ch, preconditions, program, array_len):
-            return False
-        return (
-            node.interval == ch.interval
-            and 0 <= node.interval.lo
-            and node.interval.hi < array_len
-        )
-    return False
+        return ins.op == "ADD_CONST" and node.interval == expected
+    # Mask must be non-negative 2^k - 1
+    valid_mask = ins.imm >= 0 and ((ins.imm + 1) & ins.imm) == 0
+    return ins.op == "CLAMP_MASK" and valid_mask and node.interval == Interval(0, ins.imm)
 
 
 def trusted_check_certificate(
@@ -172,11 +167,18 @@ def trusted_check_certificate(
     mem_pcs = [pc for pc, ins in enumerate(program) if ins.op in ("LOAD", "STORE")]
     if len(certificates) != len(mem_pcs):
         return False, (time.perf_counter() - t0) * 1000.0
+    reaching = _reaching_definitions(program)
     for pc, cert in zip(mem_pcs, certificates):
-        expected_prefix = f"pc={pc}:len={array_len}"
-        if cert.note != expected_prefix or cert.var != program[pc].src:
-            return False, (time.perf_counter() - t0) * 1000.0
-        if not _check_node(cert, preconditions, program, array_len):
+        idx = cert.children[0] if len(cert.children) == 1 else None
+        if (
+            idx is None
+            or cert.rule != "RULE_BOUNDS_OK"
+            or cert.note != f"pc={pc}:len={array_len}"
+            or not cert.var == idx.var == program[pc].src
+            or cert.interval != idx.interval
+            or not 0 <= cert.interval.lo <= cert.interval.hi < array_len
+            or not _check_node(idx, reaching[pc], preconditions, program, reaching)
+        ):
             return False, (time.perf_counter() - t0) * 1000.0
     return True, (time.perf_counter() - t0) * 1000.0
 
@@ -211,7 +213,7 @@ def run_benchmarks() -> Dict[str, object]:
         ok, checker_ms = trusted_check_certificate(prog, pre, array_len=256, certificates=certs)
         assert ok
         nodes = count_cert_nodes(certs)
-        # Estimate serialized certificate bytes (~24B per derivation node)
+        # Estimated, not serialized: 24 bytes per derivation node
         cert_bytes = nodes * 24
         rows.append(
             {
@@ -242,10 +244,10 @@ def run_benchmarks() -> Dict[str, object]:
     charts_dir = Path(__file__).parent / "charts"
     bar_chart(
         title="Proof-Carrying Code: Certificate Size Scaling",
-        subtitle="Explicit Hoare-style derivation trees grow linearly with memory operations",
+        subtitle="Derivation nodes at an estimated 24 bytes each grow linearly with memory operations",
         labels=[f"{r['instrs']} ins" for r in rows],
         values=[r["cert_bytes"] for r in rows],
-        y_label="Certificate Size (Bytes)",
+        y_label="Estimated Certificate Size (Bytes)",
         out_path=charts_dir / "pcc_certificate_size.svg",
     )
     grouped_bar_chart(

@@ -6,7 +6,7 @@
 
 Scaling Transformer context lengths to $128\text{K}$–$1\text{M}+$ tokens exceeds single-GPU HBM capacity even with FlashAttention. **Ring Attention** partitions the sequence dimension $L$ across $P$ accelerators arranged in a logical ring, overlapping key-value block communication with blockwise attention compute:
 
-- **Exact Online Log-Sum-Exp (LSE) Softmax Across Devices:** Each device $r \in \{0,\dots,P-1\}$ holds only its local query shard $Q_r$ of length $B = L/P$ and circulates $(K_j, V_j)$ blocks clockwise around the ring for $P$ rounds. Running max $m_i$, denominator $l_i$, and output accumulator $O_i$ are rescaled online via $\alpha = \exp(m_{\text{old}} - m_{\text{new}})$, producing exact bit-level agreement with monolithic full-sequence causal attention without ever materializing an $L \times L$ attention matrix.
+- **Exact Online Log-Sum-Exp (LSE) Softmax Across Devices:** Each device $r \in \{0,\dots,P-1\}$ holds only its local query shard $Q_r$ of length $B = L/P$ and circulates $(K_j, V_j)$ blocks clockwise around the ring for $P$ rounds. Running max $m_i$, denominator $l_i$, and output accumulator $O_i$ are rescaled online via $\alpha = \exp(m_{\text{old}} - m_{\text{new}})$, agreeing with monolithic full-sequence causal attention to machine precision without ever materializing an $L \times L$ attention matrix.
 - **Causal Block Skipping:** Any circulating KV block whose token indices lie strictly in the future of $Q_r$ is skipped immediately without computing $QK^\top$.
 - **Compute-Communication Overlap Roofline:** Because blockwise attention compute scales quadratically as $O(B^2 d)$ while KV ring transfer scales linearly as $O(B d)$, sufficiently large block sizes ($B \ge 1024$ on 300 TFLOPS / 400 GB/s interconnects) completely hide ring communication latency behind compute.
 
@@ -44,7 +44,7 @@ python3 -W error -m unittest discover -s Reports/ml-systems-ring-attention-conte
 
 | Block Size $B$ | Block Compute (ms) | KV Transfer (ms) | Non-Overlapped (ms) | Overlapped Ring (ms) | Comm Hidden |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| 512 | 0.0143 | 0.0210 | 0.0353 | 0.0210 | 68.1% |
+| 512 | 0.0143 | 0.0210 | 0.0353 | 0.0210 | 68.3% |
 | 1,024 | 0.0573 | 0.0419 | 0.0992 | **0.0573** | **100.0%** |
 | 2,048 | 0.2291 | 0.0839 | 0.3130 | **0.2291** | **100.0%** |
 | 4,096 | 0.9163 | 0.1678 | 1.0841 | **0.9163** | **100.0%** |

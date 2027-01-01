@@ -24,7 +24,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements `ContainerNamespace` (PID translation + path-traversal blocking), `CgroupV2` (CFS `cpu.max` bandwidth throttling + `memory.high`/`memory.max` OOM enforcement), and `SeccompBPFFilter`, benchmarking a latency-sensitive Web tenant (`45 ms` SLA) co-located with a `95 ms` noisy-neighbor Batch container.
+- [`poc.py`](poc.py): Implements `ContainerNamespace` (PID translation + path-traversal blocking), `CgroupV2` (CFS `cpu.max` bandwidth throttling + `memory.high`/`memory.max` OOM enforcement), and `SeccompBPFFilter`, simulating a latency-sensitive Web tenant (`45 ms` SLA) co-located with a `95 ms` noisy-neighbor Batch container.
 - [`test_poc.py`](test_poc.py): Verifies PID/mount isolation, cgroups v2 CPU SLA protection and memory OOM progression, and seccomp-BPF syscall blocking.
 
 ```bash
@@ -34,7 +34,9 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/container-i
 
 ---
 
-## 3. Benchmark Results & Visual Analysis
+## 3. Simulation Results & Visual Analysis
+
+These numbers come from a small scheduling model, not from a running kernel: 20 periods of 100 ms on one CPU. The unconfined case splits the CPU in proportion to demand (45 : 95), which stands for a Batch tenant with about twice as many runnable threads. If each tenant had a single thread, a fair scheduler would already give Web its 45 ms.
 
 | Isolation Mode | Web Avg CPU (ms / 100ms) | Batch Avg CPU (ms / 100ms) | Web SLA Attainment (45ms) | Batch Throttled Periods |
 | :--- | ---: | ---: | ---: | ---: |

@@ -3,8 +3,8 @@
 
 Implements:
 1. Lock-Free Treiber Stack demonstrating the classic ABA corruption bug on
-   untagged CAS vs. 100% prevention via Monotonic Version-Tagged CAS +
-   Epoch-Based Reclamation (EBR) safe deferred node freeing.
+   untagged CAS, and how Monotonic Version-Tagged CAS and Epoch-Based
+   Reclamation (EBR, safe deferred node freeing) each prevent it.
 2. MESI Cache-Coherence Protocol Simulator quantifying invalidation storms
    from False Sharing (packed 8-byte counters sharing a 64-byte cache line)
    vs. 64-byte cache-line padding across 2 to 16 cores.
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.svg_charts import bar_chart, grouped_bar_chart
+from scripts.svg_charts import grouped_bar_chart
 
 
 # ---------------------------------------------------------------------------
@@ -37,15 +37,21 @@ class StackNode:
 
 
 class AbaStackSim:
-    """Deterministic interleaving proving untagged CAS falls to ABA while tagged+EBR rejects it."""
+    """Lock-free stack in a small memory with a free list, run under a fixed interleaving.
 
-    def __init__(self, use_tagged_cas: bool) -> None:
+    Without EBR a retired node is freed at once and its address can be handed out again.
+    With EBR it is freed only when no thread is still in an epoch as old as the retirement.
+    """
+
+    def __init__(self, use_tagged_cas: bool, use_ebr: bool) -> None:
         self.use_tagged_cas = use_tagged_cas
+        self.use_ebr = use_ebr
         self.mem: Dict[int, StackNode] = {
             100: StackNode(100, "A", 200),
             200: StackNode(200, "B", None),
         }
         self.head: Tuple[Optional[int], int] = (100, 0)  # (addr, version_tag)
+        self.free_list: List[int] = []
         self.global_epoch = 0
         self.retired: List[Tuple[int, int]] = []  # (retire_epoch, addr)
         self.thread_epochs: Dict[str, Optional[int]] = {"T1": None, "T2": None}
@@ -56,14 +62,24 @@ class AbaStackSim:
     def exit_epoch(self, tid: str) -> None:
         self.thread_epochs[tid] = None
 
+    def alloc(self, val: str) -> int:
+        """Return a node at the address freed longest ago, or at a fresh address."""
+        addr = self.free_list.pop(0) if self.free_list else max(self.mem) + 100
+        self.mem[addr] = StackNode(addr, val, None)
+        return addr
+
     def retire(self, addr: int) -> None:
-        self.retired.append((self.global_epoch, addr))
+        if self.use_ebr:
+            self.retired.append((self.global_epoch, addr))
+        else:
+            self.free_list.append(addr)
 
     def try_reclaim(self) -> List[int]:
         active = [e for e in self.thread_epochs.values() if e is not None]
         min_active = min(active) if active else self.global_epoch + 1
         freed = [a for ep, a in self.retired if ep < min_active]
         self.retired = [(ep, a) for ep, a in self.retired if ep >= min_active]
+        self.free_list.extend(freed)
         return freed
 
     def cas_head(self, expected: Tuple[Optional[int], int], new_addr: Optional[int]) -> bool:
@@ -77,37 +93,50 @@ class AbaStackSim:
         self.head = (new_addr, self.head[1])
         return True
 
+    def pop(self) -> int:
+        addr = self.head[0]
+        assert addr is not None
+        assert self.cas_head(self.head, self.mem[addr].next_addr)
+        self.retire(addr)
+        return addr
 
-def run_aba_scenario(use_tagged_cas: bool) -> Dict[str, object]:
-    s = AbaStackSim(use_tagged_cas=use_tagged_cas)
+    def push(self, val: str) -> int:
+        addr = self.alloc(val)
+        self.mem[addr].next_addr = self.head[0]
+        assert self.cas_head(self.head, addr)
+        return addr
+
+
+def run_aba_scenario(use_tagged_cas: bool, use_ebr: bool) -> Dict[str, object]:
+    s = AbaStackSim(use_tagged_cas=use_tagged_cas, use_ebr=use_ebr)
     # T1 starts pop(): reads head=100(A), next=200(B), then gets preempted
     s.enter_epoch("T1")
     t1_expected = s.head
     t1_next = s.mem[100].next_addr  # 200
 
-    # T2 pops A(100), pops B(200), reuses freed address 100 for A' -> next=None
+    # T2 pops A and B, then pushes a new node; the allocator decides where that node lives
     s.enter_epoch("T2")
-    assert s.cas_head(s.head, 200)  # pop A
-    assert s.cas_head(s.head, None)  # pop B
-    s.retire(200)
-    s.mem[100] = StackNode(100, "A_reused", None)
-    assert s.cas_head(s.head, 100)  # push A' at same addr 100
+    s.pop()
+    s.pop()
+    s.try_reclaim()
+    freed_while_t1_active = len(s.free_list)
+    new_addr = s.push("A'")
     s.exit_epoch("T2")
 
     # T1 resumes CAS(head, expected=100, new=200)
     t1_cas_ok = s.cas_head(t1_expected, t1_next)
-    # If untagged, T1 succeeds and corrupts head to freed node 200!
-    corrupted = t1_cas_ok and (s.head[0] == 200)
-    freed_while_t1_active = s.try_reclaim()
+    corrupted = s.head[0] in s.free_list
     s.exit_epoch("T1")
     s.global_epoch += 1
     freed_after_t1_exit = s.try_reclaim()
     return {
         "tagged_cas": use_tagged_cas,
+        "ebr": use_ebr,
+        "address_reused": new_addr == 100,
         "t1_stale_cas_succeeded": t1_cas_ok,
         "aba_corruption_detected": corrupted,
-        "ebr_freed_while_pinned": len(freed_while_t1_active),
-        "ebr_freed_after_unpin": len(freed_after_t1_exit),
+        "freed_while_pinned": freed_while_t1_active,
+        "freed_after_unpin": len(freed_after_t1_exit),
     }
 
 
@@ -150,8 +179,12 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    aba_untagged = run_aba_scenario(use_tagged_cas=False)
-    aba_tagged = run_aba_scenario(use_tagged_cas=True)
+    aba = {
+        "untagged": run_aba_scenario(use_tagged_cas=False, use_ebr=False),
+        "tagged": run_aba_scenario(use_tagged_cas=True, use_ebr=False),
+        "untagged_ebr": run_aba_scenario(use_tagged_cas=False, use_ebr=True),
+        "tagged_ebr": run_aba_scenario(use_tagged_cas=True, use_ebr=True),
+    }
 
     core_counts = [2, 4, 8, 16]
     inv_unpadded, inv_padded = [], []
@@ -172,17 +205,19 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         out_path=out_dir / "mesi_false_sharing.svg",
     )
 
-    bar_chart(
-        title="ABA Corruption & Epoch-Based Reclamation Safety Verification",
-        subtitle="Untagged CAS corrupts stack head to freed node; Tagged CAS + EBR prevents ABA & premature free",
-        labels=["Untagged CAS (Corrupt)", "Tagged CAS + EBR (Safe)"],
-        values=[1.0 if aba_untagged["aba_corruption_detected"] else 0.0, 1.0 if aba_tagged["aba_corruption_detected"] else 0.0],
-        y_label="ABA Corruption (1=Corrupt, 0=Safe)",
+    grouped_bar_chart(
+        title="ABA Corruption & Premature Free by Protection Mechanism",
+        subtitle="Tags stop the stale CAS; only EBR keeps nodes from being freed while T1 still holds pointers",
+        categories=["Untagged CAS", "Tagged CAS", "Untagged + EBR", "Tagged + EBR"],
+        series=[
+            ("Head Points to Freed Node (1=Yes)", [float(bool(r["aba_corruption_detected"])) for r in aba.values()]),
+            ("Nodes Freed While T1 Pinned", [float(r["freed_while_pinned"]) for r in aba.values()]),
+        ],
+        y_label="Count (0 = Safe)",
         out_path=out_dir / "aba_ebr_safety.svg",
-        colors=["#f43f5e", "#34d399"],
     )
 
-    return {"aba_untagged": aba_untagged, "aba_tagged": aba_tagged, "mesi": mesi_table}
+    return {"aba": aba, "mesi": mesi_table}
 
 
 if __name__ == "__main__":

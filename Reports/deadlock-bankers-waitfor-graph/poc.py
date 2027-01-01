@@ -3,8 +3,8 @@
 
 Implements:
 1. Dijkstra's Banker's Algorithm (safety sequence finder + tentative request admission).
-2. Resource-Allocation Wait-For Graph (WFG) with DFS cycle detection and minimum-cost
-   victim preemption recovery.
+2. Resource-Allocation Wait-For Graph (WFG) with DFS cycle detection and recovery by
+   preempting the lowest-numbered process of each cycle.
 Benchmarks Banker's conservative denial vs. WFG optimistic admission across contention levels.
 """
 
@@ -75,7 +75,7 @@ class BankersState:
 
 
 class WaitForGraph:
-    """Directed Wait-For Graph with DFS cycle detection and minimum-work victim preemption."""
+    """Directed Wait-For Graph with DFS cycle detection and victim removal."""
 
     def __init__(self) -> None:
         self.edges: Dict[int, Set[int]] = {}
@@ -196,7 +196,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Banker's Admission Rate Across Lock Pool Sizes (8 Concurrent Processes)",
-        subtitle="Expanding resource capacity raises safe-state admission while cutting WFG rollbacks",
+        subtitle="More capacity raises safe-state admission; deadlocks become rarer from 8 locks on",
         categories=[f"{lc} locks" for lc in lock_counts],
         series=[
             ("Banker's Grant Rate (%)", [sweep[lc]["banker_grant_rate_pct"] for lc in lock_counts]),

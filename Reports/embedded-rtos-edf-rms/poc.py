@@ -7,9 +7,9 @@ Implements:
    - RMS sufficient bound: U <= n * (2^(1/n) - 1) (~0.693 as n -> inf)
    - Exact Response Time Analysis (RTA) fixed-point recurrence for RMS
    - EDF necessary & sufficient bound: U <= 1.0
-3. Tick-accurate preemptive hyperperiod simulator for both RMS (static priority)
+3. Tick-accurate preemptive simulator for both RMS (static priority)
    and EDF (dynamic absolute-deadline priority), tracking deadline misses,
-   context switches, and CPU utilization across task sets from U = 0.70 to U = 0.99.
+   context switches, and CPU utilization across task sets from U = 0.71 to U = 0.99.
 """
 
 from __future__ import annotations
@@ -70,11 +70,11 @@ def rms_response_time_analysis(tasks: List[PeriodicTask]) -> Tuple[bool, Dict[st
 
 
 def simulate_rtos(tasks: List[PeriodicTask], policy: str, horizon: Optional[int] = None) -> Dict[str, object]:
-    """Simulate preemptive RMS or EDF over the task set hyperperiod."""
+    """Simulate preemptive RMS or EDF for `horizon` ticks, or for one hyperperiod if none is given."""
     hyper = 1
     for t in tasks:
         hyper = math.lcm(hyper, t.period)
-    sim_len = min(horizon, hyper) if horizon else hyper
+    sim_len = hyper if horizon is None else horizon
 
     ready: List[Job] = []
     misses = 0
@@ -129,7 +129,8 @@ def simulate_rtos(tasks: List[PeriodicTask], policy: str, horizon: Optional[int]
     return {
         "policy": policy,
         "utilization": round(util, 4),
-        "hyperperiod": sim_len,
+        "hyperperiod": hyper,
+        "simulated_ticks": sim_len,
         "completed_jobs": completed,
         "deadline_misses": misses,
         "context_switches": ctx_switches,
@@ -140,12 +141,12 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Classic harmonic/non-harmonic task sets spanning U = 0.72 to 0.99
+    # Classic harmonic/non-harmonic task sets spanning U = 0.71 to 0.99
     scenarios: List[Tuple[str, List[PeriodicTask]]] = [
-        ("U=0.72", [PeriodicTask("T1", 10, 2), PeriodicTask("T2", 15, 4), PeriodicTask("T3", 25, 6)]),
-        ("U=0.83", [PeriodicTask("T1", 10, 3), PeriodicTask("T2", 15, 4), PeriodicTask("T3", 25, 6)]),
+        ("U=0.71", [PeriodicTask("T1", 10, 2), PeriodicTask("T2", 15, 4), PeriodicTask("T3", 25, 6)]),
+        ("U=0.81", [PeriodicTask("T1", 10, 3), PeriodicTask("T2", 15, 4), PeriodicTask("T3", 25, 6)]),
         ("U=0.90", [PeriodicTask("T1", 10, 3), PeriodicTask("T2", 14, 5), PeriodicTask("T3", 21, 5)]),
-        ("U=0.95", [PeriodicTask("T1", 8, 3), PeriodicTask("T2", 12, 4), PeriodicTask("T3", 20, 5)]),
+        ("U=0.96", [PeriodicTask("T1", 8, 3), PeriodicTask("T2", 12, 4), PeriodicTask("T3", 20, 5)]),
         ("U=0.99", [PeriodicTask("T1", 5, 2), PeriodicTask("T2", 7, 2), PeriodicTask("T3", 10, 3)]),
     ]
 
@@ -191,7 +192,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Preemption Overhead (Context Switches) Across CPU Utilization",
-        subtitle="EDF achieves 100% schedulable utilization while often incurring fewer preemptions than RMS",
+        subtitle="EDF misses nothing at any load; it switches slightly less than RMS up to U=0.90 and more above it",
         x_labels=labels,
         series=[
             ("RMS Context Switches", rms_ctx),

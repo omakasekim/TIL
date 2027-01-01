@@ -39,6 +39,20 @@ class TestPathOram(unittest.TestCase):
         tvd = poc._uniformity_tvd(oram.leaf_access_hist)
         self.assertLess(tvd, 0.2)
 
+    def test_uniform_noise_level_explains_measured_tvd(self) -> None:
+        # Two draws over two bins: TVD is 1/2 when they agree (half the time), else 0.
+        self.assertAlmostEqual(poc.expected_uniform_tvd(2, 2), 0.25)
+        noise = poc.expected_uniform_tvd(640, 32)
+        oram = poc.PathOram(num_blocks=32, bucket_size=4, seed=303)
+        for i in range(640):
+            oram.access("write", 0, f"v{i}")
+        self.assertLess(poc._uniformity_tvd(oram.leaf_access_hist), 1.4 * noise)
+
+    def test_larger_buckets_shrink_the_average_stash(self) -> None:
+        small = poc.measure_stash(2, seeds=6)["mean_max_stash"]
+        large = poc.measure_stash(4, seeds=6)["mean_max_stash"]
+        self.assertGreater(small, 2.0 * large)
+
 
 if __name__ == "__main__":
     unittest.main()

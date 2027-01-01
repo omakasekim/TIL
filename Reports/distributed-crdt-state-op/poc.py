@@ -6,7 +6,8 @@ Implements and benchmarks:
    merge verified for commutativity, associativity, and idempotence.
 2. Delta-State CRDTs: transmitting only compact delta-mutators rather than full replica
    state during anti-entropy gossip.
-3. Operation-based CmRDTs: causal broadcast of tagged add/remove operations.
+3. Operation-based CmRDT: an OR-Set that broadcasts tagged add/remove operations and needs
+   exactly-once causal delivery.
 """
 
 from __future__ import annotations
@@ -97,6 +98,39 @@ class ORSet:
         return len(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
 
 
+@dataclass
+class OpORSet:
+    """Operation-based OR-Set (Add-Wins). Needs exactly-once causal delivery, but no tombstones."""
+    replica_id: str
+    entries: Dict[str, Set[Dot]] = field(default_factory=dict)
+    seq: int = 0
+
+    def add(self, elem: str) -> Dict[str, object]:
+        """Add locally and return the operation to broadcast."""
+        self.seq += 1
+        op: Dict[str, object] = {"op": "add", "e": elem, "d": [(self.replica_id, self.seq)]}
+        self.apply(op)
+        return op
+
+    def remove(self, elem: str) -> Dict[str, object]:
+        """Remove the observed dots locally and return the operation to broadcast."""
+        op: Dict[str, object] = {"op": "rem", "e": elem, "d": sorted(self.entries.get(elem, set()))}
+        self.apply(op)
+        return op
+
+    def apply(self, op: Dict[str, object]) -> None:
+        elem, dots = str(op["e"]), set(op["d"])  # type: ignore[call-overload]
+        current = self.entries.get(elem, set())
+        updated = current | dots if op["op"] == "add" else current - dots
+        if updated:
+            self.entries[elem] = updated
+        else:
+            self.entries.pop(elem, None)
+
+    def elements(self) -> FrozenSet[str]:
+        return frozenset(self.entries)
+
+
 def benchmark_bandwidth(
     num_replicas: int = 5,
     update_counts: List[int] | None = None,
@@ -111,6 +145,7 @@ def benchmark_bandwidth(
     for total_ops in update_counts:
         replicas_full = [ORSet(f"r{i}") for i in range(num_replicas)]
         replicas_delta = [ORSet(f"r{i}") for i in range(num_replicas)]
+        replicas_op = [OpORSet(f"r{i}") for i in range(num_replicas)]
         bytes_full = 0
         bytes_delta = 0
         bytes_op = 0
@@ -121,27 +156,29 @@ def benchmark_bandwidth(
             if rng.random() < 0.72:
                 replicas_full[src].add(elem)
                 delta = replicas_delta[src].add(elem)
-                op_payload = json.dumps({"op": "add", "e": elem, "d": [f"r{src}", step]}).encode("utf-8")
+                op = replicas_op[src].add(elem)
             else:
                 replicas_full[src].remove(elem)
                 delta = replicas_delta[src].remove(elem)
-                op_payload = json.dumps({"op": "rem", "e": elem, "t": step}).encode("utf-8")
+                op = replicas_op[src].remove(elem)
 
             # Broadcast to peer replicas
             full_sz = replicas_full[src].serialized_bytes()
             delta_sz = delta.serialized_bytes()
+            op_sz = len(json.dumps(op, separators=(",", ":")).encode("utf-8"))
             for dst in range(num_replicas):
                 if dst == src:
                     continue
                 replicas_full[dst] = replicas_full[dst].merge(replicas_full[src])
                 replicas_delta[dst] = replicas_delta[dst].merge(delta)
+                replicas_op[dst].apply(op)
                 bytes_full += full_sz
                 bytes_delta += delta_sz
-                bytes_op += len(op_payload)
+                bytes_op += op_sz
 
-        # Verify strong eventual consistency across both implementations
+        # Verify strong eventual consistency across all three implementations
         ref = replicas_full[0].elements()
-        for r in replicas_full + replicas_delta:
+        for r in [*replicas_full, *replicas_delta, *replicas_op]:
             assert r.elements() == ref
 
         full_kb.append(round(bytes_full / 1024.0, 2))

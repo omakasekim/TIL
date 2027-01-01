@@ -8,7 +8,7 @@ Modern multicore processors relax **Sequential Consistency (SC)** for performanc
 
 - **SC (Sequential Consistency):** Global atomic memory interleaving; forbids all four weak outcomes (`SB`, `MP`, `LB`, `IRIW`).
 - **x86-TSO (Total Store Order):** Models per-core FIFO store buffers with store-load forwarding and `MFENCE` buffer draining. Permits **Store Buffering (`SB`: `r0=0, r1=0`)** while preserving multi-copy atomicity and store-store / load-load ordering (forbidding `MP`, `LB`, `IRIW`).
-- **ARMv8 / Non-MCA Relaxed:** Models out-of-order independent instruction issue and non-multi-copy-atomic asynchronous write propagation, permitting `SB`, `MP`, `LB`, and `IRIW` unless `DMB` memory barriers are inserted to restore SC outcomes.
+- **ARMv8 / Non-MCA Relaxed:** Models out-of-order independent instruction issue and non-multi-copy-atomic asynchronous write propagation, permitting `SB`, `MP`, `LB`, and `IRIW` unless `DMB` memory barriers are inserted to restore SC outcomes. Stores to one address still reach every core in one order. Non-atomic propagation is how ARMv7 and POWER behave. Armv8 since its 2017 revision is other-multi-copy-atomic, yet it allows the same four plain outcomes (`IRIW` through load reordering).
 
 ```mermaid
 flowchart TD

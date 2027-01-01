@@ -30,6 +30,11 @@ class TestInformationTheory(unittest.TestCase):
         self.assertEqual(poc.lz77_decompress(toks), data)
         self.assertLess(poc.lz77_bit_length(toks), len(data) * 4)
 
+    def test_empty_input_roundtrips(self) -> None:
+        bits, root = poc.huffman_encode(b"")
+        self.assertEqual((bits, poc.huffman_decode(bits, root)), ("", b""))
+        self.assertEqual(poc.lz77_decompress(poc.lz77_compress(b"")), b"")
+
 
 if __name__ == "__main__":
     unittest.main()

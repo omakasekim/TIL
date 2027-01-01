@@ -29,7 +29,9 @@ python3 -W error -m unittest discover -s Reports/networking-quic-0rtt-head-of-li
 
 ---
 
-## 3. Benchmark Results & Visual Analysis
+## 3. Simulation Results & Visual Analysis
+
+The figures come from a model, not from a network: 3.1 multiplies round trips by the RTT, and 3.2 averages 80 simulated transfers in which TCP and QUIC see the same packet arrivals and a lost packet arrives one RTT later.
 
 ### 3.1 Connection Setup + First Response Latency (TTFB)
 

@@ -2,14 +2,14 @@
 """Master's Year 2: ML Systems — LoRA (Low-Rank Adaptation) vs. Full Fine-Tuning.
 
 Implements from scratch (pure Python stdlib):
-1. Frozen Base Weight W0 + Low-Rank Adapter delta_W = (alpha / r) * (B @ A)
-   with Gaussian-initialized A (r x d) and zero-initialized B (d x r) so the
+1. Frozen Base Weight W0 + Low-Rank Adapter delta_W = (alpha / r) * (A @ B)
+   with Gaussian-initialized A (d x r) and zero-initialized B (r x d) so the
    initial adapted model is bit-for-bit identical to W0.
 2. Exact analytical gradient descent training of LoRA adapters across ranks
    r in {1, 2, 4, 8} vs. Full Fine-Tuning on a synthetic intrinsic-low-rank
-   adaptation task (d = 32, intrinsic task rank = 4).
-3. Zero-overhead weight merging verification: (W0 + scale * B @ A) @ x ==
-   W0 @ x + scale * B @ (A @ x) to < 1e-12 floating-point precision.
+   adaptation task (d = 16, intrinsic task rank = 4).
+3. Zero-overhead weight merging verification: x @ (W0 + scale * A @ B) ==
+   x @ W0 + scale * (x @ A) @ B to < 1e-12 floating-point precision.
 4. Trainable parameter & AdamW optimizer state memory scaling for a 4096x4096
    Transformer projection layer across ranks r in {4, 8, 16, 32, 64}.
 """
@@ -73,7 +73,7 @@ def train_lora_adapter(
     rng = random.Random(seed)
     n_samples, d = len(x), len(x[0])
     scale = 1.0  # alpha / r = 1.0
-    # Standard LoRA init: A ~ N(0, 0.1), B = 0 so initial delta_W = 0
+    # Standard LoRA init: A ~ N(0, 0.15), B = 0 so initial delta_W = 0
     a_mat = [[rng.gauss(0.0, 0.15) for _ in range(rank)] for _ in range(d)]
     b_mat = [[0.0] * d for _ in range(rank)]
     base_out = matmul(x, w0)
@@ -170,7 +170,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="LoRA Adaptation Final MSE Loss vs. Adapter Rank (Intrinsic Task Rank = 4)",
-        subtitle=f"Frozen W0 baseline MSE = {base_mse:.3f}; LoRA r=4 recovers full intrinsic task subspace",
+        subtitle=f"Frozen W0 baseline MSE = {base_mse:.3f}; 120 steps at r=4 remove 95.7% of it, r=8 99.0%",
         x_labels=["Frozen W0"] + [f"r={r}" for r in ranks],
         series=[("Final Adaptation MSE", [round(base_mse, 5)] + rank_losses)],
         y_label="Mean Squared Error (MSE)",

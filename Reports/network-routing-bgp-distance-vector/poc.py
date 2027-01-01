@@ -83,6 +83,7 @@ class BgpNetwork:
         # edges[u][v] = relation of v from u's perspective ("customer", "peer", "provider")
         self.edges: Dict[int, Dict[int, str]] = {}
         self.rib: Dict[int, Dict[str, BgpRoute]] = {}
+        self.origins: Dict[int, Dict[str, BgpRoute]] = {}
         self.loops_dropped = 0
 
     def add_link(self, u: int, v: int, rel_u_to_v: str) -> None:
@@ -93,12 +94,18 @@ class BgpNetwork:
         self.rib.setdefault(v, {})
 
     def originate(self, asn: int, prefix: str) -> None:
-        self.rib.setdefault(asn, {})[prefix] = BgpRoute(prefix=prefix, as_path=(asn,), local_pref=300, next_hop=asn)
+        route = BgpRoute(prefix=prefix, as_path=(asn,), local_pref=300, next_hop=asn)
+        self.origins.setdefault(asn, {})[prefix] = route
+        self.rib.setdefault(asn, {})[prefix] = route
 
     def converge(self, max_rounds: int = 20) -> int:
+        """Exchange routes until no AS changes its choice.
+
+        Every round each AS chooses again from its own routes and what its neighbors
+        advertise now, so a route that a neighbor has replaced is dropped.
+        """
         pref_map = {"customer": 200, "peer": 150, "provider": 100}
         for rnd in range(1, max_rounds + 1):
-            changed = False
             updates: List[Tuple[int, BgpRoute]] = []
             for u, routes in self.rib.items():
                 for prefix, route in routes.items():
@@ -118,11 +125,13 @@ class BgpNetwork:
                             next_hop=u,
                         )
                         updates.append((v, cand))
+            new_rib = {asn: dict(self.origins.get(asn, {})) for asn in self.rib}
             for v, cand in updates:
-                cur = self.rib[v].get(cand.prefix)
+                cur = new_rib[v].get(cand.prefix)
                 if cur is None or cand.rank_key() < cur.rank_key():
-                    self.rib[v][cand.prefix] = cand
-                    changed = True
+                    new_rib[v][cand.prefix] = cand
+            changed = new_rib != self.rib
+            self.rib = new_rib
             if not changed:
                 return rnd
         return max_rounds
@@ -166,7 +175,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="Routing Convergence Rounds: Naive DV vs. Poison Reverse vs. BGP-4",
-        subtitle="Poison Reverse cuts DV failure convergence by >7x; BGP converges via AS-PATH loop check",
+        subtitle=f"Poison Reverse cuts DV failure convergence by {naive_rounds / pr_rounds:.1f}x; BGP converges via AS-PATH loop check",
         labels=["Naive DV (Failure)", "Poison Reverse DV", "BGP-4 (6-AS Topo)"],
         values=[float(naive_rounds), float(pr_rounds), float(bgp_rounds)],
         y_label="Rounds to Converge",

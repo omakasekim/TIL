@@ -32,6 +32,20 @@ class TestRTOS(unittest.TestCase):
     def test_liu_layland_bound_matches_formula(self) -> None:
         self.assertAlmostEqual(poc.liu_layland_bound(3), 0.7798, places=3)
 
+    def test_horizon_is_simulated_in_full(self) -> None:
+        # Hyperperiod 70: a 210-tick window must hold exactly three repeats of it
+        tasks = [
+            poc.PeriodicTask("T1", 5, 2),
+            poc.PeriodicTask("T2", 7, 2),
+            poc.PeriodicTask("T3", 10, 3),
+        ]
+        one = poc.simulate_rtos(tasks, "edf")
+        three = poc.simulate_rtos(tasks, "edf", horizon=210)
+        self.assertEqual((one["hyperperiod"], one["simulated_ticks"]), (70, 70))
+        self.assertEqual((three["hyperperiod"], three["simulated_ticks"]), (70, 210))
+        self.assertEqual(three["completed_jobs"], 3 * one["completed_jobs"])
+        self.assertEqual(three["completed_jobs"], 210 // 5 + 210 // 7 + 210 // 10)
+
 
 if __name__ == "__main__":
     unittest.main()

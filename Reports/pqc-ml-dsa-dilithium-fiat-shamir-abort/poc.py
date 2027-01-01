@@ -4,8 +4,8 @@
 Implements:
 1. Module-LWE polynomial ring R_q = Z_q[X]/(X^n + 1) with real Dilithium prime
    q = 8380417 (n = 32, module rank k = l = 2).
-2. ML-DSA KeyGen (A, s1, s2, t = A*s1 + s2), HighBits/LowBits power-of-2
-   decomposition, sparse challenge polynomial c in {-1, 0, 1}^n of weight tau.
+2. ML-DSA KeyGen (A, s1, s2, t = A*s1 + s2), HighBits/LowBits decomposition
+   by alpha = 2*gamma2, sparse challenge polynomial c in {-1, 0, 1}^n of weight tau.
 3. Fiat-Shamir with Aborts Signing: samples masking y in [-gamma1+1, gamma1],
    computes z = y + c*s1, and aborts/restarts if ||z||_inf >= gamma1 - beta or
    ||LowBits(w - c*s2)||_inf >= gamma2 - beta.
@@ -37,6 +37,7 @@ Q = 8380417  # NIST FIPS 204 ML-DSA modulus (2^23 - 2^13 + 1)
 N = 32       # Compact ring dimension for fast deterministic PoC
 K_DIM = 2
 L_DIM = 2
+LEAK_SIGNATURES = 300
 
 
 def center_mod(x: int, q: int = Q) -> int:
@@ -262,8 +263,8 @@ def run_benchmarks() -> Dict[str, object]:
     # 2. Leakage test (eta=4, tau=6 -> beta=24, gamma1=240): high SNR without aborts vs zero leakage with aborts
     leak_params = MLDSAParams(eta=4, tau=6, gamma1=240, gamma2=95232)
     kp_leak = keygen(leak_params, seed=55)
-    cos_with_abort = measure_secret_leakage(kp_leak, leak_params, num_sigs=300, enable_abort=True)
-    cos_no_abort = measure_secret_leakage(kp_leak, leak_params, num_sigs=300, enable_abort=False)
+    cos_with_abort = measure_secret_leakage(kp_leak, leak_params, num_sigs=LEAK_SIGNATURES, enable_abort=True)
+    cos_no_abort = measure_secret_leakage(kp_leak, leak_params, num_sigs=LEAK_SIGNATURES, enable_abort=False)
 
     return {
         "q": Q,
@@ -291,7 +292,7 @@ def main() -> None:
     )
 
     bar_chart(
-        title="Secret Key s1 Leakage (Cosine Alignment Over 60 Signatures)",
+        title=f"Secret Key s1 Leakage (Cosine Alignment Over {LEAK_SIGNATURES} Signatures)",
         subtitle="Rejection sampling eliminates statistical correlation between c^T*z and secret s1",
         labels=["With Aborts (Safe)", "Without Aborts (Leaks s1)"],
         values=[res["leakage_cosine_with_abort"], res["leakage_cosine_without_abort"]],

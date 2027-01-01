@@ -5,7 +5,7 @@ Implements:
 1. Order-M B+Tree with internal-node splits, leaf-level sibling links, exact point lookup,
    and O(log N + K) range scans.
 2. Relational Algebra execution engine: Selection, Projection, Nested-Loop Join (O(N*M)),
-   Grace-style In-Memory Hash Join (O(N+M)), and B+Tree Index-Nested-Loop Join.
+   In-Memory Hash Join (O(N+M)), and B+Tree Index-Nested-Loop Join.
 Benchmarks point/range query speedups and join latencies across table cardinalities.
 """
 

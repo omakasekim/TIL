@@ -31,7 +31,25 @@ from scripts.svg_charts import bar_chart, grouped_bar_chart
 # 1. Dominators, Dominance Frontiers & Minimal SSA Phi-Placement
 # ---------------------------------------------------------------------------
 
+def reachable_preds(entry: str, preds: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    """Drop blocks that no path from the entry reaches, also where they are predecessors."""
+    succs: Dict[str, List[str]] = {n: [] for n in preds}
+    for n, ps in preds.items():
+        for p in ps:
+            succs[p].append(n)
+    reached = {entry}
+    worklist = [entry]
+    while worklist:
+        for s in succs[worklist.pop()]:
+            if s not in reached:
+                reached.add(s)
+                worklist.append(s)
+    return {n: [p for p in ps if p in reached] for n, ps in preds.items() if n in reached}
+
+
 def compute_dominators(entry: str, preds: Dict[str, List[str]]) -> Dict[str, Set[str]]:
+    """Dominator sets of every block that the entry reaches."""
+    preds = reachable_preds(entry, preds)
     nodes = set(preds.keys())
     dom: Dict[str, Set[str]] = {n: set(nodes) for n in nodes}
     dom[entry] = {entry}
@@ -41,11 +59,7 @@ def compute_dominators(entry: str, preds: Dict[str, List[str]]) -> Dict[str, Set
         for n in nodes:
             if n == entry:
                 continue
-            ps = preds[n]
-            if not ps:
-                new_dom = {n}
-            else:
-                new_dom = set.intersection(*(dom[p] for p in ps)) | {n}
+            new_dom = set.intersection(*(dom[p] for p in preds[n])) | {n}
             if new_dom != dom[n]:
                 dom[n] = new_dom
                 changed = True
@@ -70,8 +84,9 @@ def compute_dominance_frontiers(entry: str, preds: Dict[str, List[str]]) -> Dict
     dom = compute_dominators(entry, preds)
     idom = compute_idom(entry, dom)
     df: Dict[str, Set[str]] = {n: set() for n in preds}
-    for b, ps in preds.items():
-        if len(ps) >= 2:
+    for b, ps in reachable_preds(entry, preds).items():
+        # A back edge to the entry meets the program start there, so one predecessor is enough
+        if len(ps) >= 2 or b == entry:
             for p in ps:
                 runner: str | None = p
                 while runner is not None and runner != idom[b]:

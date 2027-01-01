@@ -9,8 +9,11 @@ Implements:
    timestamp consistency, paying O(m) prover work for m lookups regardless of
    table size N.
 3. Spark Sparse Multilinear Polynomial Evaluation: proves evaluation of an
-   m-nonzero sparse polynomial of size N = 2^k in O(m) prover operations rather
-   than O(N) dense MLE commitment.
+   m-nonzero sparse polynomial of size N = 2^k in O(m + sqrt(N)) operations rather
+   than O(N) for a dense MLE.
+
+The verifier receives the claimed reads in the clear; the polynomial commitments and the
+grand-product argument that hide and shrink them in the full protocols are not modelled.
 """
 
 from __future__ import annotations
@@ -43,11 +46,49 @@ def rs_fingerprint(entries: Sequence[Tuple[int, int, int]], gamma: int, tau: int
     return acc
 
 
-def fs_pair(tag: str) -> Tuple[int, int]:
-    d = hashlib.sha256(tag.encode()).digest()
-    g = int.from_bytes(d[:4], "big") % (MOD - 2) + 2
-    t = int.from_bytes(d[4:8], "big") % (MOD - 2) + 2
+def fs_pair(tag: str, *claims: Sequence[object]) -> Tuple[int, int]:
+    """Derive (gamma, tau) from the statement and everything the prover has claimed.
+
+    If a claim were left out, it could be chosen after the challenges are known, and the
+    fingerprints could be made to match.
+    """
+    h = hashlib.sha256(tag.encode())
+    for claim in claims:
+        h.update(b"|" + repr(list(claim)).encode())
+    d = h.digest()
+    g = int.from_bytes(d[:8], "big") % (MOD - 2) + 2
+    t = int.from_bytes(d[8:16], "big") % (MOD - 2) + 2
     return g, t
+
+
+Read = Tuple[int, int]  # (value, timestamp) the prover claims for one table read
+
+
+def check_reads(
+    table: Sequence[int], addrs: Sequence[int], reads: Sequence[Read], finals: Sequence[int], gamma: int, tau: int
+) -> bool:
+    """Offline memory check Init * WS == RS * Final for read-only `table`."""
+    if len(reads) != len(addrs) or len(finals) != len(table):
+        return False
+    if any(not (0 <= v < MOD and 0 <= t < MOD) for v, t in reads):
+        return False  # v + MOD would have the same fingerprint as v
+    init = [(a, v, 0) for a, v in enumerate(table)]
+    rs = [(a, v, t) for a, (v, t) in zip(addrs, reads)]
+    ws = [(a, v, t + 1) for a, v, t in rs]
+    final = [(a, v, t) for (a, v), t in zip(enumerate(table), finals)]
+    lhs = rs_fingerprint(init, gamma, tau) * rs_fingerprint(ws, gamma, tau)
+    rhs = rs_fingerprint(rs, gamma, tau) * rs_fingerprint(final, gamma, tau)
+    return (lhs - rhs) % MOD == 0
+
+
+def read_table(table: Sequence[int], addrs: Sequence[int]) -> Tuple[List[Read], List[int]]:
+    """Honest prover: read `table` at `addrs`, returning timestamped reads and final counts."""
+    counts = [0] * len(table)
+    reads: List[Read] = []
+    for a in addrs:
+        reads.append((table[a], counts[a]))
+        counts[a] += 1
+    return reads, counts
 
 
 def build_xor_subtable(chunk_bits: int) -> List[int]:
@@ -74,70 +115,66 @@ class LassoProofStats:
     elapsed_ms: float
 
 
+@dataclass
+class LassoProof:
+    outputs: List[int]  # claimed x ^ y per query
+    reads: List[List[Read]]  # per subtable, one read per query
+    finals: List[List[int]]  # per subtable, final access counts
+
+
+def _chunk_addresses(chunk_bits: int, chunk_idx: int, queries: Sequence[Tuple[int, int]]) -> List[int]:
+    shift, mask = chunk_idx * chunk_bits, (1 << chunk_bits) - 1
+    return [(((x >> shift) & mask) << chunk_bits) | ((y >> shift) & mask) for x, y in queries]
+
+
+def lasso_prove_xor(word_bits: int, chunk_bits: int, queries: Sequence[Tuple[int, int]]) -> LassoProof:
+    subtable = build_xor_subtable(chunk_bits)
+    opened = [read_table(subtable, _chunk_addresses(chunk_bits, c, queries)) for c in range(word_bits // chunk_bits)]
+    return LassoProof([x ^ y for x, y in queries], [r for r, _ in opened], [f for _, f in opened])
+
+
+def lasso_verify_xor(word_bits: int, chunk_bits: int, queries: Sequence[Tuple[int, int]], proof: LassoProof) -> bool:
+    """Check that the reads recombine to the claimed outputs and that each read is in the subtable."""
+    c = word_bits // chunk_bits
+    if len(proof.outputs) != len(queries) or len(proof.reads) != c or len(proof.finals) != c:
+        return False
+    if any(not (0 <= x < 1 << word_bits and 0 <= y < 1 << word_bits) for x, y in queries):
+        return False
+    subtable = build_xor_subtable(chunk_bits)
+    gamma, tau = fs_pair(f"lasso-{word_bits}-{chunk_bits}", queries, proof.outputs, *proof.reads, *proof.finals)
+    for chunk_idx, (reads, finals) in enumerate(zip(proof.reads, proof.finals)):
+        addrs = _chunk_addresses(chunk_bits, chunk_idx, queries)
+        if not check_reads(subtable, addrs, reads, finals, gamma, tau):
+            return False
+    return all(
+        out == sum(reads[q][0] << (i * chunk_bits) for i, reads in enumerate(proof.reads))
+        for q, out in enumerate(proof.outputs)
+    )
+
+
 def lasso_prove_and_verify_xor(
     word_bits: int,
     chunk_bits: int,
     queries: Sequence[Tuple[int, int]],
     tamper_read: bool = False,
 ) -> LassoProofStats:
-    """Prove m lookups into a (2*word_bits)-input XOR table via Lasso decomposition."""
+    """Prove m lookups into a (2*word_bits)-input XOR table via Lasso decomposition.
+
+    With `tamper_read` the prover lies about the first output and adjusts the matching read,
+    so that only the memory check can expose it.
+    """
     assert word_bits % chunk_bits == 0
     t0 = time.perf_counter()
     c = word_bits // chunk_bits
-    mask = (1 << chunk_bits) - 1
-    subtable = build_xor_subtable(chunk_bits)
-    sub_size = len(subtable)
-
-    # Decompose each (x, y) into c subtable indices and run offline memory checking per subtable
-    # Memory checking invariant: Init * WS == RS * Final
-    gamma, tau = fs_pair(f"lasso-{word_bits}-{chunk_bits}-{len(queries)}")
-    all_ok = True
-    prover_ops = 0
-
-    for chunk_idx in range(c):
-        shift = chunk_idx * chunk_bits
-        # Initial memory state: (addr, val, ts=0) for touched/all entries
-        timestamps = [0] * sub_size
-        init_set = [(addr, subtable[addr], 0) for addr in range(sub_size)]
-        read_set: List[Tuple[int, int, int]] = []
-        write_set: List[Tuple[int, int, int]] = []
-
-        for q_idx, (x, y) in enumerate(queries):
-            xc = (x >> shift) & mask
-            yc = (y >> shift) & mask
-            addr = (xc << chunk_bits) | yc
-            val = subtable[addr]
-            if tamper_read and chunk_idx == 0 and q_idx == 0:
-                val = (val + 1) % (1 << chunk_bits)
-            ts = timestamps[addr]
-            read_set.append((addr, val, ts))
-            new_ts = ts + 1
-            write_set.append((addr, val, new_ts))
-            timestamps[addr] = new_ts
-            prover_ops += 1
-
-        final_set = [(addr, subtable[addr], timestamps[addr]) for addr in range(sub_size)]
-
-        lhs = (rs_fingerprint(init_set, gamma, tau) * rs_fingerprint(write_set, gamma, tau)) % MOD
-        rhs = (rs_fingerprint(read_set, gamma, tau) * rs_fingerprint(final_set, gamma, tau)) % MOD
-        if lhs != rhs:
-            all_ok = False
-
-    # Recombine chunk outputs and verify against full word XOR
-    if all_ok:
-        for x, y in queries:
-            recombined = 0
-            for chunk_idx in range(c):
-                shift = chunk_idx * chunk_bits
-                xc = (x >> shift) & mask
-                yc = (y >> shift) & mask
-                recombined |= subtable[(xc << chunk_bits) | yc] << shift
-            if recombined != (x ^ y):
-                all_ok = False
-                break
-
+    sub_size = 1 << (2 * chunk_bits)
+    proof = lasso_prove_xor(word_bits, chunk_bits, queries)
+    if tamper_read:
+        val, ts = proof.reads[0][0]
+        proof.reads[0][0] = (val ^ 1, ts)
+        proof.outputs[0] ^= 1
+    verified = lasso_verify_xor(word_bits, chunk_bits, queries, proof)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    # Prover commits only to m*c read/write tuples + c*sub_size final counts, NOT 2^(2*word_bits)
+    # By formula: m*c (value, timestamp) pairs + c*sub_size final counts, NOT 2^(2*word_bits)
     prover_commits = len(queries) * c * 2 + c * sub_size
     naive_commits = 1 << (2 * word_bits)
     return LassoProofStats(
@@ -149,9 +186,54 @@ def lasso_prove_and_verify_xor(
         num_lookups=len(queries),
         prover_commits=prover_commits,
         naive_table_commits=naive_commits,
-        verified=all_ok,
+        verified=verified,
         elapsed_ms=round(elapsed_ms, 3),
     )
+
+
+@dataclass
+class SparkProof:
+    value: int  # claimed evaluation of the sparse polynomial
+    reads_hi: List[Read]
+    finals_hi: List[int]
+    reads_lo: List[Read]
+    finals_lo: List[int]
+
+
+def _eq_table(r_vec: Sequence[int]) -> List[int]:
+    tbl = [1]
+    for ri in r_vec:
+        om = (1 - ri) % MOD
+        tbl = [w for v in tbl for w in ((v * om) % MOD, (v * ri) % MOD)]
+    return tbl
+
+
+def _spark_split(log_n: int, entries: Sequence[Tuple[int, int]]) -> Tuple[int, List[int], List[int]]:
+    """Number of high variables, and the half-table addresses of every nonzero index."""
+    lo_bits = log_n - log_n // 2
+    return log_n // 2, [idx >> lo_bits for idx, _ in entries], [idx & ((1 << lo_bits) - 1) for idx, _ in entries]
+
+
+def spark_prove(log_n: int, entries: Sequence[Tuple[int, int]], point: Sequence[int]) -> SparkProof:
+    half, hi, lo = _spark_split(log_n, entries)
+    reads_hi, finals_hi = read_table(_eq_table(point[:half]), hi)
+    reads_lo, finals_lo = read_table(_eq_table(point[half:]), lo)
+    value = sum(val * eh * el for (_, val), (eh, _), (el, _) in zip(entries, reads_hi, reads_lo)) % MOD
+    return SparkProof(value, reads_hi, finals_hi, reads_lo, finals_lo)
+
+
+def spark_verify(log_n: int, entries: Sequence[Tuple[int, int]], point: Sequence[int], proof: SparkProof) -> bool:
+    """Check both half-table reads and recombine them, in O(m + sqrt(N)) work."""
+    half, hi, lo = _spark_split(log_n, entries)
+    gamma, tau = fs_pair(
+        f"spark-{log_n}-{proof.value}", entries, point, proof.reads_hi, proof.finals_hi, proof.reads_lo, proof.finals_lo
+    )
+    if not check_reads(_eq_table(point[:half]), hi, proof.reads_hi, proof.finals_hi, gamma, tau):
+        return False
+    if not check_reads(_eq_table(point[half:]), lo, proof.reads_lo, proof.finals_lo, gamma, tau):
+        return False
+    terms = zip(entries, proof.reads_hi, proof.reads_lo)
+    return proof.value == sum(val * eh * el for (_, val), (eh, _), (el, _) in terms) % MOD
 
 
 def spark_sparse_mle_eval(
@@ -159,72 +241,17 @@ def spark_sparse_mle_eval(
     nonzero_entries: Sequence[Tuple[int, int]],
     point: Sequence[int],
 ) -> Tuple[int, int, bool]:
-    """Spark sparse multilinear polynomial evaluation using O(m) offline memory checks.
+    """Spark sparse multilinear polynomial evaluation with offline memory checks.
 
     Decomposes eq(r, idx) into hi/lo half-tables of size sqrt(N) = 2^(log_n // 2),
     evaluates sum_{(idx, val)} val * eq_hi(idx_hi) * eq_lo(idx_lo), and verifies
     memory-checking fingerprints on both half-tables in O(m + sqrt(N)) work.
+    Returns (value, work by formula, accepted).
     """
     assert len(point) == log_n
-    half_bits = log_n // 2
-    lo_bits = log_n - half_bits
-    r_hi = point[:half_bits]
-    r_lo = point[half_bits:]
-
-    def eq_table(r_vec: Sequence[int]) -> List[int]:
-        tbl = [1]
-        for ri in r_vec:
-            om = (1 - ri) % MOD
-            nxt = []
-            for v in tbl:
-                nxt.append((v * om) % MOD)
-                nxt.append((v * ri) % MOD)
-            tbl = nxt
-        return tbl
-
-    tbl_hi = eq_table(r_hi)
-    tbl_lo = eq_table(r_lo)
-    lo_mask = (1 << lo_bits) - 1
-
-    # Memory check both sqrt(N) tables while accumulating sparse MLE evaluation
-    ts_hi = [0] * len(tbl_hi)
-    ts_lo = [0] * len(tbl_lo)
-    rs_hi: List[Tuple[int, int, int]] = []
-    ws_hi: List[Tuple[int, int, int]] = []
-    rs_lo: List[Tuple[int, int, int]] = []
-    ws_lo: List[Tuple[int, int, int]] = []
-
-    eval_sum = 0
-    for idx, val in nonzero_entries:
-        hi = idx >> lo_bits
-        lo = idx & lo_mask
-        eh = tbl_hi[hi]
-        el = tbl_lo[lo]
-        eval_sum = (eval_sum + val * eh * el) % MOD
-
-        rs_hi.append((hi, eh, ts_hi[hi]))
-        ts_hi[hi] += 1
-        ws_hi.append((hi, eh, ts_hi[hi]))
-
-        rs_lo.append((lo, el, ts_lo[lo]))
-        ts_lo[lo] += 1
-        ws_lo.append((lo, el, ts_lo[lo]))
-
-    gamma, tau = fs_pair(f"spark-{log_n}-{len(nonzero_entries)}")
-    init_hi = [(i, tbl_hi[i], 0) for i in range(len(tbl_hi))]
-    fin_hi = [(i, tbl_hi[i], ts_hi[i]) for i in range(len(tbl_hi))]
-    init_lo = [(i, tbl_lo[i], 0) for i in range(len(tbl_lo))]
-    fin_lo = [(i, tbl_lo[i], ts_lo[i]) for i in range(len(tbl_lo))]
-
-    ok_hi = (rs_fingerprint(init_hi, gamma, tau) * rs_fingerprint(ws_hi, gamma, tau)) % MOD == (
-        rs_fingerprint(rs_hi, gamma, tau) * rs_fingerprint(fin_hi, gamma, tau)
-    ) % MOD
-    ok_lo = (rs_fingerprint(init_lo, gamma, tau) * rs_fingerprint(ws_lo, gamma, tau)) % MOD == (
-        rs_fingerprint(rs_lo, gamma, tau) * rs_fingerprint(fin_lo, gamma, tau)
-    ) % MOD
-
-    spark_work = len(tbl_hi) + len(tbl_lo) + 2 * len(nonzero_entries)
-    return eval_sum, spark_work, (ok_hi and ok_lo)
+    proof = spark_prove(log_n, nonzero_entries, point)
+    spark_work = len(proof.finals_hi) + len(proof.finals_lo) + 2 * len(nonzero_entries)
+    return proof.value, spark_work, spark_verify(log_n, nonzero_entries, point, proof)
 
 
 def dense_mle_eval_direct(log_n: int, nonzero_entries: Sequence[Tuple[int, int]], point: Sequence[int]) -> int:

@@ -116,8 +116,13 @@ class TwoLayerNtkNet:
                 k_mat[j][i] = val
         return k_mat
 
+    def loss(self, xs: List[List[float]], ys: List[float]) -> float:
+        return sum(0.5 * (self.forward(x) - y) ** 2 for x, y in zip(xs, ys)) / len(xs)
+
     def gd_step(self, xs: List[List[float]], ys: List[float], lr: float) -> float:
-        """One full-batch gradient descent step on 0.5/n * sum (f(x_i) - y_i)^2."""
+        """One full-batch gradient descent step on 0.5/n * sum (f(x_i) - y_i)^2.
+
+        Returns the loss before the step."""
         n = len(xs)
         grad_w = [[0.0] * self.d for _ in range(self.m)]
         grad_a = [0.0] * self.m
@@ -162,12 +167,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         k0 = net.empirical_ntk(xs)
         init_err = _rel_frob_diff(k0, theta_inf)
         loss0 = 0.0
-        loss_end = 0.0
         for step in range(25):
             loss = net.gd_step(xs, ys, lr=0.4)
             if step == 0:
                 loss0 = loss
-            loss_end = loss
+        loss_end = net.loss(xs, ys)
         k_end = net.empirical_ntk(xs)
         drift = _rel_frob_diff(k_end, k0)
         init_err_list.append(round(init_err, 4))

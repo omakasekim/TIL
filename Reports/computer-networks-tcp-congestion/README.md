@@ -16,7 +16,7 @@ flowchart LR
     Receiver -->|"ACKs / Loss Signal"| Sender
 ```
 
-## Measured Benchmarks
+## Simulation Results
 
 Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
@@ -26,7 +26,7 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 |---|---:|---:|---:|
 | TCP Reno (AIMD) | 97.67% | 17.00 | 0.02% |
 | TCP CUBIC | 99.23% | 25.36 | 1.06% |
-| TCP BBR | 96.11% | 0.62 | 0.00% |
+| TCP BBR | 94.75% | 1.13 | 0.00% |
 
 ### OSPF Link-State Shortest Paths from `R1`
 
@@ -46,7 +46,7 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 ## Key Takeaways
 
 - **Loss-based CC (Reno, CUBIC)** intentionally fills the bottleneck buffer until tail-drop occurs, causing `17.0–25.4 ms` of standing queueing delay (bufferbloat).
-- **TCP BBR** paces near `1.0x–1.25x BDP`, sustaining `96.11%` utilization with `0.00%` loss and only `0.62 ms` average queueing delay (>27x lower than Reno).
+- **TCP BBR** estimates `BtlBw` and `RTprop` from its own delivery rate and RTT samples. It doubles its rate until the estimate stops growing, then paces near `0.75x–1.25x BDP`, sustaining `94.75%` utilization with `0.00%` loss and only `1.13 ms` average queueing delay (15x lower than Reno).
 - **OSPF Dijkstra** converges deterministically on the minimum-cost forwarding tree (`R1 -> R3 -> R2 -> R4` with total cost `9`).
 
 ## Verification

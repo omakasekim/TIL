@@ -33,6 +33,7 @@ from scripts.svg_charts import bar_chart, grouped_bar_chart
 class PageFrame:
     pfn: int
     tier: str  # "DRAM" or "CXL"
+    mapped: bool = True  # False from unmap until the allocator hands the frame out again
     in_allocator: bool = False
     is_ro_unmapped: bool = False
     pending_shootdown_cpus: Set[int] = field(default_factory=set)
@@ -77,6 +78,8 @@ class LufSimulator:
         skip_kasan_poison: bool = True,
     ) -> None:
         assert mode in {"vanilla", "luf_approach1", "luf_approach2"}
+        if num_pages < 8:
+            raise ValueError("num_pages must be at least 8")
         if mode == "luf_approach2" and (want_init_on_free or not skip_kasan_poison):
             raise ValueError("LUF Approach 2 requires want_init_on_free=False and skip_kasan_poison=True")
         self.mode = mode
@@ -88,6 +91,8 @@ class LufSimulator:
             PageFrame(pfn=i, tier="DRAM" if i < num_pages // 3 else "CXL")
             for i in range(num_pages)
         ]
+        # Reclaim keeps a quarter of memory unmapped (free or held), like kswapd at WMARK_HIGH
+        self.high_watermark = num_pages // 4
         self.free_pool: List[int] = []
         self.deferred_hold: List[int] = []  # Approach 1 deferred pre-free queue
         self.ipi_count = 0
@@ -115,28 +120,37 @@ class LufSimulator:
                 if not page.pending_shootdown_cpus and page.is_ro_unmapped:
                     page.is_ro_unmapped = False
                     self.skipped_flushes += 1
+                    if page.pfn in self.deferred_hold:
+                        # Approach 1: nothing left to flush, so the frame can be freed now
+                        self.deferred_hold.remove(page.pfn)
+                        self._free(page.pfn)
+
+    def _free(self, pfn: int) -> None:
+        self.pages[pfn].in_allocator = True
+        self.free_pool.append(pfn)
 
     def unmap_and_reclaim(self, pfn: int, is_ro: bool) -> None:
         page = self.pages[pfn]
+        if not page.mapped:
+            raise ValueError(f"page {pfn} is not mapped")
+        page.mapped = False
         holders = {c.cpu_id for c in self.cpus if pfn in c.entries}
 
         if self.mode == "vanilla" or not is_ro:
             self._send_shootdown(pfn, holders)
-            page.in_allocator = True
-            self.free_pool.append(pfn)
+            self._free(pfn)
             return
 
         # LUF path for Read-Only mapping
-        page.is_ro_unmapped = True
         page.pending_shootdown_cpus |= holders
+        page.is_ro_unmapped = bool(page.pending_shootdown_cpus)
 
-        if self.mode == "luf_approach1":
+        if self.mode == "luf_approach1" and page.is_ro_unmapped:
             # Hold outside allocator -> reduces visible free pool
             self.deferred_hold.append(pfn)
         else:
             # Approach 2: immediately return to allocator while tracking pending CPUs
-            page.in_allocator = True
-            self.free_pool.append(pfn)
+            self._free(pfn)
 
     def handle_mm_fault_write(self, pfn: int) -> None:
         """Models handle_mm_fault(): if (vma->vm_flags & VM_WRITE) luf_flush_mm(mm)."""
@@ -146,50 +160,62 @@ class LufSimulator:
             self._send_shootdown(pfn, set(page.pending_shootdown_cpus))
         page.is_ro_unmapped = False
         self._debug_sanity_check_mkwrite(pfn)
-        page.version += 1
 
     def _debug_sanity_check_mkwrite(self, pfn: int) -> None:
-        """LUF Debug Feature: verify no CPU retains a stale TLB entry on kmap/mkwrite."""
-        if self.pages[pfn].pending_shootdown_cpus:
+        """LUF Debug Feature: verify no CPU retains a stale TLB entry on kmap/mkwrite.
+
+        Looks at the TLBs themselves, not only at the pending mask, so a CPU that
+        the mask forgot is caught too.
+        """
+        version = self.pages[pfn].version
+        if self.pages[pfn].pending_shootdown_cpus or any(
+            c.entries.get(pfn, version) != version for c in self.cpus
+        ):
             self.sanity_violations += 1
 
     def allocate_page(self) -> int:
-        if not self.free_pool:
-            if self.mode == "luf_approach1" and self.deferred_hold:
-                self.allocator_starvations += 1
-                pfn = self.deferred_hold.pop(0)
-                self._send_shootdown(pfn, set(self.pages[pfn].pending_shootdown_cpus))
-                self.pages[pfn].is_ro_unmapped = False
-                return pfn
-            return self.rng.randrange(len(self.pages))
+        """Take the oldest free frame, flush what is still pending, and map it for new data."""
+        if self.free_pool:
+            pfn = self.free_pool.pop(0)
+        elif self.deferred_hold:
+            # Approach 1: memory is there, but the allocator cannot see it until it is flushed
+            self.allocator_starvations += 1
+            pfn = self.deferred_hold.pop(0)
+        else:
+            raise MemoryError("no free page; unmap_and_reclaim() one first")
 
-        pfn = self.free_pool.pop(0)
         page = self.pages[pfn]
         page.in_allocator = False
         if page.pending_shootdown_cpus:
             self._send_shootdown(pfn, set(page.pending_shootdown_cpus))
         page.is_ro_unmapped = False
+        page.version += 1  # the frame holds new data: every older translation is stale
+        page.mapped = True
         self._debug_sanity_check_mkwrite(pfn)
-        page.version += 1
         return pfn
 
+    def _random_mapped_pfn(self) -> int:
+        while True:
+            pfn = self.rng.randrange(len(self.pages))
+            if self.pages[pfn].mapped:
+                return pfn
+
     def run_workload(self, steps: int = 3000) -> Dict[str, float]:
-        num_pages = len(self.pages)
         # Warm TLBs across CPUs
         for c in self.cpus:
             for _ in range(48):
-                pfn = self.rng.randrange(num_pages)
+                pfn = self._random_mapped_pfn()
                 c.access(pfn, self.pages[pfn].version)
 
         for step in range(steps):
             # Memory accesses across CPUs
             for _ in range(4):
                 cid = self.rng.randrange(self.num_cpus)
-                pfn = self.rng.randrange(num_pages)
+                pfn = self._random_mapped_pfn()
                 self.cpus[cid].access(pfn, self.pages[pfn].version)
 
             # Heavy reclaim / DRAM<->CXL migration event
-            target = self.rng.randrange(num_pages)
+            target = self._random_mapped_pfn()
             is_ro = self.rng.random() < self.ro_ratio
             self.unmap_and_reclaim(target, is_ro=is_ro)
 
@@ -199,10 +225,10 @@ class LufSimulator:
 
             # Occasional write fault on a page
             if step % 25 == 0:
-                self.handle_mm_fault_write(self.rng.randrange(num_pages))
+                self.handle_mm_fault_write(self._random_mapped_pfn())
 
-            # Periodic allocation request
-            if step % 2 == 0:
+            # New data (page-in or migration target) takes a frame once reclaim has reached the watermark
+            if step >= self.high_watermark:
                 self.allocate_page()
 
         total_hits = sum(c.hits for c in self.cpus)

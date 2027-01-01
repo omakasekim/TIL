@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Global Memory Coalescing: 128B Transactions &amp; Bus Utilization</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">SoA stride-1 hits 1 transaction (100% bus efficiency); stride-32/random causes 32x amplification</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">SoA stride-1 hits 1 transaction (100% bus efficiency); stride-32 needs 32, random gather 29</text>
 <rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
 <text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">128B Cache-Line Txns</text>
 <rect x="252" y="60" width="12" height="12" rx="3" fill="#34d399"/>

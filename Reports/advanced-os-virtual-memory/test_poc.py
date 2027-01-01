@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,16 @@ class TestGraduateVM(unittest.TestCase):
         trace = poc.generate_scan_plus_hot_trace(hot_pages=60, scan_pages=600, length=5000, seed=9)
         self.assertGreater(poc.sim_mglru(trace, 80), poc.sim_lru(trace, 80))
         self.assertGreater(poc.sim_mglru(trace, 80), poc.sim_fifo(trace, 80))
+
+    def test_mglru_ages_out_a_working_set_that_is_no_longer_used(self) -> None:
+        rng = random.Random(1)
+        trace = [rng.randrange(70) for _ in range(3000)] + [1000 + rng.randrange(70) for _ in range(3000)]
+        self.assertGreater(poc.sim_mglru(trace, 80), poc.sim_lru(trace, 80) - 2.0)
+
+    def test_mglru_hits_every_time_when_everything_fits(self) -> None:
+        self.assertEqual(poc.sim_mglru([1, 2, 3, 4] * 25, 4), 96.0)
+        with self.assertRaises(ValueError):
+            poc.sim_mglru([1], 4, num_gens=1)
 
 
 if __name__ == "__main__":

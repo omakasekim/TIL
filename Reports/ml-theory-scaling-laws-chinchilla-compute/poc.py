@@ -12,9 +12,9 @@ Implements:
    G = ((alpha * A) / (beta * B))^(1 / (alpha + beta)),
    verified against numerical golden-section search along each IsoFLOP contour.
 3. Compares three scaling regimes across compute budgets 10^19 .. 10^23 FLOPs:
-   - Kaplan Over-Parameterized (N ~ C^0.73, under-trained tokens)
-   - Chinchilla Compute-Optimal (balanced N, D with D/N ~ 20)
-   - Inference-Optimal Over-Trained (Llama-3 style, D/N = 100 for cheaper serving)
+   - Kaplan-style Over-Parameterized (4x the optimal N, under-trained tokens)
+   - Chinchilla Compute-Optimal (D/N from 32 to 78 over these budgets)
+   - Over-Trained (Llama-3 style, fixed D/N = 100 for cheaper serving)
 """
 
 from __future__ import annotations
@@ -86,17 +86,24 @@ def golden_section_isoflop_min(compute_flops: float, iters: int = 80) -> Tuple[f
     return n_best, d_best, scaling_loss(n_best, d_best)
 
 
+def isoflop_penalty(compute_flops: float, ratio: float) -> float:
+    """Extra loss (nats) of training a model of ratio * N* parameters at the same compute."""
+    n_opt, _, l_opt = chinchilla_analytic_optimum(compute_flops)
+    n = n_opt * ratio
+    return scaling_loss(n, compute_flops / (6.0 * n)) - l_opt
+
+
 def regime_allocation(compute_flops: float, regime: str) -> Tuple[float, float, float]:
     if regime == "chinchilla":
         return chinchilla_analytic_optimum(compute_flops)
     if regime == "kaplan_overparam":
-        # Kaplan scaling allocates ~4x more parameters than Chinchilla at 10^21-10^23 FLOPs
+        # Fixed 4x-oversized model as a stand-in for Kaplan-style allocation
         n_opt, _, _ = chinchilla_analytic_optimum(compute_flops)
         n = n_opt * 4.0
         d = compute_flops / (6.0 * n)
         return n, d, scaling_loss(n, d)
     if regime == "inference_overtrained":
-        # Fixed D/N = 100 (smaller model trained on 5x more tokens for cheap serving)
+        # Fixed D/N = 100 (smaller model at 1.3x to 3.1x the optimal tokens per parameter)
         n = math.sqrt(compute_flops / 600.0)
         d = 100.0 * n
         return n, d, scaling_loss(n, d)
@@ -166,6 +173,7 @@ def run_benchmark() -> Dict[str, object]:
 
     return {
         "budget_rows": budget_rows,
+        "isoflop_penalty_1e22": {f"{r}x": round(isoflop_penalty(1e22, r), 4) + 0.0 for r in ratios},
         "benchmark_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
 

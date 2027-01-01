@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -38,6 +39,24 @@ class TestStringMatchingAndDP(unittest.TestCase):
         self.assertEqual(d1, 3)
         self.assertEqual(d2, 3)
         self.assertLess(c2, c1)
+
+    def test_empty_pattern_matches_everywhere(self) -> None:
+        for text in ("", "abc"):
+            expected = list(range(len(text) + 1))
+            self.assertEqual(poc.match_naive(text, "")[0], expected)
+            self.assertEqual(poc.match_kmp(text, "")[0], expected)
+            self.assertEqual(poc.match_bmh(text, "")[0], expected)
+
+    def test_edit_script_is_optimal_and_turns_a_into_b(self) -> None:
+        rng = random.Random(5)
+        pairs = [("kitten", "sitting"), ("", "abc"), ("abc", ""), ("", "")]
+        pairs += [tuple("".join(rng.choice("abc") for _ in range(rng.randrange(9))) for _ in range(2)) for _ in range(200)]
+        for a, b in pairs:
+            script = poc.edit_script(a, b)
+            self.assertEqual("".join(x for _, x, _ in script), a)
+            self.assertEqual("".join(y for _, _, y in script), b)
+            self.assertTrue(all((op == "keep") == (x == y) for op, x, y in script))
+            self.assertEqual(sum(op != "keep" for op, _, _ in script), poc.edit_distance_full(a, b)[0])
 
 
 if __name__ == "__main__":

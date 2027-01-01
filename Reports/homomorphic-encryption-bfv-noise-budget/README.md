@@ -47,7 +47,7 @@ python3 -W error -m unittest discover -s Reports/homomorphic-encryption-bfv-nois
 | 1 op | **0.79** | 8.76 |
 | 2 ops | **1.00** | 14.27 |
 | 3 ops | **0.79** | 20.51 |
-| 4 ops | **1.35** | 23.45 |
+| 4 ops | **1.35** | 23.45 (all of it) |
 
 ![BFV Noise Budget vs Depth](charts/bfv_noise_budget_depth.svg)
 

@@ -7,11 +7,12 @@ Implements:
      may evict to NVM in ARBITRARY order (out-of-order cache line writeback).
    - Explicit persistence primitives: `clwb(addr)` (queues dirty line to ADR
      persistence domain) and `sfence()` (drains all queued CLWBs to durable NVM).
-2. Crash-Injection Exhaustive Verifier:
+2. Exhaustive Crash-Injection Verifier:
    - Records every store/clwb/sfence instruction in a transaction (atomic bank
      transfer of $100 from Account A to Account B, invariant A + B == 2000).
-   - Simulates power-failure crashes at every instruction boundary AND across
-     random subsets of dirty cache-line evictions to detect torn/corrupted states.
+   - Simulates a power failure at every instruction boundary and enumerates every NVM
+     image the hardware could leave: each line holds any value stored to it since its
+     last completed CLWB + SFENCE.
 3. Protocol Comparison:
    - `naive_inplace`: Direct updates to A and B without logging or fences.
    - `clwb_no_sfence`: Issues CLWB after each write but omits SFENCE (reordering
@@ -24,12 +25,12 @@ Implements:
 
 from __future__ import annotations
 
+import itertools
 import json
-import random
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Iterator, List, Sequence
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -51,7 +52,7 @@ class PMEMDevice:
 
     nvm: Dict[str, int]
     cache: Dict[str, int] = field(default_factory=dict)
-    pending_clwb: List[str] = field(default_factory=list)
+    pending_clwb: Dict[str, int] = field(default_factory=dict)  # addr -> value written back
     ops: List[PMEMTraceOp] = field(default_factory=list)
 
     def store(self, addr: str, val: int) -> None:
@@ -59,14 +60,13 @@ class PMEMDevice:
         self.ops.append(PMEMTraceOp("STORE", addr, val))
 
     def clwb(self, addr: str) -> None:
-        if addr in self.cache and addr not in self.pending_clwb:
-            self.pending_clwb.append(addr)
+        if addr in self.cache:
+            self.pending_clwb[addr] = self.cache[addr]
         self.ops.append(PMEMTraceOp("CLWB", addr, 0))
 
     def sfence(self) -> None:
-        for addr in self.pending_clwb:
-            if addr in self.cache:
-                self.nvm[addr] = self.cache[addr]
+        # Only what CLWB wrote back is durable: a store issued after the CLWB is not
+        self.nvm.update(self.pending_clwb)
         self.pending_clwb.clear()
         self.ops.append(PMEMTraceOp("SFENCE", "", 0))
 
@@ -141,48 +141,42 @@ def recover_nvm(nvm_image: Dict[str, int]) -> Dict[str, int]:
     return img
 
 
-def check_crash_consistency(mode: str, samples_per_point: int = 25, seed: int = 42) -> Dict[str, object]:
-    """Replay trace step-by-step and inject power failures with arbitrary cache-line subset evictions."""
+def crash_images(trace: Sequence[PMEMTraceOp], init_nvm: Dict[str, int]) -> Iterator[Dict[str, int]]:
+    """Yield every possible NVM image after a power failure at each instruction boundary.
+
+    values[addr] lists what the line may hold in NVM, oldest first: the last value known to be
+    durable, then each later store, since the cache may evict the line after any of them.
+    """
+    values = {addr: [val] for addr, val in init_nvm.items()}
+    written_back: Dict[str, int] = {}  # addr -> index in values[addr] covered by a pending CLWB
+    for op in trace:
+        if op.kind == "STORE":
+            values[op.addr].append(op.val)
+        elif op.kind == "CLWB":
+            written_back[op.addr] = len(values[op.addr]) - 1
+        elif op.kind == "SFENCE":
+            for addr, idx in written_back.items():
+                values[addr] = values[addr][idx:]
+            written_back.clear()
+        # A value stored twice is one possible content, so each image is listed once per crash point
+        for combo in itertools.product(*(dict.fromkeys(vals) for vals in values.values())):
+            yield dict(zip(values, combo))
+
+
+def check_crash_consistency(mode: str) -> Dict[str, object]:
+    """Recover from every reachable crash image of the transfer and count the torn results."""
     dev = execute_transfer(mode)
-    rng = random.Random(seed)
     init_nvm = {"acct_a": 1000, "acct_b": 1000, "undo_valid": 0, "undo_a": 0, "undo_b": 0}
-
-    nvm = dict(init_nvm)
-    dirty_cache: Dict[str, int] = {}
-    pending_clwb: Set[str] = set()
-
     total_crashes = 0
     corrupted = 0
-    clwb_count = 0
-    sfence_count = 0
-
-    for op in dev.ops:
-        if op.kind == "STORE":
-            dirty_cache[op.addr] = op.val
-        elif op.kind == "CLWB":
-            clwb_count += 1
-            if op.addr in dirty_cache:
-                pending_clwb.add(op.addr)
-        elif op.kind == "SFENCE":
-            sfence_count += 1
-            for addr in pending_clwb:
-                if addr in dirty_cache:
-                    nvm[addr] = dirty_cache.pop(addr)
-            pending_clwb.clear()
-
-        # At this crash point, any subset of currently dirty cache lines could have been evicted to NVM!
-        dirty_keys = list(dirty_cache.keys())
-        for _ in range(samples_per_point):
-            total_crashes += 1
-            crashed_nvm = dict(nvm)
-            for k in dirty_keys:
-                if rng.random() < 0.5:
-                    crashed_nvm[k] = dirty_cache[k]
-            recovered = recover_nvm(crashed_nvm)
-            # Consistency invariant: either pre-tx (1000, 1000) or post-tx (900, 1100), NEVER torn!
-            pair = (recovered["acct_a"], recovered["acct_b"])
-            if pair not in ((1000, 1000), (900, 1100)):
-                corrupted += 1
+    for image in crash_images(dev.ops, init_nvm):
+        total_crashes += 1
+        recovered = recover_nvm(image)
+        # Consistency invariant: either pre-tx (1000, 1000) or post-tx (900, 1100), NEVER torn!
+        if (recovered["acct_a"], recovered["acct_b"]) not in ((1000, 1000), (900, 1100)):
+            corrupted += 1
+    clwb_count = sum(o.kind == "CLWB" for o in dev.ops)
+    sfence_count = sum(o.kind == "SFENCE" for o in dev.ops)
 
     # Modeled latency: store=4ns, clwb=40ns, sfence=120ns
     est_latency_ns = sum(4 if o.kind == "STORE" else (40 if o.kind == "CLWB" else 120) for o in dev.ops)
@@ -200,7 +194,7 @@ def check_crash_consistency(mode: str, samples_per_point: int = 25, seed: int = 
 
 def run_benchmarks() -> Dict[str, object]:
     modes = ["naive_inplace", "clwb_no_sfence", "undo_log_clwb_sfence"]
-    rows = [check_crash_consistency(m, samples_per_point=30, seed=42) for m in modes]
+    rows = [check_crash_consistency(m) for m in modes]
     return {"protocol_rows": rows}
 
 
@@ -210,7 +204,7 @@ def main() -> None:
 
     bar_chart(
         title="PMEM Crash Corruption Rate Under Out-of-Order Cache Eviction",
-        subtitle="Percentage of injected power-fail states violating atomicity (A+B == 2000)",
+        subtitle="Percentage of all reachable power-fail states violating atomicity (A+B == 2000)",
         labels=["Naive In-Place", "CLWB (No SFENCE)", "Undo Log + CLWB/SFENCE"],
         values=[r["corruption_rate_pct"] for r in res["protocol_rows"]],
         y_label="Corrupted Crash States (%)",

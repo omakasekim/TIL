@@ -46,6 +46,8 @@ class FlowNetwork:
         return adj
 
     def edmonds_karp(self, s: int, t: int) -> Tuple[int, int, List[List[List[int]]]]:
+        if s == t:
+            raise ValueError("source and sink must differ")
         adj = self._build_residual()
         flow = 0
         bfs_runs = 0
@@ -83,6 +85,8 @@ class FlowNetwork:
         return flow, bfs_runs, adj
 
     def dinic(self, s: int, t: int) -> Tuple[int, int, List[List[List[int]]]]:
+        if s == t:
+            raise ValueError("source and sink must differ")
         adj = self._build_residual()
         flow = 0
         phases = 0
@@ -101,26 +105,39 @@ class FlowNetwork:
                 break
             it = [0] * self.n
 
-            def dfs(u: int, pushed: int) -> int:
-                if u == t or pushed == 0:
-                    return pushed
-                while it[u] < len(adj[u]):
-                    e = adj[u][it[u]]
-                    v, cap, rev = e
-                    if cap > 0 and level[v] == level[u] + 1:
-                        tr = dfs(v, min(pushed, cap))
-                        if tr > 0:
-                            e[1] -= tr
-                            adj[v][rev][1] += tr
-                            return tr
-                    it[u] += 1
-                return 0
-
+            # Blocking flow by depth-first search with an explicit edge path, so that
+            # long augmenting paths do not hit the recursion limit
+            path: List[List[int]] = []
+            u = s
             while True:
-                pushed = dfs(s, 10**18)
-                if pushed == 0:
+                if u == t:
+                    pushed = min(e[1] for e in path)
+                    flow += pushed
+                    retreat = len(path)
+                    for depth in range(len(path) - 1, -1, -1):
+                        e = path[depth]
+                        e[1] -= pushed
+                        adj[e[0]][e[2]][1] += pushed
+                        if e[1] == 0:
+                            retreat = depth
+                    # Go on from the tail of the first saturated edge
+                    path_start = path[retreat]
+                    u = adj[path_start[0]][path_start[2]][0]
+                    del path[retreat:]
+                elif it[u] < len(adj[u]):
+                    e = adj[u][it[u]]
+                    if e[1] > 0 and level[e[0]] == level[u] + 1:
+                        path.append(e)
+                        u = e[0]
+                    else:
+                        it[u] += 1
+                elif path:
+                    # Dead end: step back and skip the edge that led here
+                    e = path.pop()
+                    u = adj[e[0]][e[2]][0]
+                    it[u] += 1
+                else:
                     break
-                flow += pushed
         return flow, phases, adj
 
     def extract_min_cut(self, s: int, residual: List[List[List[int]]]) -> Tuple[Set[int], int]:
@@ -193,7 +210,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="BFS Calls Required on Largest Layered Network (V=122)",
-        subtitle="Dinic's level-graph blocking flow collapses hundreds of BFS runs into a handful of phases",
+        subtitle="Dinic's level-graph blocking flow collapses 98 BFS runs into 2 phases",
         labels=["Edmonds-Karp BFS Runs", "Dinic Level-Graph Phases"],
         values=[ek_bfs[-1], dn_bfs[-1]],
         y_label="BFS Invocations",

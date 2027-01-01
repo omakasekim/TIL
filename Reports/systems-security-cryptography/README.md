@@ -5,8 +5,8 @@
 ## 1. Technical Overview
 
 1. **Timing Side-Channel Leakage Detection (`dudect` Welch's t-test):** Empirically compares early-exit byte equality against constant-time comparison (`hmac.compare_digest`). A Welch `|t|`-statistic above `4.5` rejects the null hypothesis of equal timing distributions with high confidence.
-2. **Merkle Audit Trees (`O(log N)` Proofs):** Domain-separated leaf (`0x00 || data`) and internal node (`0x01 || L || R`) SHA-256 hashing prevents second-preimage attacks and provides logarithmic inclusion proofs.
-3. **Shamir `(k, n)` Threshold Secret Sharing:** Evaluates a degree `k-1` polynomial over the Mersenne prime field `GF(2^61 - 1)` and recovers the secret via exact Lagrange interpolation from any `k` shares while `k-1` shares remain information-theoretically uninformative.
+2. **Merkle Audit Trees (`O(log N)` Proofs):** Domain-separated leaf (`0x00 || data`) and internal node (`0x01 || L || R`) SHA-256 hashing prevents second-preimage attacks and provides logarithmic inclusion proofs. The tree is the one of RFC 6962: an unpaired node moves up unchanged, so repeating the last leaf changes the root.
+3. **Shamir `(k, n)` Threshold Secret Sharing:** Evaluates a degree `k-1` polynomial over the Mersenne prime field `GF(2^61 - 1)` and recovers the secret via exact Lagrange interpolation from any `k` shares while `k-1` shares remain information-theoretically uninformative. Coefficients come from the operating system's random source; a fixed seed is for tests only.
 
 ```mermaid
 flowchart LR
@@ -20,8 +20,8 @@ flowchart LR
 ## 2. Proof-of-Concept & Verification
 
 ```bash
-python3 Graduate/04-systems-security-cryptography/poc.py
-python3 -W error -m unittest discover -s Graduate/04-systems-security-cryptography -v
+python3 Reports/systems-security-cryptography/poc.py
+python3 -W error -m unittest discover -s Reports/systems-security-cryptography -v
 ```
 
 ---

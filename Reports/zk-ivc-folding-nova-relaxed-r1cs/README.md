@@ -8,7 +8,7 @@
 
 - **Relaxed R1CS Relation:** Generalizes standard R1CS $(A Z) \circ (B Z) = C Z$ to $(A Z) \circ (B Z) = u \cdot (C Z) + E$, introducing a scalar relaxation factor $u \in \mathbb{F}_p$ and an error (slack) vector $E \in \mathbb{F}_p^m$. Fresh instances have $u = 1$ and $E = \vec{0}$.
 - **Homomorphic Vector Commitments:** Witness $W$ and slack $E$ are committed using an additively homomorphic Pedersen commitment over the prime-order-$p$ subgroup of $\mathbb{Z}_q^*$ ($p = 10^9 + 7$, $q = 44000000309$), satisfying $\text{Comm}(v_1 + r v_2) = \text{Comm}(v_1) \cdot \text{Comm}(v_2)^r \bmod q$.
-- **Cross-Term & Fiat-Shamir Folding:** Given two instances $(U_1, W_1)$ and $(U_2, W_2)$, the prover computes the cross-term $T = (A Z_1) \circ (B Z_2) + (A Z_2) \circ (B Z_1) - u_1 (C Z_2) - u_2 (C Z_1)$, commits to $T$, derives challenge $r = H(U_1, U_2, \text{Comm}(T))$, and folds $Z' = Z_1 + r Z_2$, $u' = u_1 + r u_2$, and $E' = E_1 + r T + r^2 E_2$. The verifier folds only the commitments and public I/O in $O(|X|)$ work.
+- **Cross-Term & Fiat-Shamir Folding:** Given two instances $(U_1, W_1)$ and $(U_2, W_2)$, the prover computes the cross-term $T = (A Z_1) \circ (B Z_2) + (A Z_2) \circ (B Z_1) - u_1 (C Z_2) - u_2 (C Z_1)$, commits to $T$, derives challenge $r = H(U_1, U_2, \text{Comm}(T))$, and folds $Z' = Z_1 + r Z_2$, $u' = u_1 + r u_2$, and $E' = E_1 + r T + r^2 E_2$. The verifier folds only the commitments and public I/O in $O(|X|)$ work. It also checks that each step is fresh and starts from the previous output; full Nova moves this check into the step circuit, which this module does not do.
 
 ```mermaid
 flowchart LR

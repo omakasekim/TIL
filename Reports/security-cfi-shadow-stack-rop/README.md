@@ -8,7 +8,7 @@ Memory corruption exploits hijack program control flow via **forward edges** (co
 
 - **Coarse-Grained CFI:** Restricts indirect calls to any valid function entry and returns to any call-preceded address. Blocks arbitrary mid-instruction ROP gadgets, but misses type-confusion calls and call-preceded cross-function return hijacks.
 - **Fine-Grained Forward CFI:** Enforces type-signature equivalence classes at indirect call sites, preventing function-pointer type confusion (e.g., invoking `void(char*, int)` through an `int(char*)` pointer).
-- **Hardware Shadow Stack (Intel CET / ARM PAC):** Maintains a hardware-isolated copy of return addresses pushed by `call` and verified on `ret`. Combined with Fine-Grained Forward CFI, it achieves **100% mitigation** against both ROP and JOP while lowering return-check cycle overhead on call-heavy workloads.
+- **Hardware Shadow Stack (Intel CET / ARM GCS):** Maintains a hardware-isolated copy of return addresses pushed by `call` and verified on `ret`. Combined with Fine-Grained Forward CFI, it blocks **100% of the 20 ROP and JOP payloads** below (a pointer swapped for another function of the *same* signature would still pass) while lowering return-check cycle overhead on call-heavy workloads.
 
 ```mermaid
 flowchart LR

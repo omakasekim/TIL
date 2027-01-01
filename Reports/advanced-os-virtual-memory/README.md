@@ -21,8 +21,8 @@ flowchart LR
 ## 2. Proof-of-Concept & Verification
 
 ```bash
-python3 Graduate/01-advanced-os-virtual-memory/poc.py
-python3 -W error -m unittest discover -s Graduate/01-advanced-os-virtual-memory -v
+python3 Reports/advanced-os-virtual-memory/poc.py
+python3 -W error -m unittest discover -s Reports/advanced-os-virtual-memory -v
 ```
 
 ---
@@ -46,6 +46,6 @@ python3 -W error -m unittest discover -s Graduate/01-advanced-os-virtual-memory 
 | :--- | ---: |
 | FIFO | 55.57% |
 | Classic LRU | 61.18% |
-| **MGLRU (4-Generation)** | **78.78%** |
+| **MGLRU (4-Generation)** | **78.73%** |
 
 ![MGLRU Scan Resistance](charts/mglru_scan_resistance.svg)

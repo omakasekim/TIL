@@ -40,6 +40,23 @@ class TestGraduateDistributed(unittest.TestCase):
         self.assertGreater(res["naive_modulo"]["moved_pct"], 75.0)
         self.assertLess(res["ring_v128"]["std_dev_pct"], res["ring_v1"]["std_dev_pct"])
 
+    def test_modulo_load_spread_is_measured(self) -> None:
+        res = poc.bench_rebalance(num_keys=5000, n_nodes=8)
+        counts = [0] * 9
+        for i in range(5000):
+            counts[poc._hash32(f"obj:{i}") % 9] += 1
+        mean = 5000 / 9
+        expected = (sum((c - mean) ** 2 for c in counts) / 9) ** 0.5 / mean * 100.0
+        self.assertGreater(expected, 0.5)
+        self.assertAlmostEqual(res["naive_modulo"]["std_dev_pct"], expected, places=2)
+
+    def test_readme_commands_point_at_this_folder(self) -> None:
+        folder = Path(__file__).resolve().parent
+        commands = [ln for ln in (folder / "README.md").read_text(encoding="utf-8").splitlines() if ln.startswith("python3 ")]
+        self.assertEqual(len(commands), 2)
+        for line in commands:
+            self.assertIn(f"Reports/{folder.name}", line)
+
 
 if __name__ == "__main__":
     unittest.main()

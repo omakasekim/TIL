@@ -28,7 +28,7 @@ flowchart LR
 ## 2. Proof-of-Concept Implementation
 
 - [`poc.py`](poc.py): 16-CPU tiered DRAM+CXL TLB & allocator simulator comparing `vanilla`, `luf_approach1`, and `luf_approach2`, including `handle_mm_fault_write()` and `kmap`/`mkwrite` sanity checking.
-- [`test_poc.py`](test_poc.py): Validates IPI reduction, allocator prerequisite enforcement, zero sanity violations, and write-fault flush guarantees.
+- [`test_poc.py`](test_poc.py): Validates IPI reduction, allocator prerequisite enforcement, zero sanity violations, write-fault flush guarantees, and that no frame is unmapped or freed twice.
 
 ```bash
 python3 Reports/02-luf-lazy-unmap-flush/poc.py
@@ -43,15 +43,20 @@ python3 -W error -m unittest discover -s Reports/02-luf-lazy-unmap-flush -v
 
 | Mode | Total TLB Shootdown IPIs | Shootdown Calls | Skipped Flushes | Allocator Starvations | Sanity Violations |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Vanilla Eager | 1,913 | 1,420 | 0 | 0 | 0 |
-| LUF Approach 1 | 248 | 189 | 1,132 | **1,465** | 0 |
-| **LUF Approach 2** | **262 (-86.3%)** | **198** | **1,123** | **0** | **0** |
+| Vanilla Eager | 2,274 | 1,564 | 0 | 0 | 0 |
+| LUF Approach 1 | 40 | 34 | 1,544 | **17** | 0 |
+| **LUF Approach 2** | **524 (-77.0%)** | **485** | **1,057** | **0** | **0** |
+
+Each step unmaps one mapped page and hands out one free frame, with a quarter of memory kept unmapped. Approach 1 sends the fewest IPIs because a frame stays out of the allocator until its flush is done, but the allocator then ran dry 17 times while held frames existed. Approach 2 never starves and pays for it with flushes at reallocation. A sanity violation is counted when a frame is handed out while any CPU's TLB still holds a translation from before the unmap.
 
 ![TLB Shootdown IPI Comparison](charts/luf_ipi_comparison.svg)
 
 ![RO Ratio Sensitivity](charts/luf_ro_ratio_sweep.svg)
 
 ### 3.2 Reference Hardware-Scale Characteristics (64-Core Xeon + DRAM 42GB + CXL 96GB)
+
+These are background figures for the kernel feature. `poc.py` does not measure or reproduce them.
+
 - TLB shootdown interrupts (`grep TLB /proc/interrupts`): **-95%+ reduction**
 - `dTLB-load-misses`: ~49% reduction; `dTLB-store-misses`: ~75% reduction; `iTLB-load-misses`: ~83% reduction
 - End-to-end inference latency: ~4% reduction, with synchronization granularity on allocation paths representing the primary remaining tuning trade-off.

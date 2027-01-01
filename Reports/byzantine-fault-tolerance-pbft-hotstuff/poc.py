@@ -20,7 +20,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -46,8 +46,13 @@ def simulate_pbft_round(
     byzantine_ids: Set[int],
     view: int,
     payload: str,
+    double_vote: bool = False,
 ) -> Tuple[bool, int, Dict[int, str]]:
-    """Simulate one PBFT view. Returns (committed, msg_count, honest_commits)."""
+    """Simulate one PBFT view. Returns (committed, msg_count, honest_commits).
+
+    Byzantine replicas send no votes, or with `double_vote` vote for every proposed
+    block. `msg_count` leaves those extra votes out.
+    """
     assert n == 3 * f + 1 and len(byzantine_ids) <= f
     quorum = 2 * f + 1
     leader = view % n
@@ -84,16 +89,19 @@ def simulate_pbft_round(
                     prepare_votes[recv][bh] = prepare_votes[recv].get(bh, 0) + 1
         # Count sender's own prepare
         prepare_votes[sender][bh] = prepare_votes[sender].get(bh, 0) + 1
+    byzantine_votes = len(byzantine_ids) if double_vote else 0
+    for votes in prepare_votes.values():
+        for bh in votes:
+            votes[bh] += byzantine_votes
 
     # Phase 3: Commit (replicas reaching 2f+1 prepares broadcast Commit to all n-1 replicas)
     commit_votes: Dict[int, Dict[str, int]] = {r: {} for r in honest}
+    prepared: Dict[int, str] = {}
     for sender in honest:
-        prepared_hash: Optional[str] = None
-        for bh, cnt in prepare_votes[sender].items():
-            if cnt >= quorum:
-                prepared_hash = bh
-                break
-        if prepared_hash is not None:
+        # Prepared = 2f+1 prepares that match the replica's own pre-prepare
+        prepared_hash = pre_prepare[sender].block_hash
+        if prepare_votes[sender][prepared_hash] >= quorum:
+            prepared[sender] = prepared_hash
             for recv in range(n):
                 if recv != sender:
                     msgs += 1
@@ -102,11 +110,9 @@ def simulate_pbft_round(
             commit_votes[sender][prepared_hash] = commit_votes[sender].get(prepared_hash, 0) + 1
 
     commits: Dict[int, str] = {}
-    for r in honest:
-        for bh, cnt in commit_votes[r].items():
-            if cnt >= quorum:
-                commits[r] = bh
-                break
+    for r, bh in prepared.items():
+        if commit_votes[r][bh] + byzantine_votes >= quorum:
+            commits[r] = bh
 
     # Safety invariant: all honest replicas that commit MUST commit the identical hash
     assert len(set(commits.values())) <= 1, "PBFT SAFETY VIOLATION!"
@@ -119,8 +125,12 @@ def simulate_hotstuff_round(
     byzantine_ids: Set[int],
     view: int,
     payload: str,
+    double_vote: bool = False,
 ) -> Tuple[bool, int, Dict[int, str]]:
-    """Simulate one HotStuff 3-phase star-topology view with threshold QC aggregation."""
+    """Simulate one HotStuff 3-phase star-topology view with threshold QC aggregation.
+
+    `double_vote` works as in `simulate_pbft_round`.
+    """
     assert n == 3 * f + 1 and len(byzantine_ids) <= f
     quorum = 2 * f + 1
     leader = view % n
@@ -129,18 +139,30 @@ def simulate_hotstuff_round(
 
     # 3 star-topology phases (Prepare, Pre-Commit, Commit) + Decide broadcast
     # Each phase: leader broadcasts proposal/QC (n-1 msgs) + honest replicas vote back to leader (<= n-1 msgs)
+    byzantine_votes = len(byzantine_ids) if double_vote else 0
+    phases: Tuple[str, ...] = ("prepare", "pre-commit", "commit")
     if leader in byzantine_ids:
-        # Equivocating leader cannot assemble a valid 2f+1 threshold QC for two conflicting hashes
+        # Byzantine leader equivocates: each half of the honest replicas votes for its own block
         msgs += (n - 1) + len(honest)
-        return False, msgs, {}
-
-    bh = _hash_payload(view, payload)
+        tally: Dict[str, int] = {}
+        for idx, _r in enumerate(honest):
+            voted = _hash_payload(view, payload + ("-A" if idx % 2 == 0 else "-B"))
+            tally[voted] = tally.get(voted, 0) + 1
+        certified = [h for h, cnt in tally.items() if cnt + byzantine_votes >= quorum]
+        assert len(certified) <= 1, "HotStuff SAFETY VIOLATION!"
+        if not certified:
+            return False, msgs, {}
+        # One block did get its prepare QC, so the two later phases go on with that one
+        bh = certified[0]
+        phases = phases[1:]
+    else:
+        bh = _hash_payload(view, payload)
     qc_formed = True
-    for _phase in ("prepare", "pre-commit", "commit"):
+    for _phase in phases:
         # Leader -> all followers
         msgs += n - 1
         # Followers -> leader votes (honest followers + leader's own vote)
-        votes = 1  # leader
+        votes = byzantine_votes + (1 if leader in honest else 0)
         for r in honest:
             if r != leader:
                 msgs += 1
@@ -160,7 +182,7 @@ def simulate_hotstuff_round(
 
 
 def run_view_change_test(n: int, f: int) -> Dict[str, object]:
-    """Start on a Byzantine leader (view 0), verify safety (0 commits), view-change to honest view 1."""
+    """Start on a Byzantine leader (view 0), verify safety (0 commits), then run the first honest view (view f)."""
     byz = set(range(f))  # replica 0 is Byzantine!
     ok0_p, msgs0_p, c0_p = simulate_pbft_round(n, f, byz, view=0, payload="tx-batch-1")
     assert not ok0_p and len(c0_p) == 0
@@ -222,7 +244,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="HotStuff Message Reduction Factor over PBFT Across Cluster Sizes",
-        subtitle="Star-topology threshold QCs reduce message overhead by 6.7x at n=31 (f=10)",
+        subtitle=f"Star-topology threshold QCs reduce message overhead by {ratios[-1]}x at n={ns[-1]} (f={fs[-1]})",
         labels=[f"n={n}" for n in ns],
         values=ratios,
         y_label="Message Reduction Factor (x)",

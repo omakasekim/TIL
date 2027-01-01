@@ -7,7 +7,7 @@
 The formally verified **seL4** microkernel enforces fine-grained isolation and zero ambient authority using unforgeable **Capabilities** stored in kernel-protected **CNodes**:
 
 - **Monotone Rights Attenuation & Immutable Badges:** `mint()` derives child capabilities whose rights are strictly attenuated (`parent.rights & mask`) and optionally attaches a server-identifying badge that cannot be forged or re-badged by downstream holders.
-- **Capability Derivation Tree (CDT) & Transitive Revocation:** Every delegation edge is recorded in the CDT. Calling `revoke()` on a parent capability transitively invalidates the entire delegated subtree in $O(|\text{subtree}|)$ time, eliminating dangling authority.
+- **Capability Derivation Tree (CDT) & Transitive Revocation:** Every delegation edge is recorded in the CDT. Calling `revoke()` on a parent capability transitively invalidates the entire delegated subtree in $O(|\text{subtree}|)$ time, eliminating dangling authority. `mint()` refuses an occupied destination slot, so no capability can be replaced while its descendants live on.
 - **Fastpath vs Slowpath Synchronous IPC:** Short `Call`/`ReplyRecv` messages ($\le 4$ register words, zero capability transfers) execute on the register-only **Fastpath** (~195–210 cycles), avoiding IPC buffer copies and full scheduler overhead incurred by the **Slowpath** (>4 words or `GRANT` cap transfers).
 
 ```mermaid
@@ -32,7 +32,9 @@ python3 -W error -m unittest discover -s Reports/systems-microkernel-capability-
 
 ## 3. Benchmark Results & Visual Analysis
 
-### 3.1 Synchronous IPC Latency: Fastpath vs Slowpath
+### 3.1 Modeled Synchronous IPC Cost: Fastpath vs Slowpath
+
+Cycles come from a fixed cost model (fastpath `190 + 5` per word; slowpath `620 + 28` per word `+ 140` per transferred capability), not from a running kernel. A call that transfers a capability always takes the slowpath.
 
 | Payload (Words) | Path Taken | Standard Call/Reply (Cycles) | With Cap Transfer (`GRANT`) (Cycles) |
 | :--- | :--- | ---: | ---: |

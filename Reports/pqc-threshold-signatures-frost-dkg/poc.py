@@ -2,14 +2,15 @@
 """FROST Threshold Schnorr Signatures & Distributed Key Generation (DKG).
 
 Implements from scratch using only Python's standard library:
-1. Safe prime-order Schnorr group G of prime order q in Z_p^* (p = 2q + 1,
-   128-bit prime q for fast, genuine discrete-log group operations).
+1. Schnorr group G of prime order q = 2^61 - 1 in Z_p^* (p = 52q + 1, 67 bits). This is
+   a toy size for fast discrete-log group operations; it gives no real security.
 2. 2-Round FROST Distributed Key Generation (Pedersen DKG + Feldman VSS):
-   each participant commits to a degree-(t-1) polynomial, distributes
-   secret shares, verifies received shares against commitments, and
-   derives the joint group public key Y without any trusted dealer.
+   each participant commits to a degree-(t-1) polynomial, proves that it knows
+   its constant term (which stops rogue keys), distributes secret shares,
+   verifies received shares against commitments, and derives the joint
+   group public key Y without any trusted dealer.
 3. 2-Round FROST Threshold Signing with binding factors rho_i = H_1(i, m, B)
-   preventing Wagner/Drijvers rogue-key & concurrent-session forgeries:
+   preventing Wagner/Drijvers concurrent-session forgeries:
    any t-of-n quorum produces a standard single-key Schnorr signature (R, z)
    indistinguishable from a single-party signature.
 4. Misbehaving signer attribution (identifying corrupted share z_i) and
@@ -32,20 +33,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.svg_charts import grouped_bar_chart, line_chart
-
-# Safe prime p = 2q + 1 (64-bit prime q for snappy pure-Python modular exponentiation)
-Q = 18446744073709551557  # prime
-# Find safe prime p = k*q + 1: 2*q + 1 = 36893488147419103115 (div by 5).
-# Use verified Schnorr group: q = (2^61 - 1) = 2305843009213693951 (Mersenne prime),
-# p = 2 * 3 * q + 1? Let's use well-known verified prime pair:
-# q = 1000000000039 (prime), p = 2 * q + 1 = 2000000000079 (div by 3).
-# Let's use Sophie Germain prime q = 2147483647? No, 2*q+1 = 4294967295 (div by 5).
-# Verified Sophie Germain prime: q = 1073741789 -> p = 2*q + 1 = 2147483579? Let's verify in Python or use 64-bit:
-# Better: q = 2^61 - 1 = 2305843009213693951; find smallest k where p = 2*k*q + 1 is prime!
-# Actually, let's pick a constant verified prime pair right here:
-# q = 1000000007 (prime), p = 2*q + 1? 2000000015 div 5.
-# q = 1000000009 (prime), p = 2*3*q + 1 = 6000000055 div 5.
-# q = 10000000019 (prime), let's compute deterministic prime p = k*q + 1 once at import using Miller-Rabin!
 
 
 def _is_prime(n: int) -> bool:
@@ -76,6 +63,7 @@ def _is_prime(n: int) -> bool:
 
 
 def _init_schnorr_group() -> Tuple[int, int, int]:
+    """Return (p, q, g): the smallest prime p = k*q + 1 with even k, and g of order q."""
     q = (1 << 61) - 1  # Mersenne prime 2305843009213693951
     k = 2
     while True:
@@ -89,6 +77,7 @@ def _init_schnorr_group() -> Tuple[int, int, int]:
 
 
 P_MOD, Q_ORDER, GEN = _init_schnorr_group()
+SIG_BYTES = (P_MOD.bit_length() + 7) // 8 + (Q_ORDER.bit_length() + 7) // 8  # R and z
 
 
 def h_scalar(tag: str, *parts: object) -> int:
@@ -101,6 +90,20 @@ def h_scalar(tag: str, *parts: object) -> int:
 
 def g_exp(e: int) -> int:
     return pow(GEN, e % Q_ORDER, P_MOD)
+
+
+def prove_secret(pid: int, secret: int, rng: random.Random) -> Tuple[int, int]:
+    """Schnorr proof of knowledge of `secret` for g^secret, bound to the participant ID."""
+    k = rng.randrange(1, Q_ORDER)
+    r_commit = g_exp(k)
+    c = h_scalar("FROST-DKG-POK", pid, g_exp(secret), r_commit)
+    return r_commit, (k + secret * c) % Q_ORDER
+
+
+def verify_secret_proof(pid: int, public: int, proof: Tuple[int, int]) -> bool:
+    r_commit, mu = proof
+    c = h_scalar("FROST-DKG-POK", pid, public, r_commit)
+    return g_exp(mu) == (r_commit * pow(public, c, P_MOD)) % P_MOD
 
 
 def lagrange_coeff(participant_id: int, quorum: List[int]) -> int:
@@ -130,12 +133,18 @@ def run_frost_dkg(t: int, n: int, rng: random.Random) -> Tuple[List[DKGParticipa
     """Run 2-round FROST DKG for threshold t out of n participants."""
     assert 1 <= t <= n
     # Round 1: Each participant i samples degree-(t-1) polynomial f_i(x) and broadcasts commitments C_{i,k}
+    # with a proof of knowledge of f_i(0), so no one can choose a key as a function of the others' keys
     polys: Dict[int, List[int]] = {}
     commitments: Dict[int, List[int]] = {}
+    proofs: Dict[int, Tuple[int, int]] = {}
     for i in range(1, n + 1):
         coeffs = [rng.randrange(1, Q_ORDER) for _ in range(t)]
         polys[i] = coeffs
         commitments[i] = [g_exp(c) for c in coeffs]
+        proofs[i] = prove_secret(i, coeffs[0], rng)
+    for i in range(1, n + 1):
+        if not verify_secret_proof(i, commitments[i][0], proofs[i]):
+            raise ValueError(f"Proof of knowledge failed for participant {i}")
 
     # Round 2: Secret share distribution & Feldman VSS verification
     participants: List[DKGParticipant] = []
@@ -190,6 +199,7 @@ def frost_sign_and_aggregate(
 ) -> Tuple[Optional[FrostSignature], Optional[int]]:
     """Run FROST signing over `quorum_parts`.
     Returns (signature, None) on success, or (None, culprit_pid) if a signer sent an invalid share.
+    Raises ValueError if all shares are valid but the quorum is smaller than the threshold.
     """
     quorum_ids = [p.pid for p in quorum_parts]
 
@@ -235,12 +245,16 @@ def frost_sign_and_aggregate(
         if lhs != rhs:
             return None, p.pid
 
-    z_agg = sum(shares.values()) % Q_ORDER
-    return FrostSignature(R=R_group, z=z_agg), None
+    sig = FrostSignature(R=R_group, z=sum(shares.values()) % Q_ORDER)
+    if not schnorr_verify(group_pk, message, sig):
+        raise ValueError(f"{len(quorum_parts)} signers are fewer than the threshold (or repeated)")
+    return sig, None
 
 
 def schnorr_verify(group_pk: int, message: bytes, sig: FrostSignature) -> bool:
-    """Standard single-key Schnorr verification: g^z == R * Y^c."""
+    """Standard single-key Schnorr verification: g^z == R * Y^c, for z and R in their normal range."""
+    if not (0 <= sig.z < Q_ORDER and 0 < sig.R < P_MOD):
+        return False
     c = h_scalar("FROST-CHAL", sig.R, group_pk, message.hex())
     lhs = g_exp(sig.z)
     rhs = (sig.R * pow(group_pk, c, P_MOD)) % P_MOD
@@ -281,7 +295,7 @@ def run_benchmarks() -> Dict[str, object]:
                 "dkg_ms": round(dkg_ms, 2),
                 "sign_ms": round(sign_ms, 2),
                 "verify_ms": round(verify_ms, 3),
-                "sig_bytes": 16,  # Constant size (R, z) independent of t, n
+                "sig_bytes": SIG_BYTES,  # Constant size (R, z) independent of t, n
                 "culprit_attributed": caught == quorum[-1].pid,
             }
         )

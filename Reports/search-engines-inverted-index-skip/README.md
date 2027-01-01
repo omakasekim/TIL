@@ -7,14 +7,14 @@
 Full-text search engines (Lucene, Elasticsearch, Tantivy) store billions of sorted document IDs (`postings lists`) and intersect them at millisecond latency using two classic index structures:
 
 1. **Delta + Variable-Byte (VByte) Compression:** Stores successive gaps (`d_i - d_{i-1}`) instead of raw 32-bit docIDs, encoding 7 data bits per byte with the MSB as a continuation flag. Dense postings lists have tiny gaps ($< 128$), compressing **4.0×** down to 1 byte per docID.
-2. **Skip-Pointer Intersection:** Augments each sorted postings list of length $L$ with skip pointers spaced every $\lfloor \sqrt{L} \rfloor$ entries. During a conjunctive (`AND`) query between a frequent term and a rare term, skip pointers leap over entire non-matching blocks in $O(\sqrt{L})$ steps instead of scanning linearly.
+2. **Skip-Pointer Intersection:** Augments each sorted postings list of length $L$ with skip pointers spaced every $\lfloor \sqrt{L} \rfloor$ entries. During a conjunctive (`AND`) query between a frequent term and a rare term, skip pointers leap over entire non-matching blocks in at most $\approx 2\sqrt{L}$ steps per rare docID instead of scanning linearly.
 
 ```mermaid
 flowchart LR
     Raw["Sorted DocIDs [12, 15, 21, ...]"] --> Delta["Delta Gaps [12, 3, 6, ...]"]
     Delta --> VByte["7-bit VByte Stream\n(up to 4.0x Compression)"]
     Raw --> Skip["Skip Pointers (stride = sqrt(L))"]
-    Skip --> Inter["Boolean AND Intersection\n(3.12x Fewer Comparisons on Skewed Queries)"]
+    Skip --> Inter["Boolean AND Intersection\n(3.08x Fewer Comparisons on Skewed Queries)"]
 ```
 
 ---
@@ -46,10 +46,12 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/search-engi
 
 | Query Skew | Matches | Linear Merge Comps | Skip-Pointer Comps | Speedup |
 | :--- | ---: | ---: | ---: | ---: |
-| `20K ∩ 5,000` | 1,029 | 23,964 | 23,964 | 1.00× |
-| `20K ∩ 1,000` | 199 | 20,744 | 20,744 | 1.00× |
-| `20K ∩ 200` | 42 | 19,812 | **15,358** | 1.29× |
-| **`20K ∩ 50`** | 10 | 19,128 | **6,135** | **3.12×** |
+| `20K ∩ 5,000` | 1,029 | 23,964 | 24,154 | 0.99× |
+| `20K ∩ 1,000` | 199 | 20,744 | 20,906 | 0.99× |
+| `20K ∩ 200` | 42 | 19,812 | **15,505** | 1.28× |
+| **`20K ∩ 50`** | 10 | 19,128 | **6,211** | **3.08×** |
+
+A skip probe that overshoots is a comparison too, so at 4:1 and 20:1 skew, where no block can be skipped, the skip list costs slightly more than the plain merge. It pays off once the rare list is short enough that whole blocks of the dense list hold no match.
 
 ![VByte Index Compression](charts/vbyte_index_compression.svg)
 

@@ -8,6 +8,8 @@ Implements:
    - Path compression (pessimistic prefix collapsing) storing shared key
      prefixes directly inside internal nodes.
 2. Fixed-256-Fanout Radix Trie (`FixedTrie256`) baseline.
+   Both trees need prefix-free keys (fixed length, or ending in a terminator byte) and
+   refuse a key that is a prefix of a stored key, or the other way round.
 3. Benchmarks memory footprint (bytes/key) and lookup depth across Dense
    Sequential, Sparse Random 64-bit, and Shared-Prefix URL-like workloads.
 """
@@ -67,6 +69,10 @@ class ARTNode:
         return base + 256 * 8                 # 2064 B (Node256)
 
 
+def _prefix_error(key: bytes) -> ValueError:
+    return ValueError(f"key {key!r} is a prefix of a stored key, or a stored key is a prefix of it")
+
+
 def _lcp_len(a: bytes, b: bytes, start_a: int = 0, start_b: int = 0) -> int:
     limit = min(len(a) - start_a, len(b) - start_b)
     i = 0
@@ -94,14 +100,18 @@ class AdaptiveRadixTree:
                 return node
             # Split leaf into a new compressed Node4
             lcp = _lcp_len(node.key, key, depth, depth)
-            internal = ARTNode(prefix=key[depth : depth + lcp])
             new_depth = depth + lcp
+            if new_depth >= min(len(node.key), len(key)):
+                raise _prefix_error(key)
+            internal = ARTNode(prefix=key[depth : depth + lcp])
             internal.set_child(node.key[new_depth], node)
             internal.set_child(key[new_depth], ARTLeaf(key, value))
             return internal
 
         # Internal node: check prefix match
         lcp = _lcp_len(node.prefix, key, 0, depth)
+        if depth + lcp >= len(key):
+            raise _prefix_error(key)
         if lcp < len(node.prefix):
             # Split compressed prefix
             split = ARTNode(prefix=node.prefix[:lcp])
@@ -173,7 +183,11 @@ class FixedTrie256:
                 nxt = {}
                 cur[b] = nxt
                 self.internal_nodes += 1
-            cur = nxt  # type: ignore[assignment]
+            if not isinstance(nxt, dict):
+                raise _prefix_error(key)
+            cur = nxt
+        if isinstance(cur.get(key[-1]), dict):
+            raise _prefix_error(key)
         if key[-1] not in cur:
             self.leaf_count += 1
         cur[key[-1]] = value
@@ -233,7 +247,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Memory Footprint per Key: Adaptive Radix Tree (ART) vs. Fixed-256 Trie",
-        subtitle="2,000 keys/workload: adaptive node sizing + path compression cuts RAM by 15x-150x",
+        subtitle="2,000 keys/workload: adaptive node sizing + path compression saves memory on sparse and shared-prefix keys",
         categories=cats,
         series=[("Fixed-256 Trie (B/key)", trie_bpk), ("ART (B/key)", art_bpk)],
         y_label="Bytes per Key",

@@ -7,8 +7,9 @@
 **PLONK** separates arithmetic gate semantics from circuit wiring using a universal gate equation and a copy-constraint permutation argument over a 2-adic multiplicative subgroup $H = \{1, \omega, \dots, \omega^{n-1}\} \subset \mathbb{F}_p^*$ ($p = 7 \cdot 2^{20} + 1 = 7340033$):
 
 - **Universal Gate Identity:** Every row $i \in \{0, \dots, n-1\}$ satisfies $q_L a_i + q_R b_i + q_O c_i + q_M a_i b_i + q_C = 0$, encoding addition, multiplication, and constant gates via selector columns.
-- **Disjoint Coset Wiring Tags:** Wire columns $(a, b, c)$ are uniquely tagged by disjoint cosets $H, k_1 H, k_2 H$ ($k_1 = 5, k_2 = 7$). Copy constraints partition wire positions into equivalence cycles encoded by a permutation $\sigma$.
+- **Disjoint Coset Wiring Tags:** Wire columns $(a, b, c)$ are uniquely tagged by disjoint cosets $H, k_1 H, k_2 H$ ($k_1 = 4, k_2 = 7$). Copy constraints partition wire positions into equivalence cycles encoded by a permutation $\sigma$.
 - **Grand-Product Accumulator $Z(X)$:** Under Fiat-Shamir challenges $(\beta, \gamma)$, the prover constructs $Z(\omega^0) = 1$ with step transition $Z(\omega^{i+1}) = Z(\omega^i) \cdot \prod_{w \in \{a,b,c\}} \frac{w_i + \beta \cdot \text{id}_w(i) + \gamma}{w_i + \beta \cdot \sigma_w(i) + \gamma}$. Wire copy constraints hold if and only if $Z(\omega^n) = 1$, catching tampered wire wiring even when all local gate equations remain satisfied.
+- **Scope:** The verifier here reads the witness and checks every row, so its time grows with $n$. The polynomial commitments and the quotient by $X^n - 1$ that make PLONK succinct are not modelled.
 
 ```mermaid
 flowchart TD

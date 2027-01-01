@@ -7,12 +7,14 @@ Implements:
    m in {100, 250, 500, 1000, 2000} and dimensions d in {2, 8, 16, 32}.
 3. Analytic VC-Dimension bound:
      eps_VC = sqrt( (8*(d+1)*ln(2*e*m/(d+1)) + 8*ln(4/delta)) / m )
-4. Exact Monte-Carlo Empirical Rademacher Complexity for norm-bounded linear predictors
+4. Monte-Carlo Empirical Rademacher Complexity for norm-bounded linear predictors
    ||w||_2 <= B on ||x_i||_2 <= R:
      R_hat(S) = (B / m) * E_sigma[ || sum_i sigma_i * x_i ||_2 ]
-   yielding generalization bound 2 * R_hat(S) + 3 * sqrt(ln(2/delta) / (2*m)).
-   Demonstrates that Rademacher bounds are strictly tighter than VC bounds and remain
-   dimension-independent on unit-norm data.
+   yielding generalization bound 2 * R_hat(S) + 3 * sqrt(ln(2/delta) / (2*m)) for the
+   1-Lipschitz ramp loss min(1, max(0, 1 - y<w,x>)), which upper-bounds the 0-1 loss.
+   The bound is dimension-independent on unit-norm data, but it does not cover the gap of
+   the 0-1 error itself: a case with d > m shows that gap above the bound. The VC bound
+   covers the 0-1 gap.
 """
 
 from __future__ import annotations
@@ -79,6 +81,11 @@ def zero_one_error(w: List[float], data: List[Tuple[List[float], int]]) -> float
     return wrong / len(data)
 
 
+def ramp_loss(w: List[float], data: List[Tuple[List[float], int]]) -> float:
+    """Mean of min(1, max(0, 1 - y<w,x>)): 1-Lipschitz in <w,x> and never below the 0-1 loss."""
+    return sum(min(1.0, max(0.0, 1.0 - y * _dot(w, x))) for x, y in data) / len(data)
+
+
 def vc_generalization_bound(vc_dim: int, m: int, delta: float = 0.05) -> float:
     """Classical Vapnik-Chervonenkis PAC generalization bound."""
     sauer = max(1.0, (2.0 * math.e * m) / vc_dim)
@@ -92,7 +99,7 @@ def empirical_rademacher_bound(
     mc_draws: int = 40,
     rng: random.Random | None = None,
 ) -> float:
-    """Empirical Rademacher complexity bound 2*R_hat(S) + 3*sqrt(ln(2/delta)/(2m))."""
+    """Bound 2*R_hat(S) + 3*sqrt(ln(2/delta)/(2m)) on the ramp-loss gap of ||w||_2 <= weight_norm_b."""
     r = rng if rng is not None else random.Random(2026)
     m = len(xs)
     d = len(xs[0])
@@ -108,6 +115,21 @@ def empirical_rademacher_bound(
     return 2.0 * r_hat + 3.0 * math.sqrt(math.log(2.0 / delta) / (2.0 * m))
 
 
+def zero_one_gap_when_dimension_exceeds_samples(m: int = 200, d: int = 400, seed: int = 1) -> Dict[str, float]:
+    """Random labels with d > m: a halfspace fits the sample, so its 0-1 gap is about 1/2."""
+    rng = random.Random(seed)
+    true_w = _sample_unit_sphere(d, rng)
+    train_set = generate_dataset(m, d, true_w, noise_p=0.5, rng=rng)
+    test_set = generate_dataset(500, d, true_w, noise_p=0.5, rng=rng)
+    w_hat = train_linear_erm(train_set, d)
+    return {
+        "zero_one_gap": round(zero_one_error(w_hat, test_set) - zero_one_error(w_hat, train_set), 4),
+        "ramp_gap": round(ramp_loss(w_hat, test_set) - ramp_loss(w_hat, train_set), 4),
+        "rademacher_bound": round(empirical_rademacher_bound([x for x, _ in train_set], rng=rng), 4),
+        "vc_bound": round(vc_generalization_bound(d + 1, m), 4),
+    }
+
+
 def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -119,6 +141,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     test_set = generate_dataset(2000, d_fixed, true_w, noise_p=0.05, rng=rng)
     ms = [100, 250, 500, 1000, 2000]
     gaps: List[float] = []
+    ramp_gaps: List[float] = []
     rad_bounds: List[float] = []
     vc_bounds: List[float] = []
     m_bench: Dict[str, Dict[str, float]] = {}
@@ -127,13 +150,16 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         train_set = generate_dataset(m, d_fixed, true_w, noise_p=0.05, rng=rng)
         w_hat = train_linear_erm(train_set, d_fixed)
         gap = abs(zero_one_error(w_hat, test_set) - zero_one_error(w_hat, train_set))
+        ramp_gap = abs(ramp_loss(w_hat, test_set) - ramp_loss(w_hat, train_set))
         rad = empirical_rademacher_bound([x for x, _ in train_set], rng=rng)
         vc = vc_generalization_bound(d_fixed + 1, m)
         gaps.append(round(gap, 4))
+        ramp_gaps.append(round(ramp_gap, 4))
         rad_bounds.append(round(rad, 4))
         vc_bounds.append(round(vc, 4))
         m_bench[f"m={m}"] = {
             "empirical_gap": round(gap, 4),
+            "ramp_loss_gap": round(ramp_gap, 4),
             "rademacher_bound": round(rad, 4),
             "vc_bound": round(vc, 4),
         }
@@ -153,12 +179,13 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Generalization Gap vs. PAC Bounds (d=8, delta=0.05)",
-        subtitle="Both VC and Rademacher bounds decay as O(1/sqrt(m)), with Rademacher 3-4x tighter",
+        subtitle="The VC bound covers the 0-1 error gap; the Rademacher bound covers the ramp-loss gap",
         x_labels=[f"m={m}" for m in ms],
         series=[
-            ("VC-Dimension Bound", vc_bounds),
-            ("Rademacher Bound", rad_bounds),
-            ("Empirical |test - train|", gaps),
+            ("VC-Dimension Bound (0-1 loss)", vc_bounds),
+            ("Rademacher Bound (ramp loss)", rad_bounds),
+            ("0-1 Error |test - train|", gaps),
+            ("Ramp Loss |test - train|", ramp_gaps),
         ],
         y_label="Generalization Gap / Upper Bound",
         out_path=out_dir / "pac_vc_vs_rademacher_m.svg",
@@ -173,7 +200,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         out_path=out_dir / "vc_vs_rademacher_dim.svg",
     )
 
-    return {"sample_size_sweep_d8": m_bench, "dimension_sweep_m500": d_bench}
+    return {
+        "sample_size_sweep_d8": m_bench,
+        "dimension_sweep_m500": d_bench,
+        "random_labels_m200_d400": zero_one_gap_when_dimension_exceeds_samples(),
+    }
 
 
 if __name__ == "__main__":

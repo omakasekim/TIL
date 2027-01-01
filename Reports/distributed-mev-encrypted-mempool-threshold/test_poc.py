@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location("phd5_mev_threshold_poc", Path(__file__).parent / "poc.py")
 assert _SPEC and _SPEC.loader
@@ -34,6 +35,20 @@ class TestThresholdEncryptedMempool(unittest.TestCase):
         self.assertGreater(plain["mev_extracted_usdc"], 1000.0)
         self.assertEqual(enc["mev_extracted_usdc"], 0.0)
         self.assertEqual(enc["victim_loss_usdc"], 0.0)
+
+    def test_repeated_share_does_not_count_towards_the_threshold(self) -> None:
+        c = poc.ThresholdCommittee.setup(t=4, n=7, seed=99)
+        s = c.shares
+        with self.assertRaises(ValueError):
+            c.reconstruct_epoch_key([s[0], s[0], s[1], s[2]])
+        self.assertEqual(c.reconstruct_epoch_key([s[0], s[0], s[1], s[2], s[3]]), c.epoch_secret)
+
+    def test_zero_mev_comes_from_the_ciphertext_not_from_the_mode(self) -> None:
+        # With a cipher that hides nothing, the "encrypted" mempool must leak the same MEV
+        plain = poc.simulate_block_mev(slippage_bps=200, encrypted=False, num_swaps=15)
+        with mock.patch.object(poc, "encrypt_tx", lambda payload, epoch_key, nonce: payload):
+            leaky = poc.simulate_block_mev(slippage_bps=200, encrypted=True, num_swaps=15)
+        self.assertEqual(leaky, plain)
 
 
 if __name__ == "__main__":

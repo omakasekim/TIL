@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Sub-Threshold Logical Error Suppression by Code Distance</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Exponential suppression of p_L as distance scales from d=3 to d=7 (600 Monte Carlo shots)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">p_L falls as distance scales from d=3 to d=7 (600 Monte Carlo shots)</text>
 <rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
 <text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">p_phys = 0.04</text>
 <rect x="203" y="60" width="12" height="12" rx="3" fill="#34d399"/>
@@ -28,9 +28,9 @@
 <rect x="425.0" y="183.8" width="48.0" height="152.2" rx="3" fill="#34d399"/>
 <text x="449.0" y="177.8" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.04</text>
 <text x="423.0" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">d=5</text>
-<rect x="603.0" y="309.4" width="48.0" height="26.6" rx="3" fill="#38bdf8"/>
-<text x="627.0" y="303.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.01</text>
-<rect x="655.0" y="144.0" width="48.0" height="192.0" rx="3" fill="#34d399"/>
-<text x="679.0" y="138.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.05</text>
+<rect x="603.0" y="322.9" width="48.0" height="13.1" rx="3" fill="#38bdf8"/>
+<text x="627.0" y="316.9" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.00</text>
+<rect x="655.0" y="223.5" width="48.0" height="112.5" rx="3" fill="#34d399"/>
+<text x="679.0" y="217.5" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace,monospace" font-size="10">0.03</text>
 <text x="653.0" y="358.0" text-anchor="middle" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">d=7</text>
 </svg>

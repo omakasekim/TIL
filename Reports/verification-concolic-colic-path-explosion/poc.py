@@ -7,12 +7,12 @@ Implements from scratch using only Python's standard library:
 2. Pure-Python Integer Linear Constraint Solver (bound propagation +
    backtracking over integer intervals) to invert branch conditions and
    synthesize concrete inputs reaching previously unexplored branches.
-3. Path-Explosion Target Program: an 8-stage diamond branch chain (2^8 = 256
-   redundant path permutations) followed by 3 tight linear magic-value guards
-   protecting a deep target vulnerability (`BUG_REACHED`).
+3. Path-Explosion Target Program: an 8-stage diamond branch chain (2^8 = 256 arm
+   combinations, 25 of them feasible because only x and y are tested) followed by
+   3 tight linear magic-value guards protecting a deep target (`BUG_REACHED`).
 4. Quantitative comparison of:
    - Random Fuzzing
-   - Naive DFS Concolic Search (trapped in exponential diamond prefix)
+   - Naive DFS Concolic Search (spends its runs inside the diamond prefix)
    - Coverage-Guided Generational Search with Diamond Subsumption (SAGE-style).
 """
 
@@ -149,7 +149,8 @@ def execute_concolic(x: int, y: int) -> Tuple[List[Tuple[int, LinearConstraint]]
         covered.add(f"B{bid}_{'T' if taken else 'F'}")
         return taken
 
-    # 8-stage diamond prefix (creates 2^8 = 256 distinct paths with identical post-state)
+    # 8-stage diamond prefix: 2^8 = 256 arm combinations with identical post-state. Four
+    # thresholds test x and four test y, so only 5 * 5 = 25 combinations are feasible.
     thresholds = [-60, -40, -20, 0, 20, 40, 60, 75]
     for idx, thr in enumerate(thresholds):
         if idx % 2 == 0:
@@ -171,6 +172,16 @@ def execute_concolic(x: int, y: int) -> Tuple[List[Tuple[int, LinearConstraint]]
     return trace, covered, bug_hit
 
 
+def count_feasible_diamond_paths(lo: int = -100, hi: int = 100) -> int:
+    """Count the arm combinations of the 8-stage diamond prefix that some input reaches."""
+    paths: Set[Tuple[bool, ...]] = set()
+    for x in range(lo, hi + 1):
+        for y in range(lo, hi + 1):
+            _, covered, _ = execute_concolic(x, y)
+            paths.add(tuple(f"B{bid}_T" in covered for bid in range(8)))
+    return len(paths)
+
+
 def run_random_fuzzer(budget: int, rng: random.Random) -> Tuple[List[int], Optional[int]]:
     covered: Set[str] = set()
     cov_curve: List[int] = []
@@ -187,8 +198,8 @@ def run_random_fuzzer(budget: int, rng: random.Random) -> Tuple[List[int], Optio
 
 
 def run_dfs_concolic(budget: int) -> Tuple[List[int], Optional[int]]:
-    """Naive DFS concolic search: negates the LAST branch first, getting stuck enumerating
-    the 2^8 diamond prefix before reaching deep guards."""
+    """Naive DFS concolic search: negates the LAST branch first, so its first runs
+    go into the diamond prefix before it reaches the deep guards."""
     covered: Set[str] = set()
     cov_curve: List[int] = []
     bug_step: Optional[int] = None
@@ -212,7 +223,7 @@ def run_dfs_concolic(budget: int) -> Tuple[List[int], Optional[int]]:
             break
 
         # DFS: try negating branches from shallowest to deepest so deepest is on top of stack,
-        # which prioritizes enumerating all diamond combinations first
+        # which keeps the search inside the diamond prefix first
         for i in range(len(trace)):
             prefix = [c for _, c in trace[:i]] + [trace[i][1].negated()]
             sol = solve_constraints(prefix)
@@ -226,7 +237,7 @@ def run_dfs_concolic(budget: int) -> Tuple[List[int], Optional[int]]:
 def run_sage_generational(budget: int) -> Tuple[List[int], Optional[int]]:
     """SAGE-style Generational Concolic Search with branch-coverage prioritization:
     only negates constraints whose flipped branch target has NOT yet been covered,
-    bypassing the exponential diamond explosion completely!
+    so the diamond prefix is not enumerated again for the deep guards.
     """
     covered: Set[str] = set()
     cov_curve: List[int] = []
@@ -296,7 +307,7 @@ def run_benchmarks() -> Dict[str, object]:
     checkpoints = [1, 5, 10, 15, 20, 30, 40]
     line_chart(
         title="Branch Coverage vs. Execution Budget: Fuzzing vs. DFS vs. SAGE Concolic",
-        subtitle="8-stage diamond prefix (256 paths) + 3 tight linear magic-value guards",
+        subtitle="8-stage diamond prefix (25 feasible paths) + 3 tight linear magic-value guards",
         x_labels=[f"t={c}" for c in checkpoints],
         series=[
             ("SAGE Generational", [float(sage_curve[c - 1]) for c in checkpoints]),
@@ -323,6 +334,7 @@ def run_benchmarks() -> Dict[str, object]:
     return {
         "budget": budget,
         "total_targets": TOTAL_BRANCH_TARGETS,
+        "feasible_diamond_paths": count_feasible_diamond_paths(),
         "random_fuzzer": {"final_cov": rand_curve[-1], "bug_step": rand_bug, "ms": round(rand_ms, 2)},
         "dfs_concolic": {"final_cov": dfs_curve[-1], "bug_step": dfs_bug, "ms": round(dfs_ms, 2)},
         "sage_generational": {"final_cov": sage_curve[-1], "bug_step": sage_bug, "ms": round(sage_ms, 2)},

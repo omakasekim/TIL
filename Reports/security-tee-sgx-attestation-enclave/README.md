@@ -48,12 +48,14 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/security-te
 
 | Enclave Working Set | EPC Evict/Reload Swaps | Avg Access Latency ($\mu$s) | Slowdown vs. In-EPC (`0.08 us`) |
 | :--- | ---: | ---: | ---: |
-| `32 MiB` | 32 (cold fills only) | 0.439 | 5.49× |
-| `64 MiB` | 64 (cold fills only) | 0.799 | 9.98× |
-| `128 MiB` | 128 (fits in EPC) | 1.517 | 18.97× |
-| `192 MiB` | 1,392 | 15.712 | **196.40×** |
-| `256 MiB` | 2,040 | 22.989 | **287.37×** |
-| `384 MiB` | 2,706 | 30.468 | **380.85×** |
+| `32 MiB` | 0 (fits in EPC) | 0.080 | 1.00× |
+| `64 MiB` | 0 (fits in EPC) | 0.080 | 1.00× |
+| `128 MiB` | 0 (fits in EPC) | 0.080 | 1.00× |
+| `192 MiB` | 1,328 | 14.993 | **187.42×** |
+| `256 MiB` | 1,999 | 22.529 | **281.61×** |
+| `384 MiB` | 2,684 | 30.221 | **377.77×** |
+
+Latencies are modeled: `0.08 us` for a hit and `45 us` for one `EWB` + `ELDU` swap. Accesses are uniform over an enclave that is already loaded, so the swap rate settles at `1 - 128 / working set`.
 
 ![SGX EPC Paging Overhead](charts/sgx_epc_paging_overhead.svg)
 

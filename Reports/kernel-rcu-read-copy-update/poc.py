@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Masters-Y1 Module 06: Kernel RCU (Read-Copy-Update) & Quiescent-State Reclamation.
 
-Implements and benchmarks three kernel synchronization mechanisms:
+Models the cost of three kernel synchronization mechanisms, and runs an RCU
+grace-period simulation. No real locks are timed:
 1. Global Spinlock: mutual exclusion on every read and write.
 2. Reader-Writer Lock (RWLock): shared reader counter causing cache-line bouncing
    across cores on every lock/unlock even under 100% read workloads.
@@ -228,7 +229,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Read-Mostly Throughput Scaling (95% Reads): Spinlock vs. RWLock vs. RCU",
-        subtitle="RCU eliminates reader-side shared cache-line bouncing across 2 to 16 cores",
+        subtitle="Cycle-cost model, 2 to 16 cores: RCU readers never write to a shared cache line",
         categories=[f"{c} Cores" for c in core_counts],
         series=[
             ("Spinlock", spin_vals),

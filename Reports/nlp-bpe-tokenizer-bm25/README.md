@@ -16,15 +16,15 @@ flowchart LR
     BPE --> Tok["Subword Tokens\n(Lossless Decode)"]
     Raw --> Idx["Term Frequency & DF Index"]
     Idx --> BM25["Okapi BM25\n(TF Saturation + Length Norm)"]
-    Idx --> TFIDF["TF-IDF Cosine Baseline"]
+    Idx --> TFIDF["TF-IDF Baselines\n(Cosine and Raw Sum)"]
 ```
 
 ---
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements `BPETokenizer` (training, rank-ordered merge encoding, and lossless decoding) and `RetrievalEngine` (Okapi BM25 and TF-IDF cosine) on a technical CS corpus including a long keyword-stuffed spam document.
-- [`test_poc.py`](test_poc.py): Verifies lossless BPE round-trip encoding/decoding, subword compression, and BM25 resistance to keyword spam.
+- [`poc.py`](poc.py): Implements `BPETokenizer` (training, rank-ordered merge encoding, and lossless decoding) and `RetrievalEngine` (Okapi BM25, TF-IDF cosine and raw TF-IDF sums) on a technical CS corpus including a long keyword-stuffed spam document.
+- [`test_poc.py`](test_poc.py): Verifies lossless BPE round-trip encoding/decoding with upper case, repeated spaces, tabs and newlines, subword compression, and BM25 resistance to keyword spam.
 
 ```bash
 uv run --python 3.12 python -W error Reports/nlp-bpe-tokenizer-bm25/poc.py
@@ -42,8 +42,11 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/nlp-bpe-tok
 | 0 (Character-level) | 802 | 7.50 | 1.00× |
 | 20 | 613 | 5.73 | 1.31× |
 | 40 | 536 | 5.01 | 1.50× |
+| 60 | 479 | 4.48 | 1.67× |
 | 80 | 439 | 4.10 | 1.83× |
-| **140** | **399** | **3.73** | **2.01×** |
+| **100** | **399** | **3.73** | **2.01×** |
+
+Training stops at 100 merges on this small corpus: after that no pair of symbols occurs twice.
 
 ### 3.2 Retrieval Quality (6 Technical Queries, Corpus with Keyword-Stuffed Spam Doc)
 
@@ -51,6 +54,9 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/nlp-bpe-tok
 | :--- | ---: | ---: |
 | Okapi BM25 ($k_1=1.5, b=0.75$) | **1.0000** | **100.0%** |
 | TF-IDF Cosine | 1.0000 | 100.0% |
+| Raw TF-IDF Sum | 0.9167 | 83.3% |
+
+Raw TF-IDF puts the keyword-stuffed document first for "register allocation graph coloring". BM25 and the cosine score both normalize for length and answer all six queries, so this corpus does not separate the two.
 
 ![BPE Compression Curve](charts/bpe_compression_curve.svg)
 

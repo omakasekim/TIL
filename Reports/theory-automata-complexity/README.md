@@ -34,12 +34,14 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
 ### 2-SAT (Tarjan SCC) vs. 3-SAT (DPLL) Scaling
 
-| Variables ($n$) | 2-SAT Tarjan Time (ms) | 3-SAT DPLL Time (ms) | Ratio (3-SAT / 2-SAT) |
-|---:|---:|---:|---:|
-| 12 | 0.011 | 0.074 | 6.7x |
-| 18 | 0.015 | 0.311 | 20.7x |
-| 24 | 0.019 | 0.235 | 12.4x |
-| 30 | 0.027 | 1.195 | 44.3x |
+Means over 40 random formulas per size:
+
+| Variables ($n$) | 2-SAT Tarjan Time (ms) | 3-SAT DPLL Time (ms) | Ratio (3-SAT / 2-SAT) | 3-SAT Search Nodes |
+|---:|---:|---:|---:|---:|
+| 12 | 0.021 | 0.104 | 5.0x | 11.2 |
+| 18 | 0.027 | 0.312 | 11.6x | 20.2 |
+| 24 | 0.037 | 0.805 | 21.8x | 33.5 |
+| 30 | 0.047 | 1.425 | 30.3x | 45.6 |
 
 ## Visualizations
 
@@ -49,8 +51,8 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
 ## Key Takeaways
 
-- **Hopcroft's Algorithm** collapses 5x cloned equivalence classes (`15` states) down to the unique Myhill-Nerode minimal 3-state DFA while preserving exact acceptance across all inputs.
-- **2-SAT** scales linearly in $O(V + E)$ via implication-graph SCCs (`0.011 ms -> 0.027 ms`), whereas **3-SAT** at the critical clause ratio exhibits rapid exponential growth in search effort.
+- **Hopcroft's Algorithm** collapses 5x cloned equivalence classes (`15` states) down to the unique Myhill-Nerode minimal 3-state DFA (states that cannot be reached are dropped first) while preserving exact acceptance across all inputs.
+- **2-SAT** scales linearly in $O(V + E)$ via implication-graph SCCs (`0.021 ms -> 0.047 ms`), whereas the **3-SAT** search tree at the critical clause ratio grows from `11.2` to `45.6` nodes and its time by `13.7x` for `2.5x` the variables. DPLL is exponential in the worst case; four small sizes do not prove the rate.
 
 ## Verification
 

@@ -34,6 +34,11 @@ class TestRingAttention(unittest.TestCase):
         self.assertGreater(comp, comm)
         self.assertEqual(ov, comp)
 
+    def test_hidden_share_is_not_taken_from_rounded_times(self) -> None:
+        # Compute / transfer = B / 750 for 300 TFLOPS and 400 GB/s
+        self.assertEqual(poc.comm_hidden_pct(512), round(512 / 750 * 100.0, 1))
+        self.assertEqual(poc.comm_hidden_pct(1024), 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,10 @@ from scripts.svg_charts import grouped_bar_chart, line_chart
 
 
 def common_coin(epoch: int, instance_id: int, aba_round: int) -> int:
-    """Deterministic threshold-signature Common Coin returning 0 or 1."""
+    """Stand-in for the threshold-signature Common Coin: a public hash, the same at every node.
+
+    It has the agreement property only. A real coin stays secret until f+1 nodes reveal shares.
+    """
     digest = hashlib.sha256(f"hb-coin-{epoch}-{instance_id}-{aba_round}".encode()).digest()
     return digest[0] & 1
 
@@ -49,14 +52,18 @@ def run_aba_instance(
     epoch: int,
     instance_id: int,
     adversarial_split: bool = False,
+    faulty: int | None = None,
 ) -> ABAResult:
     """Simulate one Asynchronous Binary Agreement (ABA) instance across n = 3f+1 nodes.
 
-    Honest nodes are indices 0 .. n-f-1; up to f nodes may be Byzantine silent/equivocating.
+    The last `faulty` nodes (default f) are Byzantine: silent, or voting for both values under
+    `adversarial_split`. All others are honest. Only messages sent by honest nodes are counted.
     Implements Mostefaoui-Moumen-Raynal (MMR) BVAL -> AUX -> Common Coin rounds.
     """
     f = (n - 1) // 3
-    honest_n = n - f
+    byzantine = f if faulty is None else faulty
+    assert 0 <= byzantine <= f
+    honest_n = n - byzantine
     est = list(initial_inputs[:honest_n])
     decided: List[int | None] = [None] * honest_n
     total_msgs = 0
@@ -70,8 +77,8 @@ def run_aba_instance(
         # Amplification: if a value has >= f+1 BVALs, honest nodes echo it;
         # values reaching >= 2f+1 enter bin_values!
         # Under adversarial split, Byzantine f nodes may vote for BOTH 0 and 1 to force bin_values={0,1}.
-        eff_0 = count_0 + (f if adversarial_split else 0)
-        eff_1 = count_1 + (f if adversarial_split else 0)
+        eff_0 = count_0 + (byzantine if adversarial_split else 0)
+        eff_1 = count_1 + (byzantine if adversarial_split else 0)
 
         bin_values: Set[int] = set()
         if eff_0 >= f + 1:
@@ -131,24 +138,31 @@ def run_honeybadger_acs(
     adversarial_split: bool = False,
     seed: int = 2026,
 ) -> ACSResult:
-    """Execute one HoneyBadgerBFT epoch (ACS = n RBCs + n ABAs)."""
+    """Execute one HoneyBadgerBFT epoch (ACS = n RBCs + n ABAs).
+
+    `byzantine_silent` nodes propose nothing. Under `adversarial_split`, f nodes are Byzantine:
+    those that do propose delay their broadcast so that only half of the honest nodes see it
+    in time, and they vote for both values in every ABA.
+    """
     rng = random.Random(seed + n * 13 + epoch * 7)
     f = (n - 1) // 3
     assert byzantine_silent <= f
-    honest_n = n - byzantine_silent
+    proposers = n - byzantine_silent
+    faulty = f if adversarial_split else byzantine_silent
+    honest_n = n - faulty
     t0 = time.perf_counter()
 
-    # 1. Each honest node selects a random subset of B/n transactions from shared mempool
+    # 1. Each proposing node selects a random subset of B/n transactions from shared mempool
     mempool = [f"tx-{epoch}-{k}" for k in range(batch_size_B)]
     per_node = max(1, batch_size_B // n)
     proposals: Dict[int, List[str]] = {}
-    for i in range(honest_n):
+    for i in range(proposers):
         proposals[i] = rng.sample(mempool, per_node)
 
-    # 2. Run n Bracha RBC instances (honest proposers deliver to all honest nodes;
-    #    each RBC costs n (VAL) + n^2 (ECHO) + n^2 (READY) messages)
-    rbc_delivered: Set[int] = set(range(honest_n))
-    rbc_msgs = honest_n * (n + 2 * n * n)
+    # 2. Run one Bracha RBC per proposer (each one is delivered by all honest nodes in the end;
+    #    it costs n (VAL) messages, then every honest node sends n ECHO + n READY)
+    rbc_delivered: Set[int] = set(range(proposers))
+    rbc_msgs = proposers * (n + 2 * honest_n * n)
 
     # 3. Run n ABA instances:
     #    Once n-f RBCs complete, honest nodes input 1 to completed RBCs and 0 to missing ones.
@@ -161,11 +175,11 @@ def run_honeybadger_acs(
         if j in rbc_delivered:
             if adversarial_split and j >= n - f:
                 # Simulate asynchronous race where half of honest nodes saw RBC_j before inputting 0
-                inputs = [1 if i % 2 == 0 else 0 for i in range(n - f)]
+                inputs = [1 if i % 2 == 0 else 0 for i in range(honest_n)]
             else:
-                inputs = [1] * (n - f)
+                inputs = [1] * honest_n
         else:
-            inputs = [0] * (n - f)
+            inputs = [0] * honest_n
 
         res = run_aba_instance(
             n=n,
@@ -173,6 +187,7 @@ def run_honeybadger_acs(
             epoch=epoch,
             instance_id=j,
             adversarial_split=adversarial_split,
+            faulty=faulty,
         )
         aba_rounds.append(res.rounds)
         aba_msgs += res.messages
@@ -206,7 +221,7 @@ def run_benchmarks() -> Dict[str, object]:
     for n in ns:
         f = (n - 1) // 3
         r_clean = run_honeybadger_acs(n=n, epoch=1, byzantine_silent=0, adversarial_split=False)
-        r_split = run_honeybadger_acs(n=n, epoch=1, byzantine_silent=f, adversarial_split=True)
+        r_split = run_honeybadger_acs(n=n, epoch=1, byzantine_silent=0, adversarial_split=True)
         clean_rows.append(
             {
                 "n": n,
@@ -248,7 +263,7 @@ def run_benchmarks() -> Dict[str, object]:
 
     line_chart(
         title="HoneyBadgerBFT ACS Message Complexity vs Network Size n",
-        subtitle="n parallel Bracha RBCs dominate total messages as O(n^3); ABA scales with coin rounds",
+        subtitle="Both parts grow as O(n^3); ABA also scales with the number of coin rounds",
         x_labels=[f"n={r['n']}" for r in clean_rows],
         series=[
             ("RBC Messages (O(n^3))", [float(r["rbc_msgs"]) for r in clean_rows]),

@@ -3,17 +3,17 @@
 
 Implements a complete d x d Planar Surface Code bit-flip (X-error) simulator
 and Minimum-Weight Perfect Matching (MWPM) syndrome decoder:
-- Data qubits arranged on a d x d grid (rows 0..d-1, cols 0..d-1)
-- Z-stabilizer plaquettes measure parity of adjacent data qubits, producing
+- d^2 horizontal and (d-1)^2 vertical data-qubit edges on a square lattice
+- Z-stabilizer vertices measure parity of adjacent data qubits, producing
   syndrome defects whenever an odd number of incident qubits suffer X-errors
 - Exact Minimum-Weight Perfect Matching (MWPM) decoder pairing defects either
-  to each other or to the left/right rough X-boundaries (exact DP bitmask solver
-  for <= 12 defects, fast min-edge greedy fallback for rare high-weight bursts)
+  to each other or to the left/right rough X-boundaries (DP over defect subsets
+  for <= 12 defects, DP over lattice columns above that; both are exact)
 - Logical X_L error check: counts parity of residual errors (E xor C) crossing
   any vertical cut (logical Z_L operator)
-- Monte Carlo threshold sweep across physical error rates p in [0.01 .. 0.14]
-  for distances d in {3, 5, 7}, demonstrating exponential error suppression below
-  the surface-code threshold!
+- Monte Carlo threshold sweep across physical error rates p in [0.02 .. 0.14]
+  for distances d in {3, 5, 7}, showing error suppression below the surface-code
+  threshold
 """
 
 from __future__ import annotations
@@ -36,40 +36,19 @@ Coord = Tuple[int, int]  # (row, col)
 class PlanarSurfaceCode:
     """d x d Planar Surface Code for X (bit-flip) error correction.
 
-    Grid geometry (d rows x d cols of data qubits):
-    - Rough X-boundaries are on the LEFT (col < 0) and RIGHT (col >= d).
-    - Logical X_L runs horizontally from left boundary to right boundary (weight d).
-    - Logical Z_L runs vertically along any column (e.g. col 0); an error chain
-      causes a logical X_L flip iff its residual (E xor C) has odd parity on col 0!
-    - Z-stabilizers sit at vertices (r, c) for r in 0..d-1, c in 0..d:
-      - Wait: on a standard planar code for X errors (horizontal chains connecting
-        left/right boundaries), Z-stabilizer checks sit on rows r in 0..d-1 between
-        horizontal edges? Even cleaner: standard unrotated planar surface code!
-      Let's use the exact 2D square lattice dual representation:
-      - Data qubits = horizontal edges (r, c) for r in 0..d-1, c in 0..d-1
-        AND vertical edges (r, c) for r in 0..d-2, c in 0..d-2?
-      Let's make it exact and crystal-clear on the standard d x d primal/dual lattice:
-      - Horizontal data qubits H[r][c] for r in 0..d-1, c in 0..d-1 (d^2 qubits)
-      - Vertical data qubits V[r][c] for r in 0..d-2, c in 0..d-2 ((d-1)^2 qubits)
-      - Total data qubits = d^2 + (d-1)^2 (exact standard planar surface code!)
-      - Z-stabilizers (vertices) at (r, c) for r in 0..d-1, c in 0..d-2:
-        Each vertex (r, c) touches up to 4 data qubits:
-          - Left horizontal edge H[r][c]
-          - Right horizontal edge H[r][c+1]
-          - Up vertical edge V[r-1][c] (if r > 0)
-          - Down vertical edge V[r][c] (if r < d-1)
-      - Boundary conditions:
-        - Left rough boundary at c = -1 (reached via H[r][0], distance c + 1)
-        - Right rough boundary at c = d-1 (reached via H[r][d-1], distance (d - 1) - c)
-      - Logical Z_L operator = all H[r][0] for r in 0..d-1 (the leftmost column of horizontal edges!).
-      Check:
-        - Every single horizontal edge H[r][c] (interior) flips 2 vertices: (r, c-1) and (r, c).
-        - Left boundary edge H[r][0] flips 1 vertex: (r, 0).
-        - Right boundary edge H[r][d-1] flips 1 vertex: (r, d-2).
-        - Every vertical edge V[r][c] flips 2 vertices: (r, c) and (r+1, c).
-        - Every closed loop (homologically trivial) has EVEN intersection with col 0 (Z_L)!
-        - Any chain from left boundary to right boundary has ODD intersection with col 0 (logical X_L error)!
-      That is 100% mathematically exact Kitaev planar surface code geometry!
+    Geometry of the standard (unrotated) planar code:
+    - Horizontal data qubits H[r][c] for r in 0..d-1, c in 0..d-1 (d^2 qubits)
+    - Vertical data qubits V[r][c] for r in 0..d-2, c in 0..d-2 ((d-1)^2 qubits)
+    - Z-stabilizers (vertices) at (r, c) for r in 0..d-1, c in 0..d-2. Each touches:
+      - Left horizontal edge H[r][c]
+      - Right horizontal edge H[r][c+1]
+      - Up vertical edge V[r-1][c] (if r > 0)
+      - Down vertical edge V[r][c] (if r < d-1)
+    - Left rough boundary at c = -1 (reached via H[r][0], distance c + 1)
+    - Right rough boundary at c = d-1 (reached via H[r][d-1], distance (d - 1) - c)
+    - Logical Z_L = all H[r][0] for r in 0..d-1 (the leftmost column of edges). A closed
+      loop crosses it an even number of times, a left-to-right chain an odd number
+      of times (logical X_L error).
     """
 
     def __init__(self, d: int) -> None:
@@ -113,7 +92,7 @@ class PlanarSurfaceCode:
         """Compute minimum-weight perfect matching of defects (to each other or boundaries)
         and return the parity of correction edges crossing the left boundary (col 0 = Z_L).
 
-        Notice a beautiful topological shortcut that is 100% exact:
+        Only the boundary pairs matter for that parity:
         - Pairing two interior defects (r1, c1) and (r2, c2) via shortest Manhattan path
           stays strictly inside columns [0..d-2], so it crosses col 0 ZERO times!
         - Pairing a defect to the RIGHT boundary crosses col 0 ZERO times!
@@ -125,7 +104,7 @@ class PlanarSurfaceCode:
 
         b_info = [self.boundary_dist(pt) for pt in defects]
 
-        # Exact DP bitmask MWPM for m <= 12 (handles >99.9% of cases for d <= 7!)
+        # Exact DP over defect subsets; its cost doubles per defect, so only for small m
         if m <= 12:
             full = (1 << m) - 1
             dp: List[int] = [10**9] * (1 << m)
@@ -162,30 +141,32 @@ class PlanarSurfaceCode:
 
             return left_par[full]
 
-        # Fast min-weight greedy fallback for rare high-weight (>12 defect) bursts
-        unmatched = set(range(m))
-        edges: List[Tuple[int, int, int]] = []  # (weight, i, j or -1 for boundary)
-        for i in range(m):
-            edges.append((b_info[i][0], i, -1))
-            r_i, c_i = defects[i]
-            for j in range(i + 1, m):
-                r_j, c_j = defects[j]
-                edges.append((abs(r_i - r_j) + abs(c_i - c_j), i, j))
-        edges.sort()
-        par = 0
-        for _, i, j in edges:
-            if i not in unmatched:
-                continue
-            if j == -1:
-                unmatched.remove(i)
-                if b_info[i][1] == "L":
-                    par ^= 1
-            elif j in unmatched:
-                unmatched.remove(i)
-                unmatched.remove(j)
-            if not unmatched:
-                break
-        return par
+        return self._lattice_decode_left_crossings(defects)
+
+    def _lattice_decode_left_crossings(self, defects: Sequence[Coord]) -> int:
+        """Left-boundary parity of a minimum-weight correction, by exact DP over columns.
+
+        A minimum-weight matching has the same weight as the lightest set of data qubits
+        that reproduces the syndrome, so cost[h] holds the lightest way to explain every
+        column to the right of horizontal edge column h (a d-bit mask). The work is fixed
+        at O(d^2 * 2^d), whatever the number of defects.
+        """
+        d = self.d
+        size = 1 << d
+        syndrome = [0] * (d - 1)
+        for r, c in defects:
+            syndrome[c] |= 1 << r
+        weight = [h.bit_count() for h in range(size)]
+        cost = weight
+        for c in range(d - 2, -1, -1):
+            cost = [cost[h ^ syndrome[c]] for h in range(size)]
+            for r in range(d - 1):
+                flip = 3 << r  # vertical edge V[r][c] flips vertices (r, c) and (r+1, c)
+                cost = [min(w, cost[h ^ flip] + 1) for h, w in enumerate(cost)]
+            cost = [w + weight[h] for h, w in enumerate(cost)]
+        best_even = min(w for h, w in enumerate(cost) if weight[h] % 2 == 0)
+        best_odd = min(w for h, w in enumerate(cost) if weight[h] % 2 == 1)
+        return 1 if best_odd < best_even else 0
 
     def run_trial(self, p: float, rng: random.Random) -> bool:
         """Run one QEC cycle. Returns True if a logical X_L error occurred after decoding."""
@@ -228,7 +209,7 @@ def run_benchmarks() -> Dict[str, object]:
     charts_dir = Path(__file__).parent / "charts"
     line_chart(
         title="Planar Surface Code Logical Error Rate vs Physical Error Rate (MWPM)",
-        subtitle="Below threshold (~10%), increasing distance d=3->5->7 exponentially suppresses logical errors",
+        subtitle="Below threshold (~10%), increasing distance d=3->5->7 suppresses logical errors",
         x_labels=[f"p={p:.2f}" for p in phys_rates],
         series=[
             (f"d={d} ({d * d + (d - 1) ** 2} qubits)", results[d])
@@ -243,7 +224,7 @@ def run_benchmarks() -> Dict[str, object]:
     idx_06 = phys_rates.index(0.06)
     grouped_bar_chart(
         title="Sub-Threshold Logical Error Suppression by Code Distance",
-        subtitle="Exponential suppression of p_L as distance scales from d=3 to d=7 (600 Monte Carlo shots)",
+        subtitle="p_L falls as distance scales from d=3 to d=7 (600 Monte Carlo shots)",
         categories=[f"d={d}" for d in distances],
         series=[
             ("p_phys = 0.04", [results[d][idx_04] for d in distances]),

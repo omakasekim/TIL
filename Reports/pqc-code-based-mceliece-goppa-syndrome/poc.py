@@ -10,9 +10,9 @@ Implements from scratch using only Python's standard library:
    Gaussian elimination.
 3. Niederreiter KEM / Encryption: syndrome s = H * e^T for a random weight-t
    error vector e in {0,1}^n (compact mt-bit ciphertext).
-4. Genuine Algebraic Syndrome Decoding (Berlekamp-Massey / Euclidean key equation
-   solver over F_{2^m}[x] + Chien search) recovering the exact error vector e
-   from syndrome s with 100% accuracy.
+4. Genuine Algebraic Syndrome Decoding (Patterson: square root mod g(x), Euclidean
+   key equation solver over F_{2^m}[x] + Chien search) recovering the exact error
+   vector e from syndrome s with 100% accuracy.
 """
 
 from __future__ import annotations
@@ -286,11 +286,10 @@ def niederreiter_encrypt(kp: McElieceKeyPair, error_positions: List[int]) -> Lis
 def algebraic_decode_goppa(kp: McElieceKeyPair, syndrome_bits_sys: List[int]) -> List[int]:
     """Recover exact error positions in systematic coordinates from syndrome.
 
-    Uses the Goppa key equation:
-      S(x) = sum_{j=0}^{2t-1} S_j x^j (using binary Goppa code's 2t-error-correcting
-      double-degree relation: g(x)^2 divides H(x)) via Extended Euclidean Algorithm
-      on (g(x), S(x)) / Berlekamp-Massey for the classical t-error locator sigma(x),
-      followed by Chien search over support L.
+    Patterson's algorithm: with S(x) = sum_i e_i / (x - alpha_i) mod g(x), take
+    R(x) = sqrt(1/S(x) + x) mod g(x), run the Extended Euclidean Algorithm on (g, R)
+    until deg(a) <= t/2, form the error locator sigma(x) = a(x)^2 + x * b(x)^2, and
+    find its roots with a Chien search over the support L.
     """
     # Map systematic syndrome back to original H_bin space:
     # Since H_sys = U * H_bin * P, we solve U * H_bin * e_orig = s_sys.

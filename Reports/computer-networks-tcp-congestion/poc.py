@@ -13,6 +13,7 @@ from __future__ import annotations
 import heapq
 import json
 import sys
+from collections import deque
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -34,8 +35,14 @@ def simulate_tcp(algo: str, rounds: int = 120, bdp: float = 50.0, buf_cap: float
     total_dropped = 0.0
     queue_delays: List[float] = []
     cwnd_trace: List[float] = []
+    # BBR state: it knows only what it measures, never `bdp` or `buf_cap`
+    rate_samples: deque[float] = deque(maxlen=10)  # packets/ms over the last 10 RTTs
+    rt_prop_ms = float("inf")
+    full_bw = 0.0
+    plateau_rounds = 0
+    probe_round = 0
 
-    for r in range(rounds):
+    for _ in range(rounds):
         in_flight = cwnd
         delivered = min(in_flight, bdp)
         excess = max(0.0, in_flight - bdp)
@@ -67,9 +74,22 @@ def simulate_tcp(algo: str, rounds: int = 120, bdp: float = 50.0, buf_cap: float
                 target = 0.4 * ((t_since_loss - k) ** 3) + w_max
                 cwnd = max(cwnd + 0.5, target)
         else:
-            # BBR: estimates BtlBw and RTprop, paces near 1.0–1.25x BDP avoiding bufferbloat
-            gain = 1.25 if (r % 8 == 0) else (0.75 if (r % 8 == 1) else 1.0)
-            cwnd = max(4.0, bdp * gain)
+            # BBR: BtlBw = best recent delivery rate, RTprop = lowest RTT seen, window = gain * BtlBw * RTprop
+            rate_samples.append(delivered / base_rtt_ms)
+            rt_prop_ms = min(rt_prop_ms, base_rtt_ms + q_delay_ms)
+            btl_bw = max(rate_samples)
+            if plateau_rounds < 3:
+                # Startup: double each RTT until the rate has grown by less than 25% three times
+                if btl_bw >= full_bw * 1.25:
+                    full_bw = btl_bw
+                    plateau_rounds = 0
+                else:
+                    plateau_rounds += 1
+                gain = 2.0 if plateau_rounds < 3 else 1.0
+            else:
+                gain = 1.25 if (probe_round % 8 == 0) else (0.75 if (probe_round % 8 == 1) else 1.0)
+                probe_round += 1
+            cwnd = max(4.0, btl_bw * rt_prop_ms * gain)
 
     utilization_pct = round(total_delivered / (rounds * bdp) * 100.0, 2)
     avg_q_delay_ms = round(sum(queue_delays) / len(queue_delays), 2)
@@ -121,7 +141,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Throughput Utilization vs. Bufferbloat Queueing Delay",
-        subtitle="BBR sustains ~97% link utilization while cutting queueing delay by >10x vs. loss-based CC",
+        subtitle=f"BBR sustains {r_bbr['utilization_pct']}% link utilization with {r_reno['avg_queue_delay_ms'] / r_bbr['avg_queue_delay_ms']:.0f}x less queueing delay than Reno",
         categories=["TCP Reno", "TCP CUBIC", "TCP BBR"],
         series=[
             ("Link Utilization (%)", [r_reno["utilization_pct"], r_cubic["utilization_pct"], r_bbr["utilization_pct"]]),

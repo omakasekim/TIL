@@ -3,16 +3,16 @@
 
 Implements from scratch using only Python's standard library:
 1. Multi-core discrete-event CPU scheduler simulator modeling Linux `sched_ext`
-   Dispatch Queues (DSQs): global shared DSQ vs. per-CPU local DSQs, cache-affinity
-   migration penalties, and slice preemption.
+   Dispatch Queues (DSQs): one global shared DSQ, cache-affinity migration penalties,
+   and slice preemption.
 2. Three scheduling policies:
    - `scx_simple` (Global FIFO DSQ): simple work-conserving FIFO dispatch; suffers
      head-of-line blocking when batch jobs hog cores.
    - `EEVDF` (Earliest Eligible Virtual Deadline First): fair virtual-time
      accounting with eligibility check and slice-weighted virtual deadlines.
-   - `scx_lavd` (Latency-Criticality-Aware Virtual Deadline): computes dynamic
-     latency criticality from wait/run ratios and wakes latency-sensitive RPC tasks
-     onto cache-affine local DSQs ahead of batch jobs.
+   - `scx_lavd` (Latency-Criticality-Aware Virtual Deadline): shortens the virtual
+     deadline of tasks marked latency-critical and prefers a task that last ran on the
+     idle core. The mark is given by the workload, not inferred from wait/run ratios.
 3. Evaluates p50, p95, p99 tail latency for latency-critical RPC tasks under
    mixed RPC + CPU-bound batch workloads across 50% to 92% cluster utilization.
 """
@@ -36,6 +36,7 @@ from scripts.svg_charts import grouped_bar_chart, line_chart
 
 MIGRATION_PENALTY_US = 18.0
 SLICE_US = 400.0
+AFFINITY_BONUS_US = 15.0
 
 
 @dataclass
@@ -103,6 +104,29 @@ def percentile(sorted_vals: List[float], p: float) -> float:
     return sorted_vals[idx]
 
 
+def pick_next(
+    ready_q: List[Tuple[float, int, int]],
+    policy: str,
+    cpu: int,
+    last_cpu: Dict[int, int],
+    vruntime: Dict[int, float],
+    weights: Dict[int, float],
+) -> Tuple[float, int, int]:
+    """Entry (priority, sequence, task_id) of the DSQ heap that `cpu` should run next."""
+    if policy == "eevdf":
+        # Earliest deadline among eligible tasks: those at or below the weighted mean vruntime
+        total_w = sum(weights[tid] for _, _, tid in ready_q)
+        mean_v = sum(vruntime[tid] * weights[tid] for _, _, tid in ready_q) / total_w
+        return min(e for e in ready_q if vruntime[e[2]] <= mean_v + 1e-6)
+    if policy == "scx_lavd":
+        # Prefer a cache-affine task among the 4 earliest deadlines in the DSQ
+        return min(
+            heapq.nsmallest(4, ready_q),
+            key=lambda e: e[0] - (AFFINITY_BONUS_US if last_cpu[e[2]] == cpu else 0.0),
+        )
+    return ready_q[0]
+
+
 def simulate_scheduler(
     tasks: List[TaskSpec],
     num_cpus: int,
@@ -155,22 +179,11 @@ def simulate_scheduler(
         for cpu in range(num_cpus):
             if cpu_running[cpu] != -1 or not ready_q:
                 continue
-            # For scx_lavd, prefer cache-affine task among top-4 candidates in DSQ
-            chosen_idx = 0
-            if policy == "scx_lavd" and len(ready_q) > 1:
-                probe = min(4, len(ready_q))
-                best_score = float("inf")
-                for idx in range(probe):
-                    prio, _, cand_tid = ready_q[idx]
-                    aff_bonus = -15.0 if last_cpu[cand_tid] == cpu else 0.0
-                    if prio + aff_bonus < best_score:
-                        best_score = prio + aff_bonus
-                        chosen_idx = idx
-            if chosen_idx == 0:
-                _, _, tid = heapq.heappop(ready_q)
-            else:
-                _, _, tid = ready_q.pop(chosen_idx)
-                heapq.heapify(ready_q)
+            weights = {e[2]: spec_by_id[e[2]].weight for e in ready_q}
+            chosen = pick_next(ready_q, policy, cpu, last_cpu, vruntime, weights)
+            ready_q.remove(chosen)
+            heapq.heapify(ready_q)
+            tid = chosen[2]
 
             mig_cost = 0.0
             if last_cpu[tid] != cpu:

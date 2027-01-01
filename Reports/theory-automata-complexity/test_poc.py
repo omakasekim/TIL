@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -21,6 +22,39 @@ class TestYear34Theory(unittest.TestCase):
         self.assertEqual(len(minimal.states), 3)
         for v in range(1, 64):
             self.assertEqual(minimal.accepts(bin(v)[2:]), v % 3 == 0)
+
+    def test_hopcroft_gives_the_minimal_dfa_with_unreachable_states(self) -> None:
+        def myhill_nerode_classes(dfa: object) -> int:
+            reach, stack = {dfa.start}, [dfa.start]
+            while stack:
+                q = stack.pop()
+                for ch in dfa.alphabet:
+                    if dfa.trans[(q, ch)] not in reach:
+                        reach.add(dfa.trans[(q, ch)])
+                        stack.append(dfa.trans[(q, ch)])
+            classes = {q: int(q in dfa.accept) for q in reach}
+            for _ in reach:
+                classes = {q: (classes[q], classes[dfa.trans[(q, "a")]], classes[dfa.trans[(q, "b")]]) for q in reach}
+                ids = {sig: i for i, sig in enumerate(set(classes.values()))}
+                classes = {q: ids[sig] for q, sig in classes.items()}
+            return len(set(classes.values()))
+
+        rng = random.Random(9)
+        for _ in range(200):
+            n = rng.randint(1, 8)
+            trans = {(q, ch): rng.randrange(n) for q in range(n) for ch in "ab"}
+            accept = {q for q in range(n) if rng.random() < 0.4}
+            dfa = poc.Dfa(set(range(n)), {"a", "b"}, rng.randrange(n), accept, trans)
+            minimal = poc.hopcroft_minimize(dfa)
+            self.assertEqual(len(minimal.states), myhill_nerode_classes(dfa))
+            for _ in range(20):
+                word = "".join(rng.choice("ab") for _ in range(rng.randint(0, 10)))
+                self.assertEqual(minimal.accepts(word), dfa.accepts(word))
+
+    def test_3sat_search_effort_grows_with_every_size(self) -> None:
+        _, _, nodes = poc.sat_scaling([12, 18, 24, 30])
+        self.assertEqual(nodes, sorted(set(nodes)))
+        self.assertGreater(nodes[-1], 3.0 * nodes[0])
 
     def test_2sat_sat_and_unsat(self) -> None:
         self.assertTrue(poc.solve_2sat(2, [(1, 2), (-1, 2)]))

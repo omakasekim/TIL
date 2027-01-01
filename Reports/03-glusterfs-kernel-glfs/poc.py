@@ -4,12 +4,12 @@
 Implements the core client-side GlusterFS subsystems ported from FUSE into a
 kernel module without modifying the v11.2 server:
 1. DHT: Davies-Meyer TEA hash (`gf_dm_hashfn`) + layout range routing + `linkto` stub.
-2. AFR: Quorum writes + `FINODELK` serialization eliminating concurrent write divergence.
+2. AFR: writes to 3 replicas + `FINODELK` serialization eliminating concurrent write divergence.
 3. EC (4+2): XOR/Vandermonde GF(256) erasure coding with fragment version verification.
 4. ONC-RPC / XDR framing covering the undocumented wire pitfalls (Sun RPC last-fragment
    bit, `gfx_open_rsp` field order `op_ret, op_errno, dict, fd`, `READDIRP=40`/`OPENDIR=28`).
-5. Microbenchmark comparing FUSE-style userspace pipe IPC round-trips vs. direct
-   in-kernel function calls (`glfs.ko` path).
+5. Userspace stand-in for the two client paths: a pipe round-trip to a daemon thread
+   (FUSE) vs. a plain function call (`glfs.ko`). No kernel module is loaded or timed.
 """
 
 from __future__ import annotations
@@ -36,7 +36,12 @@ from scripts.svg_charts import bar_chart, grouped_bar_chart
 # ---------------------------------------------------------------------------
 
 def gf_dm_hashfn(name: str) -> int:
-    """32-bit Davies-Meyer TEA hash used by GlusterFS DHT layout placement."""
+    """32-bit Davies-Meyer TEA hash, the construction GlusterFS uses for DHT placement.
+
+    The start values, padding and round count are this model's own, so the numbers
+    differ from those of a real GlusterFS client and cannot be used to find a file
+    on real bricks.
+    """
     data = name.encode("utf-8")
     pad = (-len(data)) % 16
     buf = data + b"\x00" * pad
@@ -62,18 +67,24 @@ class DhtRouter:
         self.subvolumes = list(subvolumes)
         self.linkto_stubs: Dict[Tuple[str, str], str] = {}  # (hash_subvol, filename) -> real_subvol
 
-    def route(self, filename: str) -> str:
+    def hashed_subvolume(self, filename: str) -> str:
+        """Subvolume whose layout range covers the file name, before any `linkto` stub."""
         h = gf_dm_hashfn(filename)
         step = (1 << 32) // len(self.subvolumes)
         idx = min(h // step, len(self.subvolumes) - 1)
-        hashed_sv = self.subvolumes[idx]
+        return self.subvolumes[idx]
+
+    def route(self, filename: str) -> str:
+        hashed_sv = self.hashed_subvolume(filename)
         return self.linkto_stubs.get((hashed_sv, filename), hashed_sv)
 
     def add_subvolume_with_linkto(self, new_sv: str, existing_files: Dict[str, str]) -> int:
         self.subvolumes.append(new_sv)
         stubs_created = 0
         for fname, old_sv in existing_files.items():
-            new_hash_sv = self.route(fname)
+            new_hash_sv = self.hashed_subvolume(fname)
+            # A stub left by an earlier rebalance may name a brick the file has moved off
+            self.linkto_stubs.pop((new_hash_sv, fname), None)
             if new_hash_sv != old_sv:
                 self.linkto_stubs[(new_hash_sv, fname)] = old_sv
                 stubs_created += 1

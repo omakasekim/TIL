@@ -7,7 +7,7 @@ Implements from scratch (pure Python stdlib):
 3. Gradient Boosted Decision Trees (GBDT) sequentially fitting negative L2 gradients
    (residuals) with shrinkage learning rate.
 4. Benchmark comparing single Decision Tree, Random Forest, and GBDT on a nonlinear
-   2D synthetic regression dataset (train/test MSE and R^2 across ensemble sizes).
+   synthetic regression dataset with 3 features (train/test MSE and R^2 across ensemble sizes).
 """
 
 from __future__ import annotations
@@ -48,13 +48,6 @@ class CARTRegressor:
     def fit(self, X: List[List[float]], y: List[float], rng: Optional[random.Random] = None) -> None:
         self.root = self._build(X, y, depth=0, rng=rng)
 
-    def _mse_sum(self, ys: List[float]) -> float:
-        n = len(ys)
-        if n == 0:
-            return 0.0
-        mean = sum(ys) / n
-        return sum((v - mean) ** 2 for v in ys)
-
     def _build(self, X: List[List[float]], y: List[float], depth: int, rng: Optional[random.Random]) -> TreeNode:
         mean_val = sum(y) / len(y)
         if depth >= self.max_depth or len(y) < self.min_samples_split:
@@ -65,34 +58,37 @@ class CARTRegressor:
         if self.max_features is not None and self.max_features < n_feats and rng is not None:
             feat_indices = rng.sample(feat_indices, self.max_features)
 
+        # Loss of a split = sum of squared errors around the two child means. Walking the sorted
+        # rows with running sums tests every boundary between distinct values in O(N log N).
+        n = len(y)
+        centred = [v - mean_val for v in y]
+        total_sq = sum(c * c for c in centred)
+        total = sum(centred)
         best_loss = float("inf")
         best_feat: Optional[int] = None
         best_thresh = 0.0
-        best_split: Optional[Tuple[List[int], List[int]]] = None
 
         for f in feat_indices:
-            vals = sorted({row[f] for row in X})
-            if len(vals) <= 1:
-                continue
-            # Sample candidate split thresholds for fast O(N) splitting
-            step = max(1, len(vals) // 12)
-            candidates = [(vals[i] + vals[i + 1]) * 0.5 for i in range(0, len(vals) - 1, step)]
-            for thresh in candidates:
-                left_idx = [i for i, row in enumerate(X) if row[f] <= thresh]
-                right_idx = [i for i, row in enumerate(X) if row[f] > thresh]
-                if not left_idx or not right_idx:
+            order = sorted(range(n), key=lambda i: X[i][f])
+            left_sum = 0.0
+            for n_left in range(1, n):
+                left_sum += centred[order[n_left - 1]]
+                lo, hi = X[order[n_left - 1]][f], X[order[n_left]][f]
+                if lo == hi:
                     continue
-                loss = self._mse_sum([y[i] for i in left_idx]) + self._mse_sum([y[i] for i in right_idx])
+                right_sum = total - left_sum
+                loss = total_sq - left_sum * left_sum / n_left - right_sum * right_sum / (n - n_left)
                 if loss < best_loss:
                     best_loss = loss
                     best_feat = f
-                    best_thresh = thresh
-                    best_split = (left_idx, right_idx)
+                    mid = (lo + hi) * 0.5
+                    best_thresh = mid if mid < hi else lo
 
-        if best_feat is None or best_split is None:
+        if best_feat is None:
             return TreeNode(value=mean_val)
 
-        l_idx, r_idx = best_split
+        l_idx = [i for i in range(n) if X[i][best_feat] <= best_thresh]
+        r_idx = [i for i in range(n) if X[i][best_feat] > best_thresh]
         left_node = self._build([X[i] for i in l_idx], [y[i] for i in l_idx], depth + 1, rng)
         right_node = self._build([X[i] for i in r_idx], [y[i] for i in r_idx], depth + 1, rng)
         return TreeNode(feature=best_feat, threshold=best_thresh, left=left_node, right=right_node, value=mean_val)
@@ -230,7 +226,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="GBDT Training & Test MSE Across Boosting Rounds",
-        subtitle="Sequential residual fitting drives test MSE down from 2.6+ to <0.25 within 20 trees",
+        subtitle="Sequential residual fitting drives test MSE down from 2.85 to 0.26 within 30 trees",
         x_labels=[f"M={s}" for s in stages],
         series=[
             ("GBDT Train MSE", tr_curve),

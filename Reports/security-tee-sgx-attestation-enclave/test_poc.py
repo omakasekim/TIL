@@ -36,6 +36,29 @@ class TestSGXEnclave(unittest.TestCase):
         over_epc = poc.simulate_epc_paging(256, epc_capacity_mb=128, seed=3)
         self.assertGreater(over_epc["slowdown_x"], in_epc["slowdown_x"] * 5.0)
 
+    def test_quote_fields_cannot_be_shifted_to_get_a_fresh_nonce(self) -> None:
+        cpu = poc.SGXHardware(b"root-key")
+        mr = cpu.create_enclave([b"enclave-v1"])
+        ver = poc.RemoteVerifier(mr, b"root-key")
+        quote = cpu.generate_quote("pubkey|extra", "n1")
+        self.assertTrue(ver.verify(quote)[0])
+        shifted = poc.AttestationQuote(mr, "pubkey", "extra|n1", quote.signature)
+        self.assertEqual(ver.verify(shifted), (False, "INVALID_SIGNATURE_REJECTED"))
+
+    def test_measurement_covers_page_boundaries(self) -> None:
+        cpu = poc.SGXHardware(b"root-key")
+        two_pages = cpu.create_enclave([b"code", b"data"])
+        one_page = cpu.create_enclave([b"code" + b"EEXTEND" + (1).to_bytes(4, "little") + b"data"])
+        self.assertNotEqual(two_pages, one_page)
+
+    def test_paging_rate_matches_the_share_of_pages_outside_the_epc(self) -> None:
+        for ws in (32, 128):
+            res = poc.simulate_epc_paging(ws, epc_capacity_mb=128)
+            self.assertEqual((res["epc_swaps"], res["slowdown_x"]), (0.0, 1.0))
+        for ws in (192, 384):
+            res = poc.simulate_epc_paging(ws, epc_capacity_mb=128)
+            self.assertAlmostEqual(res["epc_swaps"] / 4000, 1 - 128 / ws, delta=0.03)
+
 
 if __name__ == "__main__":
     unittest.main()

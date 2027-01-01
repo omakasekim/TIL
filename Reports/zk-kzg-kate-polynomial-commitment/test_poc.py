@@ -37,6 +37,24 @@ class TestKZG(unittest.TestCase):
         bad_ys[1] = (bad_ys[1] + 1) % poc.R
         self.assertFalse(poc.kzg_batch_verify(srs, c, zs, bad_ys, pi))
 
+    def test_batch_verify_rejects_repeated_points(self) -> None:
+        # f = (X - 7)^2 * (X + 3) is 0 at 7, so the values 1 and 2 below are both false
+        srs = poc.trusted_setup(max_degree=8, seed=5)
+        square = poc.poly_mul([-7 % poc.R, 1], [-7 % poc.R, 1])
+        c = poc.kzg_commit(srs, poc.poly_mul(square, [3, 1]))
+        self.assertFalse(poc.kzg_batch_verify(srs, c, [7, 7], [1, 2], poc.kzg_commit(srs, [3, 1])))
+        with self.assertRaises(ValueError):
+            poc.kzg_batch_open(srs, [1, 2, 3], [7, 7])
+
+    def test_proof_outside_the_subgroup_is_rejected(self) -> None:
+        srs = poc.trusted_setup(max_degree=8, seed=5)
+        c = poc.kzg_commit(srs, [1, 2, 3])
+        y, pi = poc.kzg_open(srs, [1, 2, 3], 4)
+        outside = poc.P_GROUP - 1  # order 2
+        self.assertFalse(poc.kzg_verify(srs, c, 4, y, outside))
+        self.assertFalse(poc.kzg_verify(srs, outside, 4, y, pi))
+        self.assertFalse(poc.kzg_batch_verify(srs, c, [4], [y], 0))
+
 
 if __name__ == "__main__":
     unittest.main()

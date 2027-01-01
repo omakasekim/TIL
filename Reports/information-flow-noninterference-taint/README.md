@@ -33,6 +33,8 @@ python3 -W error -m unittest discover -s Reports/information-flow-noninterferenc
 
 ### 3.1 Soundness Comparison Across 8 Information-Flow Programs
 
+The oracle runs each program on 12 starting states. A run that does not finish within 200 steps has no output and is left out, as termination-insensitive noninterference asks.
+
 | Analyzer | Leaks Caught (TP) | Missed Leaks (FN — Unsound) | Conservative Rejects (FP) |
 | :--- | ---: | ---: | ---: |
 | **Explicit-Only Taint** | 2 / 5 | **3** (implicit branch, single-arm, loop) | 0 |

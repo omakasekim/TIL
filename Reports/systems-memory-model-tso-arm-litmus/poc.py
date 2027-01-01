@@ -5,9 +5,9 @@ Implements an operational state-space explorer for concurrent memory models:
 - SC (Sequential Consistency): global shared memory, atomic program-order steps
 - x86-TSO (Total Store Order): per-core FIFO store buffers with store-load
   forwarding and MFENCE buffer drain (allows SB, forbids MP/LB/IRIW)
-- ARMv8 / Relaxed (Non-MCA): out-of-order independent load/store execution and
+- ARM / Relaxed (Non-MCA): out-of-order independent load/store execution and
   per-core asynchronous write propagation with DMB full barriers (allows SB, MP,
-  LB, IRIW unless fenced)
+  LB, IRIW unless fenced). Writes to one address reach every core in one order.
 - Exhaustively explores all reachable final register outcomes for the 4 classic
   litmus tests: SB (Store Buffering), MP (Message Passing), LB (Load Buffering),
   and IRIW (Independent Reads of Independent Writes).
@@ -152,16 +152,18 @@ def explore_arm_relaxed(prog: Program) -> Tuple[Set[Tuple[Tuple[str, int], ...]]
       (respecting DMB fences as full issue/visibility barriers and same-address coherence)
     - Non-multi-copy-atomic (Non-MCA) write propagation: each issued store propagates
       independently to each thread's local coherence view (so IRIW is observable!)
+    - Per-address coherence: stores to one address are numbered in issue order, and a view
+      never goes back from a newer store to an older one
     """
     n_threads = len(prog)
     # State:
     # - done_masks: bitmask of executed instructions per thread
-    # - views: per-thread dict (as sorted tuple) of addr -> val currently visible to thread t
-    # - pending_props: tuple of (addr, val, target_thread) writes not yet propagated to target_thread
+    # - views: per-thread dict (as sorted tuple) of addr -> (version, val) visible to thread t
+    # - pending_props: tuple of (addr, version, val, target_thread) writes not yet propagated
     # - regs: sorted tuple of (reg, val)
     init_done = (0,) * n_threads
-    init_views: Tuple[Tuple[Tuple[str, int], ...], ...] = ((),) * n_threads
-    init_props: Tuple[Tuple[str, int, int], ...] = ()
+    init_views: Tuple[Tuple[Tuple[str, Tuple[int, int]], ...], ...] = ((),) * n_threads
+    init_props: Tuple[Tuple[str, int, int, int], ...] = ()
     init_regs: Tuple[Tuple[str, int], ...] = ()
 
     visited: Set[object] = set()
@@ -180,9 +182,10 @@ def explore_arm_relaxed(prog: Program) -> Tuple[Set[Tuple[Tuple[str, int], ...]]
             continue
 
         # 1. Propagate any pending store to a single target thread (Non-MCA!)
-        for idx, (addr, val, target) in enumerate(props):
+        for idx, (addr, version, val, target) in enumerate(props):
             v_t = dict(views[target])
-            v_t[addr] = val
+            if version > v_t.get(addr, (0, 0))[0]:
+                v_t[addr] = (version, val)
             nxt_views = views[:target] + (tuple(sorted(v_t.items())),) + views[target + 1 :]
             nxt_props = props[:idx] + props[idx + 1 :]
             stack.append((done, nxt_views, nxt_props, regs))
@@ -219,17 +222,18 @@ def explore_arm_relaxed(prog: Program) -> Tuple[Set[Tuple[Tuple[str, int], ...]]
                 elif inst.op == "ST":
                     # Immediately visible to own thread t; asynchronously propagated to other threads
                     v_t = dict(views[t])
-                    v_t[inst.addr] = inst.val
+                    version = 1 + max(dict(v).get(inst.addr, (0, 0))[0] for v in views)
+                    v_t[inst.addr] = (version, inst.val)
                     nxt_views = views[:t] + (tuple(sorted(v_t.items())),) + views[t + 1 :]
                     new_props = list(props)
                     for other in range(n_threads):
                         if other != t:
-                            new_props.append((inst.addr, inst.val, other))
+                            new_props.append((inst.addr, version, inst.val, other))
                     stack.append((nxt_done, nxt_views, tuple(sorted(new_props)), regs))
                 elif inst.op == "LD":
                     v_t = dict(views[t])
                     r2 = dict(regs_d)
-                    r2[inst.reg] = v_t.get(inst.addr, 0)
+                    r2[inst.reg] = v_t.get(inst.addr, (0, 0))[1]
                     stack.append((nxt_done, views, props, tuple(sorted(r2.items()))))
 
     return outcomes, len(visited)

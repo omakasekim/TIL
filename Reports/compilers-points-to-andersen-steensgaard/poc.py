@@ -45,7 +45,8 @@ class Stmt:
 def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
     """Worklist fixed-point solver for Andersen subset constraints."""
     pts: Dict[str, Set[str]] = {}
-    copy_edges: Dict[str, Set[str]] = {}
+    # Dicts keep insertion order, so the operation count is the same on every run
+    copy_edges: Dict[str, Dict[str, None]] = {}
     loads: Dict[str, List[str]] = {}   # q -> [p] for p = *q
     stores: Dict[str, List[str]] = {}  # p -> [q] for *p = q
     worklist: deque[str] = deque()
@@ -54,7 +55,7 @@ def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
 
     def ensure(v: str) -> None:
         pts.setdefault(v, set())
-        copy_edges.setdefault(v, set())
+        copy_edges.setdefault(v, {})
 
     def enqueue(v: str) -> None:
         if v not in in_worklist:
@@ -70,7 +71,7 @@ def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
             ops += 1
         elif st.kind == "COPY":
             ensure(st.rhs)
-            copy_edges[st.rhs].add(st.lhs)
+            copy_edges[st.rhs][st.lhs] = None
             enqueue(st.rhs)
             ops += 1
         elif st.kind == "LOAD":
@@ -87,7 +88,7 @@ def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
     while worklist:
         v = worklist.popleft()
         in_worklist.discard(v)
-        v_pts = list(pts[v])
+        v_pts = sorted(pts[v])
 
         # Complex constraints: *v = q  =>  for each o in pts(v): add edge q -> o
         for q in stores.get(v, ()):
@@ -95,7 +96,7 @@ def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
                 ensure(o)
                 ops += 1
                 if o not in copy_edges[q]:
-                    copy_edges[q].add(o)
+                    copy_edges[q][o] = None
                     enqueue(q)
 
         # Complex constraints: p = *v  =>  for each o in pts(v): add edge o -> p
@@ -104,7 +105,7 @@ def solve_andersen(stmts: List[Stmt]) -> Tuple[Dict[str, Set[str]], int]:
                 ensure(o)
                 ops += 1
                 if p not in copy_edges[o]:
-                    copy_edges[o].add(p)
+                    copy_edges[o][p] = None
                     enqueue(o)
 
         # Simple copy propagation: v -> dst

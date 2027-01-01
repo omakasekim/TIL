@@ -32,6 +32,12 @@ class TestMegatronTensorParallelism(unittest.TestCase):
             self.assertLess(poc.max_abs_diff(ref_dW1, dW1), 1e-12)
             self.assertLess(poc.max_abs_diff(ref_dW2, dW2), 1e-12)
 
+    def test_benchmark_checks_every_reported_tp(self) -> None:
+        res = poc.run_benchmarks()["numerical_verification"]
+        self.assertEqual(set(res), {"TP=2", "TP=4", "TP=8"})
+        for row in res.values():
+            self.assertLess(max(row["Y_err"], row["dX_err"], row["dW1_err"], row["dW2_err"]), 1e-15)
+
 
 if __name__ == "__main__":
     unittest.main()

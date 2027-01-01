@@ -154,7 +154,7 @@ def run_benchmarks() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Concatenated T-Factory: Error Suppression (-log10 p_out) vs. Cost",
-        subtitle="Starting from 1% physical error (p=0.01): 2 rounds reach 10^-9, 3 rounds reach 10^-25",
+        subtitle="Starting from 1% physical error (p=0.01): 2 rounds reach 10^-11.8, 3 rounds reach 10^-33.8",
         categories=[f"Round {r['level']}" for r in factory_rows],
         series=[
             ("-log10(p_out) Suppression", [float(r["neg_log10_p_out"]) for r in factory_rows]),

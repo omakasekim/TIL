@@ -9,7 +9,8 @@ backward-edge (return address) enforcement policies:
 3. Fine-Grained Forward CFI: restricts indirect calls strictly to functions matching
    the callsite's type signature.
 4. Fine-Grained CFI + Hardware Shadow Stack (CET): verifies every `ret` against a
-   hardware-isolated shadow return stack, achieving 100% ROP + forward-edge defense.
+   hardware-isolated shadow return stack, which blocks the whole attack suite below.
+   A pointer swapped for another function of the same signature is still accepted.
 """
 
 from __future__ import annotations
@@ -58,27 +59,65 @@ for _f in FUNCS.values():
     SIG_MAP.setdefault(_f.signature, set()).add(_f.addr)
 
 
-def evaluate_policy(policy: str, attack: AttackCase) -> bool:
-    """Return True if the defense policy BLOCKS the attack."""
-    if policy == "unprotected":
-        return False
+class ControlFlowViolation(RuntimeError):
+    """The active policy refused an indirect call or a return."""
 
-    if attack.kind in ("rop_mid_gadget", "rop_call_preceded"):
-        # Backward edge (RET)
-        if policy == "coarse_cfi":
-            return attack.target_addr not in VALID_CALL_PRECEDED
-        if policy == "fine_fwd_cfi":
+
+class ControlFlowVM:
+    """Call/return machine. Return addresses live on a writable stack the attacker controls."""
+
+    def __init__(self, policy: str) -> None:
+        if policy not in ("unprotected", "coarse_cfi", "fine_fwd_cfi", "fine_cfi_shadow_stack"):
+            raise ValueError(f"Unknown policy: {policy}")
+        self.policy = policy
+        self.stack: List[int] = []
+        self.shadow: List[int] = []
+        self.pc = 0
+
+    def call(self, target: int, return_addr: int) -> None:
+        """Direct call: push the return address (also on the shadow stack, if there is one)."""
+        self.stack.append(return_addr)
+        if self.policy == "fine_cfi_shadow_stack":
+            self.shadow.append(return_addr)
+        self.pc = target
+
+    def smash_return(self, addr: int) -> None:
+        """Memory corruption: overwrite the saved return address. The shadow copy is out of reach."""
+        self.stack[-1] = addr
+
+    def ret(self) -> None:
+        target = self.stack.pop()
+        if self.policy in ("coarse_cfi", "fine_fwd_cfi"):
             # Forward-only fine CFI still uses coarse call-preceded checks on RET
-            return attack.target_addr not in VALID_CALL_PRECEDED
-        if policy == "fine_cfi_shadow_stack":
-            return attack.target_addr != attack.expected_ret
+            if target not in VALID_CALL_PRECEDED:
+                raise ControlFlowViolation(f"return to {target:#x}: not call-preceded")
+        elif self.policy == "fine_cfi_shadow_stack":
+            if target != self.shadow.pop():
+                raise ControlFlowViolation(f"return to {target:#x}: shadow stack mismatch")
+        self.pc = target
 
-    # Forward edge (INDIRECT CALL)
-    if policy == "coarse_cfi":
-        return attack.target_addr not in VALID_ENTRIES
-    if policy in ("fine_fwd_cfi", "fine_cfi_shadow_stack"):
-        return attack.target_addr not in SIG_MAP.get(attack.expected_sig, set())
-    return False
+    def indirect_call(self, target: int, signature: str) -> None:
+        if self.policy == "coarse_cfi" and target not in VALID_ENTRIES:
+            raise ControlFlowViolation(f"indirect call to {target:#x}: not a function entry")
+        if self.policy in ("fine_fwd_cfi", "fine_cfi_shadow_stack"):
+            if target not in SIG_MAP.get(signature, set()):
+                raise ControlFlowViolation(f"indirect call to {target:#x}: signature mismatch")
+        self.pc = target
+
+
+def evaluate_policy(policy: str, attack: AttackCase) -> bool:
+    """Run the attack on the VM. Return True if the defense policy BLOCKS it."""
+    vm = ControlFlowVM(policy)
+    try:
+        if attack.kind in ("rop_mid_gadget", "rop_call_preceded"):
+            vm.call(FUNCS["auth_check"].addr, attack.expected_ret)
+            vm.smash_return(attack.target_addr)
+            vm.ret()
+        else:
+            vm.indirect_call(attack.target_addr, attack.expected_sig)
+    except ControlFlowViolation:
+        return True
+    return vm.pc != attack.target_addr
 
 
 def build_attack_suite() -> List[AttackCase]:

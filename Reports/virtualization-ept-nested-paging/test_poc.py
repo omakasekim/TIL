@@ -39,6 +39,22 @@ class TestEPTNestedPaging(unittest.TestCase):
         self.assertLess(pwc.stats.avg_accesses_per_lookup, naive.stats.avg_accesses_per_lookup)
         self.assertLess(huge.stats.avg_accesses_per_lookup, pwc.stats.avg_accesses_per_lookup)
 
+    def test_translation_keeps_the_page_offset(self) -> None:
+        for huge, mask in ((False, 0xFFF), (True, 0x1FFFFF)):
+            sim = poc.NestedMMUSimulator(huge_pages=huge)
+            base, _ = sim.translate(0x12200000)
+            for offset in (1, mask):
+                hpa, _ = sim.translate(0x12200000 + offset)
+                self.assertEqual(hpa, base + offset)
+
+    def test_pwc_covers_512_pages_per_lowest_entry(self) -> None:
+        # After one walk, any page under the same 2 MiB (or 1 GiB with huge pages) entry needs
+        # one EPT read per walk: 4 * 2 + 1 = 9 accesses, or 3 * 2 + 1 = 7 with huge pages.
+        for huge, page, expected in ((False, 1 << 12, 9), (True, 1 << 21, 7)):
+            sim = poc.NestedMMUSimulator(tlb_entries=0, use_pwc=True, huge_pages=huge)
+            sim.translate(0x40000000)
+            self.assertEqual(sim.translate(0x40000000 + 511 * page)[1], expected)
+
 
 if __name__ == "__main__":
     unittest.main()

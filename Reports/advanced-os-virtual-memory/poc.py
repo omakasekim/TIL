@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Graduate Module 01: Virtual Memory, Multi-Gen LRU (MGLRU) & Transparent Huge Pages (THP).
 
-Implements and benchmarks three graduate-level OS memory management mechanisms:
+Implements and benchmarks two graduate-level OS memory management mechanisms:
 1. 4-Level x86_64 Radix Page Table Walk (PML4 -> PDPT -> PD -> PT) vs. 2 MiB THP
    (stops at PD, reducing page-walk memory references by 25% and boosting TLB reach 512x).
 2. Page Replacement under Scan-Heavy + Hot-Working-Set workloads:
    FIFO vs. LRU vs. Multi-Generational LRU (MGLRU-style 4-generation aging) proving
    scan resistance when sequential scans flood the page cache.
-3. Copy-on-Write (CoW) Fork Memory Savings & Write-Fault Materialization model.
 """
 
 from __future__ import annotations
@@ -15,10 +14,10 @@ from __future__ import annotations
 import json
 import random
 import sys
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Deque, Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -119,55 +118,40 @@ def sim_lru(trace: List[int], capacity: int) -> float:
 
 
 def sim_mglru(trace: List[int], capacity: int, num_gens: int = 4) -> float:
-    """Simplified Multi-Generational LRU: protects multi-referenced pages from 1-hit scans."""
-    # page -> (generation, ref_tier: 0=single-use, 1=hot)
-    gens: List[OrderedDict[int, int]] = [OrderedDict() for _ in range(num_gens)]
-    loc: Dict[int, int] = {}
+    """Simplified Multi-Generational LRU: evicts from the oldest generation, single-use pages first."""
+    if num_gens < 2:
+        raise ValueError("num_gens must be at least 2")
+    # gens[0] is the oldest generation, gens[-1] the youngest; each maps page -> refs (0 = single-use tier)
+    gens: Deque[OrderedDict[int, int]] = deque(OrderedDict() for _ in range(num_gens))
+    loc: Dict[int, OrderedDict[int, int]] = {}
     hits = 0
-    total = 0
 
     for p in trace:
         if p in loc:
             hits += 1
-            g = loc[p]
-            refs = gens[g].pop(p)
-            new_g = num_gens - 1  # promote to youngest generation
-            gens[new_g][p] = min(refs + 1, 3)
-            loc[p] = new_g
-        else:
-            if total >= capacity:
-                # Evict from oldest non-empty generation, preferring tier-0 (scan) pages
-                evicted = False
-                for g in range(num_gens):
-                    if not gens[g]:
-                        continue
-                    victim = next((k for k, r in gens[g].items() if r == 0), None)
-                    if victim is None and g < num_gens - 1:
-                        # Promote hot page instead of evicting if younger slots exist
-                        k, r = gens[g].popitem(last=False)
-                        gens[g + 1][k] = max(0, r - 1)
-                        loc[k] = g + 1
-                        continue
-                    if victim is None:
-                        victim, _ = gens[g].popitem(last=False)
-                    else:
-                        del gens[g][victim]
-                    del loc[victim]
-                    total -= 1
-                    evicted = True
+            refs = loc[p].pop(p)
+            gens[-1][p] = min(refs + 1, 3)  # promote to youngest generation
+            loc[p] = gens[-1]
+            continue
+        if len(loc) >= capacity:
+            while True:
+                while not gens[0]:
+                    # Aging: the oldest generation is used up, so open a new youngest one
+                    gens.popleft()
+                    gens.append(OrderedDict())
+                victim = next((k for k, r in gens[0].items() if r == 0), None)
+                if victim is not None:
                     break
-                if not evicted:
-                    for g in range(num_gens):
-                        if gens[g]:
-                            victim, _ = gens[g].popitem(last=False)
-                            del loc[victim]
-                            total -= 1
-                            break
-            # New pages enter generation 1 (not youngest) with ref=0 so 1-hit scans evict fast
-            init_g = 1 if num_gens >= 2 else 0
-            gens[init_g][p] = 0
-            loc[p] = init_g
-            total += 1
+                # Only multi-use pages left: one more generation to live, one reference less
+                for k, r in gens[0].items():
+                    gens[1][k] = r - 1
+                    loc[k] = gens[1]
+                gens[0].clear()
+            del gens[0][victim]
+            del loc[victim]
+        # New pages skip the youngest generations, so 1-hit scans reach the oldest one fast
+        gens[1][p] = 0
+        loc[p] = gens[1]
     return round(hits / len(trace) * 100.0, 2)
 
 

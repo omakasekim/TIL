@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -35,6 +37,26 @@ class TestSyzkallerPoC(unittest.TestCase):
         self.assertTrue(res["crash_found"])
         self.assertIn("fallocate(fd, 0, 7,", res["c_reproducer"])
         self.assertGreaterEqual(res["edges_covered"], 10)
+
+    def test_c_reproducer_declares_everything_it_uses(self) -> None:
+        prog = [
+            poc.SyscallOp("create"),
+            poc.SyscallOp("write_inline", 16),
+            poc.SyscallOp("write_inline", 128),
+            poc.SyscallOp("setxattr"),
+            poc.SyscallOp("fallocate", 0, 64),
+        ]
+        src = poc.syz_prog2c(prog)
+        self.assertIn("char buf[128];", src)
+        self.assertIn("#include <sys/xattr.h>", src)
+        self.assertTrue(src.startswith("#define _GNU_SOURCE"))
+        cc = shutil.which("cc")
+        if cc and sys.platform == "linux":
+            done = subprocess.run(
+                [cc, "-Werror=implicit-function-declaration", "-fsyntax-only", "-x", "c", "-"],
+                input=src, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
 
 
 if __name__ == "__main__":

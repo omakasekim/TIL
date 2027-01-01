@@ -19,7 +19,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -101,15 +101,23 @@ def eval_expr(expr: Expr, state: Dict[str, int]) -> int:
     raise ValueError(expr.op)
 
 
-def exec_stmts(stmts: List[Stmt], state: Dict[str, int], max_steps: int = 200) -> Dict[str, int]:
+class _OutOfSteps(Exception):
+    """The program used up its step budget, so it is taken as not terminating."""
+
+
+def exec_stmts(stmts: List[Stmt], state: Dict[str, int], max_steps: int = 200) -> Optional[Dict[str, int]]:
+    """Run a program and return its final state, or None if it does not finish in `max_steps`."""
     st = dict(state)
     steps = [0]
 
+    def step() -> None:
+        steps[0] += 1
+        if steps[0] > max_steps:
+            raise _OutOfSteps
+
     def run_block(block: List[Stmt]) -> None:
         for s in block:
-            steps[0] += 1
-            if steps[0] > max_steps:
-                return
+            step()
             if isinstance(s, Assign):
                 st[s.var] = eval_expr(s.expr, st)
             elif isinstance(s, IfStmt):
@@ -118,10 +126,14 @@ def exec_stmts(stmts: List[Stmt], state: Dict[str, int], max_steps: int = 200) -
                 else:
                     run_block(s.else_body)
             elif isinstance(s, WhileStmt):
-                while eval_expr(s.cond, st) != 0 and steps[0] < max_steps:
+                while eval_expr(s.cond, st) != 0:
+                    step()
                     run_block(s.body)
 
-    run_block(stmts)
+    try:
+        run_block(stmts)
+    except _OutOfSteps:
+        return None
     return st
 
 
@@ -129,7 +141,10 @@ def is_semantically_noninterfering(
     prog: List[Stmt],
     labels: Dict[str, int],
 ) -> bool:
-    """Test whether Low outputs are invariant across differing High inputs."""
+    """Test whether Low outputs are invariant across differing High inputs.
+
+    Termination-insensitive: a run that does not finish has no output and is left out.
+    """
     low_vars = [v for v, lbl in labels.items() if lbl == LOW]
     high_vars = [v for v, lbl in labels.items() if lbl == HIGH]
 
@@ -141,6 +156,8 @@ def is_semantically_noninterfering(
             for hv in high_vars:
                 init[hv] = high_val
             final = exec_stmts(prog, init)
+            if final is None:
+                continue
             low_tuple = tuple(final.get(v, 0) for v in low_vars)
             if observed_low_out is None:
                 observed_low_out = low_tuple

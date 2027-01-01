@@ -3,7 +3,7 @@
 
 Implements from scratch using only Python's standard library:
 1. Input-dependent Selective State Space Model (S6 / Mamba) with Zero-Order Hold
-   (ZOH) discretization:
+   (ZOH) discretization of A and the first-order step Delta * B that Mamba uses for B:
      Delta_t = softplus(w_delta * x_t + b_delta)
      A_bar_t = exp(Delta_t * A_diag)
      B_bar_t = Delta_t * B_t(x_t)
@@ -147,7 +147,7 @@ def ssm_forward_parallel_scan(
     b_xs: List[List[float]],
     cs: List[List[float]],
 ) -> Tuple[List[float], int]:
-    """Parallel associative Blelloch scan producing bit-accurate SSM outputs in O(log L) depth."""
+    """Parallel associative Blelloch scan: same SSM outputs up to float rounding, in O(log L) depth."""
     state_dim = len(a_bars)
     seq_len = len(a_bars[0])
     ys = [0.0] * seq_len
@@ -199,15 +199,18 @@ def run_benchmarks() -> Dict[str, object]:
 
     for seq_len in lengths:
         xs = [rng.uniform(-1.0, 1.0) for _ in range(seq_len)]
+
+        t0 = time.perf_counter()
         a_bars, b_xs, cs = selective_ssm_discretize(xs, a_diag, 0.4, -0.5, w_b, w_c)
+        discretize_ms = (time.perf_counter() - t0) * 1000.0
 
         t0 = time.perf_counter()
         y_seq = ssm_forward_sequential(a_bars, b_xs, cs)
-        ssm_seq_ms = (time.perf_counter() - t0) * 1000.0
+        ssm_seq_ms = discretize_ms + (time.perf_counter() - t0) * 1000.0
 
         t0 = time.perf_counter()
         y_scan, scan_depth = ssm_forward_parallel_scan(a_bars, b_xs, cs)
-        ssm_scan_ms = (time.perf_counter() - t0) * 1000.0
+        ssm_scan_ms = discretize_ms + (time.perf_counter() - t0) * 1000.0
 
         max_err = max(abs(a - b) for a, b in zip(y_seq, y_scan))
         assert max_err < 1e-10, f"Scan numerical mismatch: {max_err}"
@@ -236,7 +239,7 @@ def run_benchmarks() -> Dict[str, object]:
         x_labels=[f"L={r['seq_len']}" for r in rows],
         series=[
             ("Causal Self-Attention (ms)", [float(r["attn_ms"]) for r in rows]),
-            ("Mamba S6 Recurrence (ms)", [float(r["ssm_seq_ms"]) for r in rows]),
+            ("Mamba S6 Forward (ms)", [float(r["ssm_seq_ms"]) for r in rows]),
         ],
         y_label="Forward Time (ms)",
         out_path=charts_dir / "mamba_vs_attention_scaling.svg",

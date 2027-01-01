@@ -7,7 +7,7 @@
 WebAssembly (Wasm) executes untrusted native-speed code in the same process address space as the host runtime by isolating all guest memory inside a contiguous **Linear Memory** and enforcing **Software Fault Isolation (SFI)**. Production runtimes (Wasmtime, V8, WAVM) choose among three SFI lowering strategies depending on target architecture and address-space width:
 
 1. **Explicit Bounds-Check SFI:** Emits a compare-and-branch (`CMP + JAE trap`, +2 dynamic instructions) before every load/store to verify `base + offset + width <= mem_size`. Works on 32-bit platforms with minimal virtual memory reservation.
-2. **Bitmasking SFI:** Restricts linear memory to a power-of-two size $2^k$ and emits a single branchless `AND` (`eff & (2^k - width)`, +1 instruction), wrapping invalid pointers inside the sandbox without branch mispredictions.
+2. **Bitmasking SFI:** Restricts linear memory to a power-of-two size $2^k$ and emits a single branchless `AND` (`eff & (2^k - 1)`, +1 instruction), with a few spare bytes after the heap for an access that starts at its last byte, wrapping invalid pointers inside the sandbox without branch mispredictions.
 3. **Virtual Memory Guard-Page SFI:** Reserves a 4 GiB+ virtual address range followed by unmapped guard pages (`PROT_NONE`) on 64-bit CPUs. Because 32-bit guest indices plus bounded constant offsets can never jump past the guard region, the JIT emits **0 explicit bounds-check instructions** and relies on the hardware MMU (`SIGSEGV`) to trap out-of-bounds accesses.
 
 ```mermaid

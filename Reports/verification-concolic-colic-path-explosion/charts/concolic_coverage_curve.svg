@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Branch Coverage vs. Execution Budget: Fuzzing vs. DFS vs. SAGE Concolic</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">8-stage diamond prefix (256 paths) + 3 tight linear magic-value guards</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">8-stage diamond prefix (25 feasible paths) + 3 tight linear magic-value guards</text>
 <line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
 <text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">SAGE Generational</text>
 <line x1="239" y1="66" x2="255" y2="66" stroke="#34d399" stroke-width="3"/>

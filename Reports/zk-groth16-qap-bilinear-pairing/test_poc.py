@@ -53,6 +53,19 @@ class TestGroth16(unittest.TestCase):
         with self.assertRaises(ValueError):
             poc.groth16_prove(qap, pk, bad_witness, rng)
 
+    def test_one_proof_verifies_for_exactly_one_statement(self) -> None:
+        rng = random.Random(3)
+        r1cs, witness = poc.build_cubic_chain_r1cs(4, x_val=3)
+        qap = poc.r1cs_to_qap(r1cs)
+        pk, vk = poc.groth16_setup(qap, rng)
+        proof = poc.groth16_prove(qap, pk, witness, rng)
+        one, out = witness[:2]
+        self.assertTrue(poc.groth16_verify(vk, [one, out], proof))
+        self.assertFalse(poc.groth16_verify(vk, [one, out + poc.R_ORDER], proof))
+        # Some output matches a changed constant wire; the verifier must insist on 1
+        accepted = [y for y in range(poc.R_ORDER) if poc.groth16_verify(vk, [2, y], proof)]
+        self.assertEqual(accepted, [])
+
 
 if __name__ == "__main__":
     unittest.main()

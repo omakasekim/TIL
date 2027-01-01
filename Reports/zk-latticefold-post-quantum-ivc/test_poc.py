@@ -24,6 +24,20 @@ class TestLatticeFoldIVC(unittest.TestCase):
             self.assertLessEqual(poc.vec_inf_norm(limb), 2)
         self.assertEqual(poc.gadget_recompose_vec(limbs, base=4), w)
 
+    def test_decomposition_covers_the_worst_case_of_folding(self) -> None:
+        # The folded norm can reach 25 for base 4 with 3 limbs, and 33 for base 8 with 2 limbs
+        for base, limbs, bound in ((2, 5, 21), (4, 3, 25), (8, 2, 33)):
+            self.assertEqual(poc.latticefold_norm_bound(base, limbs), bound)
+            for value in range(-bound, bound + 1):
+                parts = poc.gadget_decompose_vec([[value]], base=base, num_limbs=limbs)
+                self.assertEqual(poc.gadget_recompose_vec(parts, base=base), [[value]])
+                self.assertLessEqual(max(poc.vec_inf_norm(part) for part in parts), base // 2)
+
+    def test_challenges_depend_on_the_complete_commitments(self) -> None:
+        first = [[1] * poc.RING_D, [2] * poc.RING_D]
+        last_changed = [[1] * poc.RING_D, [2] * (poc.RING_D - 1) + [3]]
+        self.assertNotEqual(poc._commit_tag(first), poc._commit_tag(last_changed))
+
     def test_latticefold_maintains_binding_and_norm_bound(self) -> None:
         rng = random.Random(99)
         mat_a = poc.sample_ajtai_matrix(2, 4, poc.RING_D, seed=55)

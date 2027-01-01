@@ -7,7 +7,7 @@
 Dependently typed proof assistants (Agda, Idris, Lean, Rocq) allow types to depend on runtime values, unifying programming and theorem proving under the Curry-Howard correspondence:
 
 - **Bidirectional Type Checking (`infer` / `check`):** Eliminates redundant annotations by synthesizing types for eliminators and annotated terms (`Var`, `App`, `Pi`, `NatElim`, `Ann`) while pushing expected types inward for constructors (`Lam`, `Refl`).
-- **Normalization-by-Evaluation (NbE):** Evaluates open terms into a semantic domain of closures (`VLam`, `VPi`) and stuck neutrals (`NVar`, `NApp`, `NNatElim`), then quotes values back to $\beta$-normal forms at De Bruijn levels to decide definitional equality (`conv`).
+- **Normalization-by-Evaluation (NbE):** Evaluates open terms into a semantic domain of closures (`VLam`, `VPi`) and stuck neutrals (`NVar`, `NApp`, `NNatElim`), then quotes values back to $\beta$-normal forms at De Bruijn levels to decide definitional equality (`conv`), with $\eta$ for functions. The single universe is typed `Type : Type` to keep the core small, so this is a model of the checking algorithm and not a consistent logic.
 - **Propositional Equality via Type-Level Computation:** Proving `Eq Nat (add k k) (2k)` reduces `NatElim` during type-checking so `Refl (2k)` type-checks automatically, while false claims (`add 2 2 == 5`) are rejected.
 
 ```mermaid

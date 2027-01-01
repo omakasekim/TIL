@@ -2,8 +2,8 @@
 """Filesystem Internals: POSIX Inode Storage & Write-Ahead Journaling (WAL) Crash Recovery.
 
 Implements:
-1. Block-level POSIX Inode Filesystem with 4 direct pointers + 1 single-indirect block pointer,
-   bitmap free-block allocator, and directory entries.
+1. Block-level POSIX Inode Filesystem with 4 direct pointers + 1 single-indirect block that
+   holds 16 more 4-byte pointers, bitmap free-block allocator, and directory entries.
 2. Unjournaled vs. Write-Ahead Journaled (WAL) transaction engine with deterministic mid-write
    power-loss injection, verifying zero orphan/corrupt blocks after WAL replay vs. corruption
    without journaling, plus write-amplification measurement.
@@ -17,7 +17,7 @@ import random
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -50,6 +50,8 @@ class InodeFS:
 
     DIRECT_LIMIT = 4
     BLOCK_SIZE = 64
+    PTR_SIZE = 4
+    INDIRECT_LIMIT = BLOCK_SIZE // PTR_SIZE
 
     def __init__(self, num_blocks: int = 256, journaling: bool = True) -> None:
         self.num_blocks = num_blocks
@@ -70,6 +72,33 @@ class InodeFS:
                 return i
         raise RuntimeError("No free disk blocks")
 
+    def _pack_pointers(self, ptrs: List[int]) -> bytes:
+        return b"".join(p.to_bytes(self.PTR_SIZE, "little") for p in ptrs)
+
+    def _data_blocks(self, inode: Inode) -> List[int]:
+        """Data block numbers in file order, with the indirect ones read from the block on disk."""
+        ptrs = list(inode.direct)
+        if inode.indirect_block is not None:
+            raw = self.blocks[inode.indirect_block]
+            count = max(1, -(-inode.size // self.BLOCK_SIZE)) - len(inode.direct)
+            ptrs += [int.from_bytes(raw[i * self.PTR_SIZE : (i + 1) * self.PTR_SIZE], "little") for i in range(count)]
+        return ptrs
+
+    def _reserved_blocks(self) -> Set[int]:
+        """Blocks that a committed journal entry will fill once it is replayed."""
+        return {blk for entry in self.journal if entry.committed for blk in entry.blocks}
+
+    def _link(self, name: str, ino: int) -> None:
+        """Point `name` at `ino`, then free the inode and blocks of the file it replaces."""
+        old = self.directory.get(name)
+        self.directory[name] = ino
+        if old is not None and old != ino:
+            inode = self.inodes.pop(old)
+            for blk in self._data_blocks(inode):
+                self.bitmap[blk] = False
+            if inode.indirect_block is not None:
+                self.bitmap[inode.indirect_block] = False
+
     def _write_block(self, blk: int, data: bytes) -> None:
         self.blocks[blk] = data[: self.BLOCK_SIZE].ljust(self.BLOCK_SIZE, b"\x00")
         self.disk_writes += 1
@@ -77,7 +106,14 @@ class InodeFS:
     def write_file(self, name: str, payload: bytes, crash_step: Optional[int] = None) -> bool:
         """Write a file; optional `crash_step` simulates power loss mid-operation."""
         n_data = max(1, (len(payload) + self.BLOCK_SIZE - 1) // self.BLOCK_SIZE)
+        if n_data > self.DIRECT_LIMIT + self.INDIRECT_LIMIT:
+            raise ValueError("File too large for 4 direct + 16 single-indirect blocks")
         chunks = [payload[i * self.BLOCK_SIZE : (i + 1) * self.BLOCK_SIZE] for i in range(n_data)]
+        needed = n_data + (1 if n_data > self.DIRECT_LIMIT else 0)
+        reserved = self._reserved_blocks()
+        free_candidates = [i for i, used in enumerate(self.bitmap) if not used and i not in reserved]
+        if len(free_candidates) < needed:
+            raise RuntimeError("Insufficient space")
 
         if not self.journaling:
             # Non-atomic sequence: 1) allocate bitmap & data blocks, 2) write inode, 3) link directory
@@ -92,8 +128,9 @@ class InodeFS:
                 else:
                     if inode.indirect_block is None:
                         inode.indirect_block = self._alloc_block()
-                        self.disk_writes += 1
                     inode.indirect_ptrs.append(blk)
+            if inode.indirect_block is not None:
+                self._write_block(inode.indirect_block, self._pack_pointers(inode.indirect_ptrs))
             if crash_step == 1:
                 # Crash after bitmap & data blocks written, before inode & directory update -> leaked blocks
                 return False
@@ -102,17 +139,13 @@ class InodeFS:
             if crash_step == 2:
                 # Crash after inode written, before directory entry -> orphan inode
                 return False
-            self.directory[name] = ino
+            self._link(name, ino)
             self.disk_writes += 1
             return True
 
         # WAL journaling path: stage entire transaction in journal before checkpointing
         tx_id = self.next_tx
         self.next_tx += 1
-        free_candidates = [i for i, used in enumerate(self.bitmap) if not used]
-        needed = n_data + (1 if n_data > self.DIRECT_LIMIT else 0)
-        if len(free_candidates) < needed:
-            raise RuntimeError("Insufficient space")
         chosen = free_candidates[:needed]
         ino = self.next_ino
         self.next_ino += 1
@@ -129,8 +162,9 @@ class InodeFS:
                 if inode.indirect_block is None:
                     inode.indirect_block = chosen[ptr]
                     ptr += 1
-                    staged_blocks[inode.indirect_block] = b"INDIRECT".ljust(self.BLOCK_SIZE, b"\x00")
                 inode.indirect_ptrs.append(blk)
+        if inode.indirect_block is not None:
+            staged_blocks[inode.indirect_block] = self._pack_pointers(inode.indirect_ptrs).ljust(self.BLOCK_SIZE, b"\x00")
 
         entry = JournalEntry(tx_id=tx_id, op="CREATE_WRITE", filename=name, inode_snapshot=copy.deepcopy(inode), blocks=staged_blocks, committed=False)
         self.journal.append(entry)
@@ -148,6 +182,7 @@ class InodeFS:
             return False
 
         self._checkpoint_entry(entry)
+        self.journal.remove(entry)  # checkpointed: its journal space can be reused
         return True
 
     def _checkpoint_entry(self, entry: JournalEntry) -> None:
@@ -155,18 +190,17 @@ class InodeFS:
             self.bitmap[blk] = True
             self._write_block(blk, data)
         self.inodes[entry.inode_snapshot.ino] = copy.deepcopy(entry.inode_snapshot)
-        self.directory[entry.filename] = entry.inode_snapshot.ino
+        self._link(entry.filename, entry.inode_snapshot.ino)
         self.disk_writes += 2  # inode + dir checkpoint
 
     def recover_wal(self) -> Tuple[int, int]:
-        """Replay committed journal entries and discard uncommitted ones."""
+        """Replay committed journal entries in order and discard uncommitted ones."""
         replayed = 0
         discarded = 0
         for entry in self.journal:
             if entry.committed:
-                if entry.filename not in self.directory:
-                    self._checkpoint_entry(entry)
-                    replayed += 1
+                self._checkpoint_entry(entry)
+                replayed += 1
             else:
                 discarded += 1
         self.journal.clear()
@@ -176,7 +210,7 @@ class InodeFS:
         ino = self.directory[name]
         inode = self.inodes[ino]
         raw = bytearray()
-        for blk in inode.direct + inode.indirect_ptrs:
+        for blk in self._data_blocks(inode):
             raw.extend(self.blocks[blk])
         return bytes(raw[: inode.size])
 
@@ -201,7 +235,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(42)
 
-    # Compare crash consistency across 40 file writes with 12 injected mid-write crashes
+    # Compare crash consistency across 40 file writes with 10 injected mid-write crashes
     fs_noj = InodeFS(num_blocks=512, journaling=False)
     fs_wal = InodeFS(num_blocks=512, journaling=True)
     crash_indices = {3: 1, 7: 2, 11: 1, 15: 2, 19: 1, 23: 2, 27: 1, 31: 2, 35: 1, 38: 2}

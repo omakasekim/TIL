@@ -35,6 +35,18 @@ class TestVariationalInferenceELBO(unittest.TestCase):
         self.assertLess(v_path, v_cv)
         self.assertLess(v_cv, v_raw)
 
+    def test_all_gradient_estimators_are_unbiased(self) -> None:
+        # d(ELBO)/d(mu) = E_q[d log p(x, z) / dz], and log p is quadratic in z, so the exact
+        # gradient is the derivative at the mean of q.
+        obs = [2.5, 3.1, 2.8, 3.4, 2.2, 2.9]
+        model = poc.BayesianModel(prior_mu=0.0, prior_sigma=2.0, obs_sigma=1.0, observations=obs)
+        exact = model.grad_log_joint(1.0)
+        for method in ("bbvi_raw", "bbvi_cv", "pathwise"):
+            grads = poc.sample_mu_gradients(model, 1.0, 0.0, method, mc_samples=4, trials=12000, seed=3)
+            mean = sum(grads) / len(grads)
+            var = sum((g - mean) ** 2 for g in grads) / len(grads)
+            self.assertLess(abs(mean - exact), 4.0 * (var / len(grads)) ** 0.5, method)
+
 
 if __name__ == "__main__":
     unittest.main()

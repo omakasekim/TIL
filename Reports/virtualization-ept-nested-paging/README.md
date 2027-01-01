@@ -43,6 +43,8 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/virtualizat
 
 ### Single TLB Miss Cost (`gVA -> gPA -> hPA`)
 
+Rows with a page-walk cache are measured after one walk of a neighbouring page has filled it:
+
 | Hardware Configuration | Memory Accesses / TLB Miss | Reduction vs. Naive 2D |
 | :--- | ---: | ---: |
 | Naive 2D Nested Walk (4 KiB) | 24 | 1.00× |
@@ -58,7 +60,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/virtualizat
 | `128 pages` | 2.81 | 1.05 | **0.00** | 88.30% | 99.98% |
 | `512 pages` | 14.13 | 5.30 | **0.00** | 41.12% | 99.98% |
 | `2048 pages` | 21.41 | 8.03 | **0.01** | 10.78% | 99.90% |
-| `8192 pages` | 23.34 | 8.80 | **0.03** | 2.75% | 99.60% |
+| `8192 pages` | 23.34 | 8.76 | **0.03** | 2.75% | 99.60% |
 
 ![2D Nested Page-Walk Cost per TLB Miss](charts/nested_walk_accesses.svg)
 

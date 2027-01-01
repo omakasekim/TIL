@@ -38,6 +38,17 @@ class TestStreamingAlgorithms(unittest.TestCase):
         for item, true_cnt in exact.most_common(20):
             self.assertGreaterEqual(cms.estimate(item), true_cnt)
 
+    def test_count_min_rows_do_not_collide_together(self) -> None:
+        stream = poc.generate_zipf_stream(n_events=8000, vocab=1000, s=1.2, seed=9)
+        exact = Counter(stream)
+        total_error = {}
+        for depth in (1, 4):
+            cms = poc.CountMinSketch(width=128, depth=depth)
+            for x in stream:
+                cms.add(x)
+            total_error[depth] = sum(cms.estimate(x) - exact[x] for x in exact)
+        self.assertLess(total_error[4], total_error[1] * 0.5)
+
     def test_reservoir_sampling_uniform_inclusion(self) -> None:
         counts = Counter()
         trials = 600

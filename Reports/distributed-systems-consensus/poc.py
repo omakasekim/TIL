@@ -4,7 +4,7 @@
 Implements:
 1. Raft Consensus Safety & Fault-Injection Simulator:
    - Leader election, majority quorum commit, network partition isolation, and
-     stale-leader fencing (verifies Election Safety & Log Matching invariants).
+     stale-leader fencing (verifies Election Safety & State Machine Safety).
 2. Vector Clocks for causal ordering & concurrent conflict detection.
 3. Consistent Hashing Ring (Virtual Nodes vs. Naive Modulo) measuring key
    remapping fraction when cluster membership scales from N to N+1 nodes.
@@ -182,12 +182,23 @@ def bench_rebalance(num_keys: int = 10_000, n_nodes: int = 8) -> Dict[str, Dict[
     nodes_before = [f"node-{i}" for i in range(n_nodes)]
     nodes_after = nodes_before + [f"node-{n_nodes}"]
 
+    def load_std_pct(counts: List[int]) -> float:
+        mean = num_keys / len(counts)
+        var = sum((c - mean) ** 2 for c in counts) / len(counts)
+        return round((var ** 0.5) / mean * 100.0, 2)
+
     # Naive modulo
     mod_before = {k: _hash32(k) % n_nodes for k in keys}
     mod_moved = sum(1 for k in keys if (_hash32(k) % (n_nodes + 1)) != mod_before[k])
 
+    mod_counts = [0] * (n_nodes + 1)
+    for k in keys:
+        mod_counts[_hash32(k) % (n_nodes + 1)] += 1
     results: Dict[str, Dict[str, float]] = {
-        "naive_modulo": {"moved_pct": round(mod_moved / num_keys * 100.0, 2), "std_dev_pct": 0.0}
+        "naive_modulo": {
+            "moved_pct": round(mod_moved / num_keys * 100.0, 2),
+            "std_dev_pct": load_std_pct(mod_counts),
+        }
     }
     for vnodes in (1, 16, 128):
         ring1 = ConsistentHashRing(nodes_before, vnodes=vnodes)
@@ -198,12 +209,9 @@ def bench_rebalance(num_keys: int = 10_000, n_nodes: int = 8) -> Dict[str, Dict[
         counts: Dict[str, int] = {n: 0 for n in nodes_after}
         for n in m2.values():
             counts[n] += 1
-        mean = num_keys / len(nodes_after)
-        var = sum((c - mean) ** 2 for c in counts.values()) / len(nodes_after)
-        std_pct = (var ** 0.5) / mean * 100.0
         results[f"ring_v{vnodes}"] = {
             "moved_pct": round(moved / num_keys * 100.0, 2),
-            "std_dev_pct": round(std_pct, 2),
+            "std_dev_pct": load_std_pct(list(counts.values())),
         }
     return results
 
@@ -230,7 +238,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="Key Migration Fraction on Cluster Scale-Out (8 -> 9 Nodes)",
-        subtitle="Consistent Hashing moves ~11% (near 1/9 ideal) vs. Naive Modulo moving ~89% of keys",
+        subtitle="Consistent Hashing moves 12-14% (ideal 1/9 = 11.1%) vs. Naive Modulo moving ~89% of keys",
         labels=["Naive Modulo", "Ring (1 vnode)", "Ring (16 vnodes)", "Ring (128 vnodes)"],
         values=[
             rebal["naive_modulo"]["moved_pct"],

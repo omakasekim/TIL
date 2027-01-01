@@ -57,6 +57,39 @@ class TestCegisSygus(unittest.TestCase):
         )
         self.assertLessEqual(asts_oe, asts_naive)
 
+    def test_finds_nested_ite_programs_of_height_two(self) -> None:
+        # max(x, y, 0) needs an ite whose branches are themselves ite expressions.
+        dom = [(x, y) for x in range(-4, 5) for y in range(-4, 5)]
+        for pruning in (True, False):
+            prog, _, _ = poc.cegis_synthesize(
+                lambda e: max(e[0], e[1], 0),
+                dom,
+                terminals=["x", "y", "0"],
+                binary_ops=["-"],
+                allow_ite=True,
+                max_height=2,
+                use_oe_pruning=pruning,
+            )
+            self.assertIsNotNone(prog)
+            assert prog is not None
+            for inp in dom:
+                self.assertEqual(poc.eval_expr(prog, inp), max(inp[0], inp[1], 0))
+
+    def test_naive_enumeration_evaluates_each_ast_exactly_once(self) -> None:
+        # Independent count of every distinct AST over {x, y} with '-' and ite, height <= 2.
+        def grow(exprs: set[str]) -> set[str]:
+            out = set(exprs)
+            out |= {f"({a} - {b})" for a in exprs for b in exprs}
+            out |= {f"ite({c} >= 0, {a}, {b})" for c in exprs for a in exprs for b in exprs if a != b}
+            return out
+
+        expected = len(grow(grow({"x", "y"})))
+        found, evaluated = poc.synthesize_bottom_up(
+            [((3, 1), 999)], ["x", "y"], ["-"], False, True, 2, use_oe_pruning=False
+        )
+        self.assertIsNone(found)
+        self.assertEqual(evaluated, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

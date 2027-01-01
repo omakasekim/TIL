@@ -52,5 +52,27 @@ class TestCRDTs(unittest.TestCase):
         self.assertLess(bw["delta_state_kb"][-1], bw["full_state_kb"][-1] * 0.25)
 
 
+    def test_op_based_orset_matches_state_based_and_is_add_wins(self) -> None:
+        o1, o2 = poc.OpORSet("r1"), poc.OpORSet("r2")
+        s1, s2 = poc.ORSet("r1"), poc.ORSet("r2")
+        o2.apply(o1.add("apple"))
+        o2.apply(o1.add("pear"))
+        s1.add("apple")
+        s1.add("pear")
+        s2 = s2.merge(s1)
+        # Concurrent: r1 removes both, r2 adds "apple" again
+        removals = [o1.remove("apple"), o1.remove("pear")]
+        re_add = o2.add("apple")
+        s1.remove("apple")
+        s1.remove("pear")
+        s2.add("apple")
+        for op in removals:
+            o2.apply(op)
+        o1.apply(re_add)
+        self.assertEqual(o1.elements(), frozenset({"apple"}))
+        self.assertEqual(o1.entries, o2.entries)
+        self.assertEqual(o1.elements(), s1.merge(s2).elements())
+
+
 if __name__ == "__main__":
     unittest.main()

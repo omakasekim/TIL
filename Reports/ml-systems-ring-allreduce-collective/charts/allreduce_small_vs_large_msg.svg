@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410" width="800" height="410">
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="690" height="250" rx="6" fill="#1e293b"/>
-<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Ring vs Tree AllReduce Latency Crossover (P=32 GPUs)</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Tree&#x27;s 2*log2(P) latency steps dominate for &lt;=256 KB; Ring matches bandwidth at &gt;=16 MB</text>
+<text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">Ring vs Tree AllReduce Latency by Message Size (P=32 GPUs)</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Tree needs 10 steps, Ring 62: about 6x faster at 256 KB, 1.2x at 64 MB; Ring never overtakes here</text>
 <rect x="78" y="60" width="12" height="12" rx="3" fill="#38bdf8"/>
 <text x="96" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">Ring AllReduce (us)</text>
 <rect x="245" y="60" width="12" height="12" rx="3" fill="#34d399"/>

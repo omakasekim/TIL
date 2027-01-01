@@ -73,7 +73,8 @@ def simulate_moe_step(
     else:
         expert_bias = raw_bias
 
-    expert_counts = [0] * num_experts
+    demand = [0] * num_experts  # tokens routed to each expert
+    expert_counts = [0] * num_experts  # tokens it processes after the capacity limit
     prob_sums = [0.0] * num_experts
     total_assignments = num_tokens * top_k
     capacity = max(1, math.ceil(capacity_factor * (total_assignments / num_experts)))
@@ -91,6 +92,7 @@ def simulate_moe_step(
         for e in top_experts:
             if e != src_gpu:
                 cross_gpu_tokens += 1
+            demand[e] += 1
             if expert_counts[e] < capacity:
                 expert_counts[e] += 1
             else:
@@ -99,10 +101,10 @@ def simulate_moe_step(
     mean_load = total_assignments / num_experts
     max_load = max(expert_counts)
     # Uncapped demand imbalance (before capacity clipping)
-    imbalance_ratio = max_load / max(mean_load, 1e-9)
+    imbalance_ratio = max(demand) / max(mean_load, 1e-9)
 
     # Switch Transformer auxiliary loss: E * sum_i (f_i * P_i)
-    f_frac = [c / max(1, total_assignments) for c in expert_counts]
+    f_frac = [c / max(1, total_assignments) for c in demand]
     p_frac = [ps / num_tokens for ps in prob_sums]
     aux_loss = num_experts * sum(f * p for f, p in zip(f_frac, p_frac))
 
@@ -168,7 +170,7 @@ def run_benchmark() -> Dict[str, object]:
 
     line_chart(
         title="Token Drop Rate (%) vs. Expert Capacity Factor (Skew = 1.2)",
-        subtitle="Auxiliary load-balancing loss eliminates token overflow at CF = 1.25",
+        subtitle="Balanced routing drops 8% at CF = 1.25 and nothing at CF = 2.0; unbalanced still drops 32%",
         x_labels=[f"CF={r['capacity_factor']}" for r in cf_rows],
         series=[
             ("Unbalanced Routing Drop (%)", [float(r["unbalanced_drop_pct"]) for r in cf_rows]),

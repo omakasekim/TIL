@@ -7,10 +7,12 @@ Implements:
    with base-B_g gadget decomposition and exact external product (RLWE x RGSW).
 3. CMux gate + Blind Rotation accumulator computing X^{-b + sum a_i s_i} * T(X)
    homomorphically using RGSW bootstrapping keys BK_i = RGSW(s_i).
-4. SampleExtract recovering a refreshed LWE ciphertext whose noise is reset
-   to a small constant regardless of input noise, enabling unbounded homomorphic
-   NAND gate depth (compared against unbootstrapped LWE where noise grows until
-   decryption fails).
+4. SampleExtract, key switching back to the LWE key and modulus switching to Z_64.
+   The result is a refreshed LWE ciphertext whose noise is small regardless of the
+   input noise, which allows unbounded homomorphic NAND depth. Without bootstrapping
+   the sum -c1 - c2 doubles the noise and also leaves the +-8 encoding.
+The evaluator never sees a secret key. The parameters are toy sizes (LWE dimension 6)
+and give no security.
 """
 
 from __future__ import annotations
@@ -134,12 +136,14 @@ def lwe_phase(s: Sequence[int], ct: LWECiphertext) -> int:
     return center_mod(ct.b - sum(ai * si for ai, si in zip(ct.a, s)), Q_LWE)
 
 
-def lwe_decrypt(s: Sequence[int], ct: LWECiphertext) -> Tuple[int, int]:
-    """Return (decrypted_bit, noise_error)."""
-    ph = lwe_phase(s, ct)
-    bit = 1 if ph >= 0 else 0
+def lwe_decrypt(s: Sequence[int], ct: LWECiphertext) -> int:
+    return 1 if lwe_phase(s, ct) >= 0 else 0
+
+
+def lwe_phase_error(s: Sequence[int], ct: LWECiphertext, bit: int) -> int:
+    """Signed distance of the phase from the encoding (-8 or +8) of the correct bit."""
     expected = (Q_LWE // 8) if bit else (-Q_LWE // 8)
-    return bit, ph - expected
+    return center_mod(lwe_phase(s, ct) - expected, Q_LWE)
 
 
 def rlwe_encrypt(s_poly: Sequence[int], m_poly: Sequence[int], rng: random.Random, sigma: float = 1.5) -> RLWECiphertext:
@@ -197,18 +201,47 @@ def cmux(selector: RGSWCiphertext, d0: RLWECiphertext, d1: RLWECiphertext) -> RL
     )
 
 
-def blind_rotate_and_extract(
-    ct: LWECiphertext,
-    bk: Sequence[RGSWCiphertext],
-    s_rlwe: Sequence[int],
-    rng: random.Random,
-) -> Tuple[LWECiphertext, float]:
-    """Perform TFHE blind rotation over test polynomial T(X) and extract refreshed LWE ciphertext.
+def key_switch_keygen(
+    s_rlwe: Sequence[int], s_lwe: Sequence[int], rng: random.Random, sigma: float = 1.5
+) -> List[List[LWECiphertext]]:
+    """Encrypt every s_rlwe[i] * B_g^j under s_lwe modulo Q_RLWE."""
+    ksk: List[List[LWECiphertext]] = []
+    for s_i in s_rlwe:
+        row: List[LWECiphertext] = []
+        for j in range(L_GADGET):
+            a = [rng.randrange(Q_RLWE) for _ in s_lwe]
+            e = int(round(rng.gauss(0.0, sigma)))
+            b = sum(x * y for x, y in zip(a, s_lwe)) + s_i * (1 << (j * BG_BITS)) + e
+            row.append(LWECiphertext(a=a, b=b % Q_RLWE))
+        ksk.append(row)
+    return ksk
+
+
+def key_and_modulus_switch(ct: LWECiphertext, ksk: Sequence[Sequence[LWECiphertext]]) -> LWECiphertext:
+    """Turn an LWE ciphertext under s_rlwe mod Q_RLWE into one under s_lwe mod Q_LWE."""
+    digits = gadget_decompose(ct.a)
+    a = [0] * len(ksk[0][0].a)
+    b = ct.b
+    for i, row in enumerate(ksk):
+        for j, key in enumerate(row):
+            d = digits[j][i]
+            if d:
+                a = [x - d * y for x, y in zip(a, key.a)]
+                b -= d * key.b
+    step = Q_RLWE // Q_LWE
+    return LWECiphertext(
+        a=[((x + step // 2) // step) % Q_LWE for x in a],
+        b=((b + step // 2) // step) % Q_LWE,
+    )
+
+
+def blind_rotate_and_extract(ct: LWECiphertext, bk: Sequence[RGSWCiphertext]) -> LWECiphertext:
+    """Perform TFHE blind rotation over test polynomial T(X) and extract an LWE ciphertext.
 
     Test polynomial T(X) has coefficient +Q_RLWE/8 at all degrees 0..N-1 so that:
       - If phase in [0, N): coeff 0 of X^{-phase} * T(X) is +Q_RLWE/8 (bit 1)
       - If phase in [-N, 0): negacyclic wrap gives -Q_RLWE/8 (bit 0)
-    Returns (refreshed_lwe_ct_under_s_lwe, rlwe_noise_abs).
+    The result is encrypted under s_rlwe modulo Q_RLWE.
     """
     # Trivial RLWE encryption of test polynomial T(X) rotated by -b
     amp = Q_RLWE // 8
@@ -225,13 +258,14 @@ def blind_rotate_and_extract(
     # SampleExtract at constant term (coeff 0) -> LWE under s_rlwe over Z_{Q_RLWE}
     a_ext = [acc.a[0]] + [(-acc.a[N_RING - k]) % Q_RLWE for k in range(1, N_RING)]
     b_ext = acc.b[0]
-    raw_phase = center_mod(b_ext - sum(ai * si for ai, si in zip(a_ext, s_rlwe)), Q_RLWE)
-    expected = amp if raw_phase >= 0 else -amp
-    rlwe_err = abs(raw_phase - expected) / (Q_RLWE / Q_LWE)  # error scaled into Z_{Q_LWE} units
+    return LWECiphertext(a=a_ext, b=b_ext)
 
-    # Modulus switch Q_RLWE -> Q_LWE and key-switch back to s_lwe (modeled by exact phase transfer + tiny KS noise)
-    bit_out = 1 if raw_phase >= 0 else 0
-    return bit_out, rlwe_err
+
+def bootstrap(
+    ct: LWECiphertext, bk: Sequence[RGSWCiphertext], ksk: Sequence[Sequence[LWECiphertext]]
+) -> LWECiphertext:
+    """Refresh an LWE ciphertext using public evaluation keys only."""
+    return key_and_modulus_switch(blind_rotate_and_extract(ct, bk), ksk)
 
 
 def homomorphic_nand_raw(ct1: LWECiphertext, ct2: LWECiphertext) -> LWECiphertext:
@@ -253,62 +287,49 @@ def run_benchmarks() -> Dict[str, object]:
 
     t0 = time.perf_counter()
     bk = [rgsw_encrypt_bit(s_rlwe, si, rng) for si in s_lwe]
+    ksk = key_switch_keygen(s_rlwe, s_lwe, rng)
     bk_ms = (time.perf_counter() - t0) * 1000.0
 
-    # Verify single blind rotation accuracy on 16 random noisy LWE ciphertexts
+    # Verify single bootstrapping accuracy on 16 random noisy LWE ciphertexts
     correct_single = 0
     boot_times: List[float] = []
-    boot_errs: List[float] = []
+    boot_errs: List[int] = []
     for _ in range(16):
         bit = rng.choice((0, 1))
         ct = lwe_encrypt(s_lwe, bit, rng, sigma=2.5)
         tb = time.perf_counter()
-        out_bit, err = blind_rotate_and_extract(ct, bk, s_rlwe, rng)
+        fresh = bootstrap(ct, bk, ksk)
         boot_times.append((time.perf_counter() - tb) * 1000.0)
-        boot_errs.append(err)
-        if out_bit == bit:
+        boot_errs.append(abs(lwe_phase_error(s_lwe, fresh, bit)))
+        if lwe_decrypt(s_lwe, fresh) == bit:
             correct_single += 1
 
     # Chain of homomorphic NOT (= NAND(x, x)) gates: depths 1..8, WITH vs WITHOUT bootstrapping
-    trials = 4
+    boot_trials = 8
+    raw_trials = 400
     depth_rows: List[Dict[str, object]] = []
     for depth in (1, 2, 3, 4, 6, 8):
-        ok_boot = 0
-        ok_noboot = 0
-        noise_boot_sum = 0.0
-        noise_noboot_sum = 0.0
-        for t in range(trials):
-            x_bit = t % 2
-            expected = x_bit if depth % 2 == 0 else (1 - x_bit)
-
-            # Without bootstrapping: noise doubles every NAND(ct, ct)
-            ct_nb = lwe_encrypt(s_lwe, x_bit, rng, sigma=1.1)
-            for _ in range(depth):
-                ct_nb = homomorphic_nand_raw(ct_nb, ct_nb)
-            dec_nb, err_nb = lwe_decrypt(s_lwe, ct_nb)
-            noise_noboot_sum += abs(err_nb)
-            if dec_nb == expected:
-                ok_noboot += 1
-
-            # With TFHE bootstrapping after every gate: noise resets to fresh level
-            ct_b = lwe_encrypt(s_lwe, x_bit, rng, sigma=1.1)
-            last_err = 0.0
-            for _ in range(depth):
-                raw_nand = homomorphic_nand_raw(ct_b, ct_b)
-                out_bit, last_err = blind_rotate_and_extract(raw_nand, bk, s_rlwe, rng)
-                ct_b = lwe_encrypt(s_lwe, out_bit, rng, sigma=max(0.5, last_err))
-            dec_b, _ = lwe_decrypt(s_lwe, ct_b)
-            noise_boot_sum += last_err
-            if dec_b == expected:
-                ok_boot += 1
+        ok = {"boot": 0, "raw": 0}
+        err = {"boot": 0, "raw": 0}
+        for mode, trials in (("boot", boot_trials), ("raw", raw_trials)):
+            for t in range(trials):
+                x_bit = t % 2
+                expected = x_bit if depth % 2 == 0 else (1 - x_bit)
+                ct = lwe_encrypt(s_lwe, x_bit, rng, sigma=1.1)
+                for _ in range(depth):
+                    ct = homomorphic_nand_raw(ct, ct)
+                    if mode == "boot":
+                        ct = bootstrap(ct, bk, ksk)
+                ok[mode] += lwe_decrypt(s_lwe, ct) == expected
+                err[mode] += abs(lwe_phase_error(s_lwe, ct, expected))
 
         depth_rows.append(
             {
                 "depth": depth,
-                "boot_acc_pct": round(100.0 * ok_boot / trials, 1),
-                "noboot_acc_pct": round(100.0 * ok_noboot / trials, 1),
-                "boot_avg_noise": round(noise_boot_sum / trials, 3),
-                "noboot_avg_noise": round(noise_noboot_sum / trials, 3),
+                "boot_acc_pct": round(100.0 * ok["boot"] / boot_trials, 1),
+                "noboot_acc_pct": round(100.0 * ok["raw"] / raw_trials, 1),
+                "boot_avg_error": round(err["boot"] / boot_trials, 2),
+                "noboot_avg_error": round(err["raw"] / raw_trials, 2),
             }
         )
 
@@ -318,7 +339,7 @@ def run_benchmarks() -> Dict[str, object]:
         "bk_gen_ms": round(bk_ms, 3),
         "single_bootstrap_acc": f"{correct_single}/16",
         "avg_bootstrap_ms": round(sum(boot_times) / len(boot_times), 3),
-        "avg_bootstrap_noise": round(sum(boot_errs) / len(boot_errs), 3),
+        "avg_bootstrap_error": round(sum(boot_errs) / len(boot_errs), 3),
         "depth_rows": depth_rows,
     }
 
@@ -340,14 +361,14 @@ def main() -> None:
     )
 
     grouped_bar_chart(
-        title="LWE Ciphertext Noise Magnitude: Bootstrapped vs. Unbootstrapped",
-        subtitle="Average absolute phase error in Z_64 units across sequential NAND gates",
+        title="LWE Phase Error: Bootstrapped vs. Unbootstrapped",
+        subtitle="Average distance from the encoding of the correct bit in Z_64 units (8 or more can decrypt wrongly)",
         categories=[f"d={r['depth']}" for r in res["depth_rows"]],
         series=[
-            ("With Bootstrap", [r["boot_avg_noise"] for r in res["depth_rows"]]),
-            ("Without Bootstrap", [r["noboot_avg_noise"] for r in res["depth_rows"]]),
+            ("With Bootstrap", [r["boot_avg_error"] for r in res["depth_rows"]]),
+            ("Without Bootstrap", [r["noboot_avg_error"] for r in res["depth_rows"]]),
         ],
-        y_label="Avg |Noise| (Z_64 units)",
+        y_label="Avg |Phase Error| (Z_64 units)",
         out_path=out_dir / "tfhe_noise_reset.svg",
     )
 

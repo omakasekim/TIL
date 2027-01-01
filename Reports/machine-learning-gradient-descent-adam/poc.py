@@ -119,7 +119,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     sample_steps = [0, 15, 30, 50, 75, 100, 125, 149]
     line_chart(
         title="Ill-Conditioned Quadratic (kappa=50) Loss Trajectory",
-        subtitle="Adaptive per-coordinate scaling (RMSProp/Adam) dampens steep-axis oscillation vs. SGD",
+        subtitle="Adam and Momentum settle; RMSProp drops fastest, then keeps oscillating along the steep axis",
         x_labels=[f"t={s}" for s in sample_steps],
         series=[
             ("SGD", [round(float(quad_res["sgd"]["history"][s]), 3) for s in sample_steps]),  # type: ignore[index]
@@ -133,7 +133,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     bar_chart(
         title="Iterations to Reach Loss < 1e-3 on Ill-Conditioned Quadratic",
-        subtitle="Lower iteration count indicates faster escape from narrow curvature valleys",
+        subtitle="First step below 1e-3; RMSProp gets there first but does not stay (final loss 0.18)",
         labels=["SGD", "Momentum", "RMSProp", "Adam"],
         values=[float(quad_res[m]["converged_step"]) for m, _ in quad_configs],
         y_label="Iterations to Convergence (lower is better)",

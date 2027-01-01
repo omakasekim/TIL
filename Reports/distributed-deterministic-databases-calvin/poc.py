@@ -6,7 +6,7 @@ Implements:
    - Sequencer assigns a total deterministic order to cross-shard transactions per epoch.
    - Deterministic Lock Manager grants locks strictly in log order (0 deadlocks, 0 2PC RTTs).
    - Independent replicas execute the same log to bit-for-bit identical shard states.
-2. Classic 2PL + 2PC (Two-Phase Locking with Wait-Die / Lock-Conflict Aborts + 2PC):
+2. Classic 2PL + 2PC (no-wait Two-Phase Locking: a lock conflict aborts and retries, + 2PC):
    - Requires extra Prepare + Commit network round-trips across participating shards
    - Suffers escalating contention aborts under skewed hotspot workloads.
 3. Benchmark across hotspot skew fractions (0%..80%) measuring abort rate and
@@ -86,18 +86,18 @@ def execute_2pl_2pc(
 ) -> Tuple[Dict[int, int], int, float]:
     """Simulate concurrent 2PL + 2PC in waves of `concurrency_window` transactions.
 
-    Transactions acquiring locks on already-locked keys abort (no-wait 2PL) and must retry.
+    Transactions acquiring locks on already-locked keys abort (no-wait 2PL) and retry in the next wave.
     Every cross-shard commit incurs 2PC overhead (1 RTT lock/exec + 2 RTTs prepare/commit = 3 RTTs).
     """
     state = {k: init_balance for k in range(n_keys)}
     aborts = 0
     committed = 0
     total_rtts = 0
-    idx = 0
+    pending = list(txns)
 
-    while idx < len(txns):
-        batch = txns[idx : idx + concurrency_window]
-        idx += concurrency_window
+    while pending:
+        batch = pending[:concurrency_window]
+        retry: List[TransferTxn] = []
         locked: set[int] = set()
         for tx in batch:
             src_shard = tx.src_key % n_shards
@@ -107,6 +107,7 @@ def execute_2pl_2pc(
                 aborts += 1
                 # Aborted tx still spent 1 RTT trying to acquire remote locks
                 total_rtts += 1 if is_cross else 0
+                retry.append(tx)
                 continue
             locked.add(tx.src_key)
             locked.add(tx.dst_key)
@@ -116,6 +117,8 @@ def execute_2pl_2pc(
             committed += 1
             # 2PL + 2PC: 1 exec RTT + 2PC prepare & commit (2 extra RTTs) for cross-shard txns
             total_rtts += 3 if is_cross else 0
+        # The first transaction of a wave always commits, so the list shrinks every time
+        pending = retry + pending[concurrency_window:]
 
     return state, aborts, total_rtts / max(1, committed)
 
@@ -146,10 +149,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         assert sum(st_r1.values()) == n_keys * 10_000
 
         st_2pl, ab_2pl, rtt_2pl = execute_2pl_2pc(workload, n_keys, n_shards)
-        assert sum(st_2pl.values()) == n_keys * 10_000
+        # Balances never run out here, so the order does not matter and both end in the same state
+        assert st_2pl == st_r1
 
         c_ab_pct = round(100.0 * ab_c / n_txns, 1)
-        t_ab_pct = round(100.0 * ab_2pl / n_txns, 1)
+        t_ab_pct = round(100.0 * ab_2pl / (n_txns + ab_2pl), 1)  # share of attempts
         calvin_abort_rates.append(c_ab_pct)
         twopl_abort_rates.append(t_ab_pct)
         calvin_rtts.append(round(rtt_c, 2))
@@ -163,10 +167,10 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Contention Abort Rate: Calvin Deterministic Log vs. 2PL + 2PC",
-        subtitle="400 cross-shard transfers (4 shards, 64 keys): Calvin eliminates lock-contention aborts",
+        subtitle="400 transfers (4 shards, 64 keys), share of attempts aborted: Calvin has no lock-conflict aborts",
         x_labels=[f"{int(s * 100)}%" for s in skews],
         series=[("2PL + 2PC Abort Rate (%)", twopl_abort_rates), ("Calvin Abort Rate (%)", calvin_abort_rates)],
-        y_label="Transaction Abort Rate (%)",
+        y_label="Aborted Attempts (%)",
         out_path=out_dir / "calvin_vs_2pc_aborts.svg",
     )
 

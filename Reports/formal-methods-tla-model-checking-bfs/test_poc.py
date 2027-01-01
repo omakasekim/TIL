@@ -42,6 +42,46 @@ class TestTLAModelChecker(unittest.TestCase):
         self.assertTrue(r_full.invariant_holds and r_sym.invariant_holds)
         self.assertGreater(r_full.states_explored / r_sym.states_explored, 10.0)
 
+    def test_deadlock_states_are_reported(self) -> None:
+        # Flags without a turn variable: both processes set their flag, then wait for ever
+        def naive_next(state):
+            pcs, flags = state[:2], state[2:]
+            out = []
+            for i in (0, 1):
+                pc, fl = list(pcs), list(flags)
+                if pc[i] == 0:
+                    pc[i], fl[i] = 1, True
+                elif pc[i] == 1 and not flags[1 - i]:
+                    pc[i] = 3
+                elif pc[i] == 3:
+                    pc[i], fl[i] = 0, False
+                else:
+                    continue
+                out.append((f"P{i}", tuple(pc + fl)))
+            return out
+
+        naive = poc.bfs_model_check("Naive", (0, 0, False, False), naive_next, lambda s: s[:2] != (3, 3))
+        self.assertTrue(naive.invariant_holds)
+        self.assertEqual(naive.deadlock_states, 1)
+        peterson = poc.bfs_model_check("Peterson", (0, 0, False, False, 0), poc.peterson_next, lambda s: s[:2] != (3, 3))
+        self.assertEqual(peterson.deadlock_states, 0)
+        self.assertEqual((peterson.states_explored, peterson.transitions_explored), (20, 34))
+
+    def test_symmetric_counterexample_is_a_real_execution(self) -> None:
+        res = poc.bfs_model_check(
+            "Sym",
+            (False, (0, 0, 0)),
+            poc.nproc_lock_next,
+            lambda s: not (2 in s[1] and 1 in s[1]),
+            poc.nproc_symmetry_canon,
+        )
+        self.assertFalse(res.invariant_holds)
+        state = (False, (0, 0, 0))
+        for line in res.counterexample[1:]:
+            action, _, shown = line.partition(" -> ")
+            state = dict(poc.nproc_lock_next(state))[action]
+            self.assertEqual(str(state), shown)
+
 
 if __name__ == "__main__":
     unittest.main()

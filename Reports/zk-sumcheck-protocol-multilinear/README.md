@@ -6,8 +6,8 @@
 
 The **Sumcheck Protocol** (Lund-Fortnow-Karloff-Nisan) is the foundational interactive proof behind GKR, HyperPlonk, Spartan, and Jolt. Given a $v$-variate polynomial $G(x_1, \dots, x_v) = \prod_{j=1}^d P_j(x)$ formed as the product of $d$ multilinear extensions (MLEs) over $\mathbb{F}_p$ ($p = 2^{31} - 1$), the prover proves $H = \sum_{x \in \{0,1\}^v} G(x)$:
 
-- **Linear-Time Bookkeeping Prover:** Maintains evaluation tables over $\{0,1\}^{v-i+1}$. In round $i$, evaluates the degree-$d$ univariate round polynomial $g_i(X) = \sum_{b \in \{0,1\}^{v-i}} G(r_1, \dots, r_{i-1}, X, b)$ at $X \in \{0, \dots, d\}$, interpolates its coefficients via Lagrange interpolation, and folds each table by binding $x_i \leftarrow r_i$ in $O(d \cdot 2^{v-i})$ time (total $O(d \cdot 2^v)$).
-- **Logarithmic Verifier & Soundness:** Across $v$ rounds, the verifier checks $\deg(g_i) \le d$ and $g_i(0) + g_i(1) = C_{i-1}$, samples $r_i$ via Fiat-Shamir, sets $C_i = g_i(r_i)$, and ends with a single oracle evaluation $C_v \stackrel{?}{=} \prod_{j=1}^d P_j(r_1, \dots, r_v)$. By Schwartz-Zippel, soundness error is at most $\frac{v \cdot d}{p}$.
+- **Linear-Time Bookkeeping Prover:** Maintains evaluation tables over $\{0,1\}^{v-i+1}$. In round $i$, evaluates the degree-$d$ univariate round polynomial $g_i(X) = \sum_{b \in \{0,1\}^{v-i}} G(r_1, \dots, r_{i-1}, X, b)$ at $X \in \{0, \dots, d\}$, interpolates its coefficients via Lagrange interpolation, and folds each table by binding $x_i \leftarrow r_i$. Evaluating $d$ tables at $d + 1$ points takes $O(d^2 \cdot 2^{v-i})$ time (total $O(d^2 \cdot 2^v)$, linear in the hypercube size).
+- **Logarithmic Verifier & Soundness:** Across $v$ rounds, the verifier checks $\deg(g_i) \le d$ and $g_i(0) + g_i(1) = C_{i-1}$, samples $r_i$ via Fiat-Shamir from a transcript that starts with the polynomials and the claimed sum, sets $C_i = g_i(r_i)$, and ends with a single oracle evaluation $C_v \stackrel{?}{=} \prod_{j=1}^d P_j(r_1, \dots, r_v)$. By Schwartz-Zippel, soundness error is at most $\frac{v \cdot d}{p}$.
 
 ```mermaid
 flowchart LR

@@ -20,6 +20,15 @@ class TestParallelMapReduce(unittest.TestCase):
         self.assertLess(poc.amdahl_speedup(0.1, 10000), 10.0)
         self.assertGreater(poc.gustafson_speedup(0.1, 64), 50.0)
 
+    def test_communication_cost_makes_speedup_peak(self) -> None:
+        self.assertAlmostEqual(
+            poc.communication_penalized_speedup(0.1, 16, 0.0), poc.amdahl_speedup(0.1, 16)
+        )
+        # sqrt(0.9 / 0.009) = 10 processors; run time there is 0.1 + 0.09 + 0.081
+        self.assertAlmostEqual(poc.communication_penalized_speedup(0.1, 10, 0.009), 1.0 / 0.271)
+        best = max(range(1, 65), key=lambda p: poc.communication_penalized_speedup(0.1, p, 0.009))
+        self.assertEqual(best, 10)
+
     def test_combiner_preserves_exact_output_and_reduces_shuffle(self) -> None:
         shards = poc.make_zipf_corpus(n_shards=4, docs_per_shard=15, seed=7)
         eng = poc.MapReduceEngine(num_reducers=4)

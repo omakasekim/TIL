@@ -30,9 +30,7 @@ if str(ROOT) not in sys.path:
 from scripts.svg_charts import bar_chart, line_chart
 
 # Supersingular pairing-friendly parameters:
-# r = 211 (prime subgroup order), p = 4 * 211 * 3 - 1 = 2531 (prime, p = 3 mod 4, r | p + 1)
-# Let's use larger prime r = 1009, p = 6 * 1009 - 1 = 6053 (check: 6053 % 4 == 1, try 4*1009*3 - 1 = 12107)
-# 12107 is prime, 12107 % 4 == 3, (12107 + 1) = 12108 = 12 * 1009.
+# r = 1009 is the prime subgroup order, p = 12 * r - 1 = 12107 is prime with p = 3 mod 4.
 R_ORDER = 1009
 P_FIELD = 12107
 
@@ -530,7 +528,15 @@ def groth16_prove(qap: QAP, pk: ProvingKey, witness: List[int], rng: random.Rand
 
 
 def groth16_verify(vk: VerifyingKey, public_inputs: List[int], proof: Groth16Proof) -> bool:
-    assert len(public_inputs) == len(vk.ic_g1)
+    """Check e(A, B) = e(alpha, beta) * e(IC, gamma) * e(C, delta) for canonical public inputs.
+
+    Wire 0 is the constant 1. With any other value, or with values that are only equal
+    modulo r, one proof would also verify for statements that were never proved.
+    """
+    if len(public_inputs) != len(vk.ic_g1) or public_inputs[0] != 1:
+        return False
+    if any(not 0 <= v < R_ORDER for v in public_inputs):
+        return False
     ic_acc = _msm(public_inputs, vk.ic_g1)
     lhs = tate_pairing(proof.A, proof.B)
     rhs = (

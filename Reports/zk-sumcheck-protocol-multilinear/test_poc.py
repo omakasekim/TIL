@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import random
 import sys
@@ -36,6 +37,25 @@ class TestSumcheckProtocol(unittest.TestCase):
         dishonest = poc.sumcheck_prove([p1, p2], num_vars=v, tamper_sum=honest.claimed_sum + 1)
         ok, _ = poc.sumcheck_verify([p1, p2], num_vars=v, proof=dishonest)
         self.assertFalse(ok)
+
+    def test_polynomial_cannot_be_chosen_after_the_challenges(self) -> None:
+        # Build the rounds for the false sum 123 first, then take the constant polynomial that
+        # fits the final evaluation.
+        false_sum = 123
+
+        def forgery_accepted(transcript: bytes) -> bool:
+            g1 = [20, false_sum - 40]
+            r1, state = poc._fs_challenge(transcript, g1)
+            g2 = [30, (poc.eval_poly_horner(g1, r1) - 60) % poc.P]
+            r2, _ = poc._fs_challenge(state, g2)
+            constant = poc.eval_poly_horner(g2, r2)
+            self.assertNotEqual(4 * constant % poc.P, false_sum)
+            proof = poc.SumcheckProof(false_sum, [g1, g2], [], 0, 0)
+            return poc.sumcheck_verify([[constant] * 4], num_vars=2, proof=proof)[0]
+
+        # Works against a transcript that holds only the sizes and the sum
+        self.assertFalse(forgery_accepted(hashlib.sha256(f"sumcheck-v2-d1-{false_sum}".encode()).digest()))
+        self.assertFalse(forgery_accepted(poc._start_transcript([[0, 0, 0, 0]], 2, false_sum)))
 
     def test_tampered_round_poly_rejected(self) -> None:
         rng = random.Random(19)

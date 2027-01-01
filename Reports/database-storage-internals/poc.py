@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Graduate Module 05: Database Storage Internals — LSM-Tree vs. B+Tree & MVCC Snapshot Isolation.
+"""Graduate Module 05: Database Storage Internals — LSM-Tree & MVCC Snapshot Isolation.
 
 Implements and benchmarks:
 1. LSM-Tree Engine (MemTable + Sorted Immutable SSTables + Per-SSTable Bloom Filter +
-   Leveled Compaction) vs. In-Place B+Tree-style Sorted Index measuring:
-   - Write Amplification & Write Throughput
-   - Point Read Latency (with vs. without Bloom filters)
+   full-merge Compaction) measuring:
+   - Write Amplification
+   - SSTable probes per lookup (with vs. without Bloom filters)
    - Space Amplification before vs. after compaction
 2. MVCC Snapshot Isolation Engine demonstrating:
    - Non-blocking consistent snapshot reads
@@ -148,6 +148,11 @@ class MvccStore:
         # key -> list of (commit_ts, value)
         self.versions: Dict[str, List[Tuple[int, int]]] = {k: [(0, v)] for k, v in initial.items()}
 
+    def _latest_ts(self, key: str) -> int:
+        """Commit time of the newest version, or 0 for a key that does not exist yet."""
+        versions = self.versions.get(key)
+        return versions[-1][0] if versions else 0
+
     def begin(self) -> MvccTx:
         tx = MvccTx(tx_id=self.ts, start_ts=self.ts)
         self.ts += 1
@@ -157,7 +162,7 @@ class MvccStore:
         tx.read_set.add(key)
         if key in tx.write_buf:
             return tx.write_buf[key]
-        for cts, val in reversed(self.versions[key]):
+        for cts, val in reversed(self.versions.get(key, [])):
             if cts <= tx.start_ts:
                 return val
         raise KeyError(key)
@@ -168,19 +173,17 @@ class MvccStore:
     def commit(self, tx: MvccTx, serializable: bool = False) -> Tuple[bool, str]:
         # First-Committer-Wins check on write_buf
         for k in tx.write_buf:
-            latest_ts = self.versions[k][-1][0]
-            if latest_ts > tx.start_ts:
+            if self._latest_ts(k) > tx.start_ts:
                 return False, f"ABORT_WW_CONFLICT({k})"
         # Serializable Snapshot Isolation (SSI) extra check on read_set
         if serializable:
             for k in tx.read_set:
-                latest_ts = self.versions[k][-1][0]
-                if latest_ts > tx.start_ts:
+                if self._latest_ts(k) > tx.start_ts:
                     return False, f"ABORT_SSI_WRITE_SKEW({k})"
         commit_ts = self.ts
         self.ts += 1
         for k, v in tx.write_buf.items():
-            self.versions[k].append((commit_ts, v))
+            self.versions.setdefault(k, []).append((commit_ts, v))
         return True, "COMMITTED"
 
 
@@ -193,13 +196,15 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     lsm = LsmEngine(memtable_limit=128)
     unique_keys = 500
     total_puts = 2500
+    live_keys: Set[str] = set()
     for i in range(total_puts):
         k = f"k_{rng.randrange(unique_keys):05d}"
+        live_keys.add(k)
         lsm.put(k, f"v_{i}")
     lsm.flush()
 
     entries_before_compact = lsm.total_stored_entries()
-    space_amp_before = round(entries_before_compact / unique_keys, 2)
+    space_amp_before = round(entries_before_compact / len(live_keys), 2)
 
     # Negative point lookups (key absent) with vs without Bloom filter
     absent_keys = [f"missing_{i:05d}" for i in range(500)]
@@ -208,7 +213,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     lsm.compact()
     entries_after_compact = lsm.total_stored_entries()
-    space_amp_after = round(entries_after_compact / unique_keys, 2)
+    space_amp_after = round(entries_after_compact / len(live_keys), 2)
     write_amp = round(lsm.disk_writes / lsm.logical_writes, 2)
 
     # MVCC Write-Skew test: two on-call doctors A=1, B=1, invariant A+B >= 1

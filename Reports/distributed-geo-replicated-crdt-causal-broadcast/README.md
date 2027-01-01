@@ -33,9 +33,11 @@ python3 -W error -m unittest discover -s Reports/distributed-geo-replicated-crdt
 
 ## 3. Benchmark Results & Visual Analysis
 
-Measured across 300 geo-distributed operations over 5 regions with WAN jitter and a temporary partition isolating `AP-South` (all 5 replicas converged to identical 16-element sets with 270 out-of-order messages safely reordered by the causal holdback queue):
+Simulated over 300 operations in 5 regions with WAN jitter and a temporary partition isolating `AP-South` (all 5 replicas converged to identical 16-element sets with 270 out-of-order messages safely reordered by the causal holdback queue).
 
-| Region | Strong Leader (US-East) Write RTT (ms) | Causal CRDT Local Write (ms) | Latency Speedup |
+The two latency columns are a model, not a measurement. The CRDT column is an assumed 0.8 ms local commit. The leader column is one forwarding round trip to `US-East` plus one majority round trip (84 ms) taken from the one-way delay matrix in `poc.py`:
+
+| Region | Strong Leader (US-East) Write RTT, modelled (ms) | Causal CRDT Local Write, assumed (ms) | Latency Speedup |
 | :--- | ---: | ---: | ---: |
 | `US-East` | 84.0 | **0.8** | **105x** |
 | `US-West` | 152.0 | **0.8** | **190x** |

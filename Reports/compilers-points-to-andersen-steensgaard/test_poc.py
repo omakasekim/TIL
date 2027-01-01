@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -54,6 +56,20 @@ class TestPointsToAnalysis(unittest.TestCase):
         for v in s_pts:
             if v.startswith("v"):
                 self.assertTrue(a_pts[v].issubset(s_pts[v]))
+
+    def test_operation_count_does_not_depend_on_string_hashing(self) -> None:
+        code = (
+            "import runpy, sys; m = runpy.run_path(sys.argv[1]); "
+            "print(m['solve_andersen'](m['generate_pointer_program'](120, seed=220))[1])"
+        )
+        counts = {
+            subprocess.run(
+                [sys.executable, "-c", code, str(Path(__file__).parent / "poc.py")],
+                env={**os.environ, "PYTHONHASHSEED": str(seed)}, capture_output=True, text=True, check=True,
+            ).stdout.strip()
+            for seed in range(4)
+        }
+        self.assertEqual(counts, {"2241"})
 
 
 if __name__ == "__main__":

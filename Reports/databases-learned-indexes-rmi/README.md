@@ -37,11 +37,11 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/databases-l
 
 | Key Distribution | Keys | B+Tree Index (B) | 2-Stage RMI (B) | Memory Reduction | B+Tree Avg Comps | RMI Avg Comps |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Uniform` | 8,192 | 8,320 | **1,300** | **6.40×** | 12.55 | **3.16** |
-| `Lognormal` | 8,192 | 8,320 | **1,300** | **6.40×** | 12.57 | **2.93** |
-| `Clustered` | 8,151 | 8,288 | **1,300** | **6.38×** | 12.52 | **3.90** |
+| `Uniform` | 8,192 | 4,224 | **1,300** | **3.25×** | 12.55 | **3.16** |
+| `Lognormal` | 8,192 | 4,224 | **1,300** | **3.25×** | 12.57 | **4.45** |
+| `Clustered` | 8,151 | 4,208 | **1,300** | **3.24×** | 12.52 | **3.90** |
 
-The 2-Stage RMI shrinks index metadata by **6.4×** (1.27 KiB vs. 8.13 KiB) while cutting average key comparisons by **3.2×–4.3×**. On clustered data with abrupt inter-cluster gaps, the leaf error bound widens slightly (3.90 vs. 2.93 comparisons), illustrating the core trade-off between CDF smoothness and model granularity.
+The 2-Stage RMI shrinks index metadata by **3.2×** (1.27 KiB vs. 4.13 KiB) while cutting average key comparisons by **2.8×–4.0×**. The long lognormal tail (4.45 comparisons) and the abrupt gaps between clusters (3.90) widen the leaf error bounds compared with uniform keys (3.16), illustrating the core trade-off between CDF smoothness and model granularity.
 
 ![RMI vs B+Tree Memory Footprint](charts/rmi_vs_btree_memory.svg)
 

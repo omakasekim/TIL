@@ -6,14 +6,14 @@ Implements:
    Programs: checks Non-Interference (low-equivalent inputs produce identical
    public outputs) and Cryptographic Constant-Time (PC-trace & memory-access
    trace are independent of secret key bits).
-2. Symbolic / Exhaustive Product-State Explorer comparing:
-   - Naive Self-Composition (sequential execution P_1; P_2 -> O(|S|^2) product states)
-   - Lockstep Product Program (synchronized execution P_1 || P_2 -> O(|S|) aligned states)
+2. Product size formulas for L = 2 * bits + 1 control locations:
+   - Naive Self-Composition (sequential execution P_1; P_2 -> L^2 location pairs)
+   - Lockstep Product Program (synchronized execution P_1 || P_2 -> L aligned locations)
 3. Concrete Security Case Studies:
    - Vulnerable square-and-multiply modular exponentiation (secret-dependent branch
      leaks Hamming weight and bit pattern -> FAILS constant-time hyperproperty).
-   - Constant-time Montgomery ladder / branchless conditional swap (PASSES both
-     non-interference and constant-time trace equivalence).
+   - Square-and-multiply-always with branchless selection (PASSES constant-time trace
+     equivalence; its output depends on the exponent, so non-interference does not hold).
    - Implicit information flow leak (secret branch assigns public variable -> FAILS
      non-interference).
 """
@@ -149,9 +149,8 @@ def verify_2safety_self_composition(
                     if witness is None:
                         witness = (secrets[i], secrets[j])
 
-    # State-space comparison for relational proof over n_bits loop iterations:
-    # Naive sequential self-composition P1; P2 explores (n_bits + 1)^2 control-location pairs.
-    # Lockstep product P1 || P2 synchronizes loop iterations -> (n_bits + 1) aligned locations (if CT).
+    # Product size formulas for a loop with L = 2 * n_bits + 1 control locations: L^2 pairs for
+    # P1; P2 and L aligned locations for P1 || P2, doubled when the two copies can diverge.
     naive_states = (2 * n_bits + 1) ** 2
     lockstep_states = (2 * n_bits + 1) if ct_ok else (2 * n_bits + 1) * 2
     return HyperCheckResult(

@@ -13,7 +13,7 @@ Implements from scratch using only Python's standard library:
      denominator l_i without ever materializing the L x L attention matrix).
    - Verifies exact numerical equivalence (max error < 1e-11) against monolithic
      full-sequence causal self-attention across P in {2, 4, 8}.
-3. Analytical + measured roofline model of compute-vs-communication overlap
+3. Analytical roofline model of compute-vs-communication overlap
    (NVLink/RDMA KV ring pass overlapped with blockwise QK^T / PV GEMM) and
    per-device activation memory reduction (1/P scaling).
 """
@@ -171,6 +171,11 @@ def model_overlap_latency_ms(
     return round(compute_ms, 4), round(comm_ms, 4), round(overlapped_ms, 4)
 
 
+def comm_hidden_pct(block_tokens: int, gpu_tflops: float = 300.0, link_gbps: float = 400.0) -> float:
+    """Share of the KV transfer that fits behind compute: 4*B^2*d/F over 4*B*d/W = B*W/F."""
+    return round(min(1.0, block_tokens * link_gbps / (gpu_tflops * 1000.0)) * 100.0, 1)
+
+
 def run_benchmarks() -> Dict[str, object]:
     rng = random.Random(2026)
     seq_len = 64
@@ -221,7 +226,7 @@ def run_benchmarks() -> Dict[str, object]:
                 "comm_ms": comm,
                 "no_overlap_ms": round(comp + comm, 4),
                 "overlapped_ms": ov,
-                "comm_hidden_pct": round(min(1.0, comp / max(comm, 1e-9)) * 100.0, 1),
+                "comm_hidden_pct": comm_hidden_pct(b),
             }
         )
 

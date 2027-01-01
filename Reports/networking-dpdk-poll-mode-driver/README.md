@@ -22,7 +22,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements a power-of-two lock-free SPSC ring buffer (`RteRing`) with burst enqueue/dequeue and a 3.0 GHz single-core forwarding cycle-budget simulator comparing Kernel IRQ/NAPI against DPDK PMD across offered loads (`1–20 Mpps`) and burst sizes (`B = 1..32`).
+- [`poc.py`](poc.py): Implements a power-of-two lock-free SPSC ring buffer (`RteRing`) with burst enqueue/dequeue and a 3.0 GHz single-core forwarding cycle-budget model comparing Kernel IRQ/NAPI against DPDK PMD across offered loads (`1–20 Mpps`) and burst sizes (`B = 1..32`).
 - [`test_poc.py`](test_poc.py): Verifies `RteRing` FIFO ordering and capacity bounds, and confirms DPDK PMD sustains 10 GbE line rate (`14.88 Mpps`, 0% drops) while Kernel IRQ drops `> 85%` of packets.
 
 ```bash
@@ -32,7 +32,9 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/networking-
 
 ---
 
-## 3. Benchmark Results & Visual Analysis
+## 3. Model Results & Visual Analysis
+
+These figures come from a cost model, not from a network card: the kernel path is assumed to cost 2,150 cycles per packet, and the DPDK path 65 cycles per packet plus 120 cycles per burst. Throughput is the clock rate divided by that cost.
 
 ### Single-Core Forwarding Throughput (3.0 GHz Core, 64B Packets)
 

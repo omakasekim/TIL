@@ -35,6 +35,14 @@ class TestFuzzingConcolic(unittest.TestCase):
         self.assertGreater(c_cov[-1], g_cov[-1])
         self.assertGreater(c_cov[-1], r_cov[-1])
 
+    def test_solver_handles_an_equality_on_y_or_z_alone(self) -> None:
+        y_is_42 = poc.PathConstraint(poc.LinearExpr(ay=1, c=-42), "==", True)
+        z_is_7 = poc.PathConstraint(poc.LinearExpr(az=2, c=-14), "==", True)
+        sol = poc.solve_path_constraints([y_is_42, z_is_7])
+        self.assertIsNotNone(sol)
+        assert sol is not None
+        self.assertEqual(sol[1:], (42, 7))
+
 
 if __name__ == "__main__":
     unittest.main()

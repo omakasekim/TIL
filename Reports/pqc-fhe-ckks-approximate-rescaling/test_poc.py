@@ -31,6 +31,24 @@ class TestCKKS(unittest.TestCase):
         self.assertEqual(d3["rescaled_log2_scale"], 20.0)
         self.assertLess(res["poly_x2_plus_x_max_err"], 1e-3)
 
+    def test_division_rounds_negative_values_to_nearest(self) -> None:
+        for x in range(-40, 41):
+            self.assertLessEqual(abs(poc.div_round(x, 8) * 8 - x), 4, x)
+        keys = poc.ckks_keygen()
+        delta = keys.scale
+        ct = poc.CKKSCiphertext(c0=[-3 * delta - 1] * keys.n, c1=[-1] * keys.n, level=2, scale=float(delta) ** 2)
+        out = poc.ckks_rescale(keys, ct)
+        q = keys.q_chain[1]
+        self.assertEqual([poc.center_mod(c, q) for c in out.c0], [-3] * keys.n)
+        self.assertEqual(out.c1, [0] * keys.n)
+
+    def test_addition_rejects_mismatched_scales(self) -> None:
+        keys = poc.ckks_keygen()
+        ct = poc.ckks_encrypt(keys, [0.5] * 8, random.Random(1))
+        other = poc.CKKSCiphertext(ct.c0, ct.c1, ct.level, ct.scale * 2)
+        with self.assertRaises(AssertionError):
+            poc.ckks_add(keys, ct, other)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ Implements:
    - Bland's anti-cycling pivot rule vs. Max-Violation pivot heuristic
    - Exact UNSAT conflict row extraction (Farkas-style certificate) when infeasible
 2. Benchmarks comparing pivot counts on feasible & infeasible random LRA systems
-   across variable/constraint counts (6..24 variables).
+   across variable/constraint counts (6..18 variables).
 """
 
 from __future__ import annotations
@@ -27,6 +27,10 @@ if str(ROOT) not in sys.path:
 from scripts.svg_charts import bar_chart, grouped_bar_chart
 
 
+class PivotLimitError(RuntimeError):
+    """The pivot budget ran out before the system was decided."""
+
+
 class LraSimplexSolver:
     """Exact rational Dutertre-de Moura Simplex solver for Linear Real Arithmetic."""
 
@@ -41,6 +45,8 @@ class LraSimplexSolver:
         self.basic: set[int] = set()
         self.non_basic: set[int] = set(range(n_orig_vars))
         self.pivots = 0
+        # Slack variables written over the original ones, kept for checking conflicts
+        self.definition: Dict[int, Dict[int, Fraction]] = {v: {v: Fraction(1)} for v in range(n_orig_vars)}
 
     def add_linear_constraint(
         self,
@@ -61,6 +67,7 @@ class LraSimplexSolver:
             else:
                 row[v] = row.get(v, Fraction(0)) + c
         row = {nb: c for nb, c in row.items() if c != 0}
+        self.definition[s] = self._expand(coeffs)
         self.tableau[s] = row
         self.basic.add(s)
         self.val[s] = sum((c * self.val[nb] for nb, c in row.items()), Fraction(0))
@@ -73,9 +80,9 @@ class LraSimplexSolver:
     def assert_lower(self, v: int, bound: Fraction) -> bool:
         if v in self.lower and bound <= self.lower[v]:
             return True
-        if v in self.upper and bound > self.upper[v]:
-            return False
         self.lower[v] = bound
+        if v in self.upper and bound > self.upper[v]:
+            return False  # check() reports the crossed bounds as the conflict
         if v in self.non_basic and self.val[v] < bound:
             self._update_non_basic(v, bound)
         return True
@@ -83,9 +90,9 @@ class LraSimplexSolver:
     def assert_upper(self, v: int, bound: Fraction) -> bool:
         if v in self.upper and bound >= self.upper[v]:
             return True
-        if v in self.lower and bound < self.lower[v]:
-            return False
         self.upper[v] = bound
+        if v in self.lower and bound < self.lower[v]:
+            return False  # check() reports the crossed bounds as the conflict
         if v in self.non_basic and self.val[v] > bound:
             self._update_non_basic(v, bound)
         return True
@@ -136,12 +143,15 @@ class LraSimplexSolver:
         self.non_basic.add(leave_b)
 
     def check(self, heuristic: str = "bland", max_pivots: int = 5000) -> Tuple[bool, Optional[int]]:
-        """Check satisfiability. Returns (is_sat, conflict_basic_var_or_None)."""
+        """Check satisfiability. Returns (is_sat, conflict_var_or_None).
+
+        Raises PivotLimitError when max_pivots is used up: that is not an UNSAT answer.
+        """
         for v in self.lower:
             if v in self.upper and self.lower[v] > self.upper[v]:
                 return False, v
 
-        while self.pivots < max_pivots:
+        while True:
             violated: List[Tuple[Fraction, int, str]] = []
             for b in sorted(self.basic):
                 if b in self.lower and self.val[b] < self.lower[b]:
@@ -176,10 +186,44 @@ class LraSimplexSolver:
             if chosen_nb is None:
                 return False, b_var
 
+            if self.pivots >= max_pivots:
+                raise PivotLimitError(f"undecided after {self.pivots} pivots")
             target = self.lower[b_var] if kind == "low" else self.upper[b_var]
             self._pivot_and_update(b_var, chosen_nb, target)
 
-        return False, None
+    def _expand(self, coeffs: Dict[int, Fraction]) -> Dict[int, Fraction]:
+        """Rewrite a linear form over the original variables."""
+        out: Dict[int, Fraction] = {}
+        for v, c in coeffs.items():
+            for orig, d in self.definition[v].items():
+                out[orig] = out.get(orig, Fraction(0)) + c * d
+        return {v: c for v, c in out.items() if c != 0}
+
+    def verify_conflict(self, v: int) -> bool:
+        """Check the Farkas certificate for the conflict variable returned by check().
+
+        Either the bounds of v cross, or v = sum(a_j * x_j) holds identically and the
+        bounds of the x_j keep that sum strictly outside the bounds of v.
+        """
+        if v in self.lower and v in self.upper and self.lower[v] > self.upper[v]:
+            return True
+        row = self.tableau.get(v)
+        if row is None or self._expand(row) != self.definition[v]:
+            return False
+
+        def extreme(largest: bool) -> Optional[Fraction]:
+            total = Fraction(0)
+            for nb, a in row.items():
+                bounds = self.upper if (a > 0) == largest else self.lower
+                if nb not in bounds:
+                    return None
+                total += a * bounds[nb]
+            return total
+
+        high, low = extreme(True), extreme(False)
+        return (v in self.lower and high is not None and high < self.lower[v]) or (
+            v in self.upper and low is not None and low > self.upper[v]
+        )
 
     def verify_model(self, constraints: List[Tuple[Dict[int, Fraction], Optional[Fraction], Optional[Fraction]]]) -> bool:
         for coeffs, lb, ub in constraints:
@@ -210,7 +254,7 @@ def _generate_lra_instance(
         else:
             constraints.append((coeffs, val - Fraction(rng.randint(0, 4)), None))
     if not satisfiable:
-        # Add an exact contradiction: sum(x_i) <= W - 1 and sum(x_i) >= W + 1 via two constraints
+        # Add an exact contradiction: sum(x_i) <= W - 2 and sum(x_i) >= W + 2 via two constraints
         all_c = {v: Fraction(1) for v in range(min(4, n_vars))}
         s_val = sum((witness[v] for v in all_c), Fraction(0))
         constraints.append((all_c, None, s_val - Fraction(2)))
@@ -254,7 +298,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
             for c, lb, ub in cons_unsat:
                 s_u.add_linear_constraint(c, lb, ub)
             ok_u, conflict = s_u.check("bland")
-            assert (not ok_u) and (conflict is not None)
+            assert (not ok_u) and (conflict is not None) and s_u.verify_conflict(conflict)
             u_tot += s_u.pivots
 
         avg_b = round(b_tot / trials, 2)

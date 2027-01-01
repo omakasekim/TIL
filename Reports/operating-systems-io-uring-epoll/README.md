@@ -23,8 +23,8 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Implements a power-of-two `IoUringRing` with wrap-around masking, SQ backpressure, kernel completion posting, and CQE reaping, alongside a cost model sweeping batch sizes $B \in \{1, 4, 16, 32, 64, 128\}$ over 4,096 4 KB I/O operations.
-- [`test_poc.py`](test_poc.py): Verifies SQ/CQ ring wrap-around, full-ring backpressure, and strict throughput ordering (`SQPOLL > io_uring > epoll > blocking`).
+- [`poc.py`](poc.py): Implements a power-of-two `IoUringRing` with wrap-around masking, SQ backpressure, kernel completion posting, CQ backpressure, and CQE reaping, alongside a cost model sweeping batch sizes $B \in \{1, 4, 16, 32, 64, 128\}$ over 4,096 4 KB I/O operations.
+- [`test_poc.py`](test_poc.py): Verifies SQ/CQ ring wrap-around, full-ring backpressure, completions that survive a full CQ, and strict throughput ordering (`SQPOLL > io_uring > epoll > blocking`).
 
 ```bash
 uv run --python 3.12 python -W error Reports/operating-systems-io-uring-epoll/poc.py
@@ -33,18 +33,20 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/operating-s
 
 ---
 
-## 3. Benchmark Results & Visual Analysis
+## 3. Model Results & Visual Analysis
+
+These figures come from the cost model in `simulate_io_model` (assumed: 0.65 µs per syscall, 2.40 µs per context switch, 0.04 µs per ring operation, 0.35 µs of device time per operation). They are not measurements of a Linux kernel.
 
 ### 3.1 Baseline Comparison (4,096 Ops, Batch Size $B = 32$)
 
-| I/O Architecture | Total Syscalls | Syscalls / Op | Throughput (KIOPS) | p99 Latency ($\mu$s) |
+| I/O Architecture | Total Syscalls | Syscalls / Op | Throughput (KIOPS) | p99 Completion Latency ($\mu$s) |
 | :--- | ---: | ---: | ---: | ---: |
-| Blocking Threads | 4,096 | 1.0000 | 294.1 | 3.400 |
-| `epoll` | 4,224 | 1.0312 | 908.8 | 1.100 |
-| `io_uring` (Batched) | 128 | 0.0312 | **2,220.7** | **0.450** |
-| **`io_uring` + SQPOLL** | **0** | **0.0000** | **2,317.2** | **0.432** |
+| Blocking Threads | 4,096 | 1.0000 | 294.1 | **3.40** |
+| `epoll` | 4,224 | 1.0312 | 908.8 | 35.21 |
+| `io_uring` (Batched) | 128 | 0.0312 | **2,220.7** | 14.41 |
+| **`io_uring` + SQPOLL** | **0** | **0.0000** | **2,317.2** | 13.81 |
 
-At $B = 32$, `io_uring` reduces syscall crossings by **33×** vs. `epoll` and increases throughput by **2.44×** (908.8 → 2,220.7 KIOPS).
+At $B = 32$, `io_uring` reduces syscall crossings by **33×** vs. `epoll` and increases throughput by **2.44×** (908.8 → 2,220.7 KIOPS). Batching has a price: the last operation of a batch waits for the whole batch, so p99 completion latency at $B = 32$ is higher than for one blocking call in this model. `io_uring` still cuts it by **2.44×** vs. `epoll`.
 
 ![I/O Throughput Comparison](charts/io_throughput_comparison.svg)
 

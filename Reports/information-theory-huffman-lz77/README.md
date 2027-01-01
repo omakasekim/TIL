@@ -29,6 +29,8 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 | Structured Logs | 4.477 | 4.500 | 0.912 | 1.78x | 8.77x |
 | Uniform Random | 7.908 | 7.939 | 9.000 | 1.01x | 0.89x |
 
+Huffman figures count the code bits only. A real file also needs the code table, which for 2,000 random bytes would take far more than the 1% shown as saved.
+
 ## Visualizations
 
 ![Bits per Symbol: Shannon Entropy vs. Huffman vs. LZ77](charts/entropy_huffman_lz77_bps.svg)

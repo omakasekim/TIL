@@ -201,43 +201,31 @@ def verify_ebpf_packet_program(
 
     Ops: ('AND', imm), ('OR', imm), ('ADD', imm), ('LSH', imm), ('RSH', imm), ('JLT_GUARD', imm)
     """
-    st = RegState(Tnum.unknown(64), 0, _mask_bits(64))
+    u64 = _mask_bits(64)
+    st = RegState(Tnum.unknown(64), 0, u64)
     for op, imm in ops:
+        imm &= u64  # eBPF sign-extends immediates: -4 stands for 2^64 - 4
+        if op in ("LSH", "RSH") and imm >= 64:
+            raise ValueError(f"Invalid shift: {imm}")
         if op == "AND":
-            if use_tnum:
-                tn = tnum_and(st.tnum, Tnum.const(imm))
-                st = RegState(tn, 0, min(st.umax, imm)).sync()
-            else:
-                st = RegState(Tnum.unknown(64), 0, min(st.umax, imm))
+            tn, lo, hi = tnum_and(st.tnum, Tnum.const(imm)), 0, min(st.umax, imm)
         elif op == "OR":
-            if use_tnum:
-                tn = tnum_or(st.tnum, Tnum.const(imm))
-                st = RegState(tn, max(st.umin, imm), st.umax | imm).sync()
-            else:
-                st = RegState(Tnum.unknown(64), max(st.umin, imm), _mask_bits(64))
+            tn = tnum_or(st.tnum, Tnum.const(imm))
+            # umax | imm is not a bound (3 <= 4, but 3 | 4 > 4 | 4): only the tnum gives one
+            lo, hi = max(st.umin, imm), tn.umax() if use_tnum else u64
         elif op == "ADD":
-            if use_tnum:
-                tn = tnum_add(st.tnum, Tnum.const(imm))
-                st = RegState(tn, (st.umin + imm) & _mask_bits(64), min(_mask_bits(64), st.umax + imm)).sync()
-            else:
-                st = RegState(Tnum.unknown(64), (st.umin + imm) & _mask_bits(64), min(_mask_bits(64), st.umax + imm))
+            tn, lo, hi = tnum_add(st.tnum, Tnum.const(imm)), st.umin + imm, st.umax + imm
         elif op == "LSH":
-            if use_tnum:
-                tn = tnum_lshift(st.tnum, imm)
-                st = RegState(tn, (st.umin << imm) & _mask_bits(64), min(_mask_bits(64), st.umax << imm)).sync()
-            else:
-                st = RegState(Tnum.unknown(64), (st.umin << imm) & _mask_bits(64), min(_mask_bits(64), st.umax << imm))
+            tn, lo, hi = tnum_lshift(st.tnum, imm), st.umin << imm, st.umax << imm
         elif op == "RSH":
-            if use_tnum:
-                tn = tnum_rshift(st.tnum, imm)
-                st = RegState(tn, st.umin >> imm, st.umax >> imm).sync()
-            else:
-                st = RegState(Tnum.unknown(64), st.umin >> imm, st.umax >> imm)
+            tn, lo, hi = tnum_rshift(st.tnum, imm), st.umin >> imm, st.umax >> imm
         elif op == "JLT_GUARD":
-            hi = min(st.umax, imm - 1)
-            st = RegState(st.tnum, st.umin, hi).sync() if use_tnum else RegState(Tnum.unknown(64), st.umin, hi)
+            tn, lo, hi = st.tnum, st.umin, min(st.umax, imm - 1)
         else:
             raise ValueError(f"Unknown op: {op}")
+        if hi > u64:
+            lo, hi = 0, u64  # part of the range may wrap past 2^64, so neither bound survives
+        st = RegState(tn, lo, hi).sync() if use_tnum else RegState(Tnum.unknown(64), lo, hi)
 
     safe = st.umax < packet_len
     return safe, st

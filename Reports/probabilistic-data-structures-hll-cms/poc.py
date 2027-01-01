@@ -150,7 +150,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="HyperLogLog Error vs. Precision p (25,000 Distinct Elements)",
-        subtitle="p=10 (1 KB) estimates 25K uniques within ~2-3% error vs. >1.5 MB for an exact hash set",
+        subtitle="One hash function, so one draw per p: p=8 happens to be worst; typical errors are the theoretical bars",
         categories=[f"p={p} ({1 << p}B)" for p in ps],
         series=[
             ("Measured Error (%)", hll_errs),
@@ -160,7 +160,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         out_path=out_dir / "hll_precision_error.svg",
     )
 
-    # 2. Count-Min Sketch: Standard vs. Conservative Update on Zipfian stream (15,000 events, 2,000 keys)
+    # 2. Count-Min Sketch: Standard vs. Conservative Update on Zipfian stream (12,000 events, 1,500 keys)
     rng = random.Random(42)
     vocab = [f"key_{i}" for i in range(1500)]
     weights = [1.0 / ((i + 1) ** 1.05) for i in range(len(vocab))]
@@ -184,7 +184,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Count-Min Sketch Overestimation Error: Standard vs. Conservative Update",
-        subtitle="12,000 Zipfian events in 256x4 sketch (4 KB): Conservative Update cuts noise floor by >3x",
+        subtitle=f"12,000 Zipfian events in 256x4 sketch (4 KB): tail error {std_tail_err} -> {cu_tail_err}, heavy hitters {std_top_err} -> {cu_top_err}",
         categories=["Top-20 Heavy Hitters", "Mid/Tail Keys (500–549)"],
         series=[
             ("Standard CMS Mean Error", [std_top_err, std_tail_err]),

@@ -35,7 +35,7 @@ python3 -W error -m unittest discover -s Reports/algorithms-streaming-reservoir-
 | Algorithm | Compact Budget Error | Generous Budget Error | Error Direction |
 | :--- | ---: | ---: | :--- |
 | Misra-Gries (`k = 64` / `256`) | 14.54% | 2.26% | Underestimate (`≤ N/k`) |
-| **Count-Min Sketch (`128×4` / `512×4`)** | **3.45%** | **0.51%** | Overestimate (Hash Collisions) |
+| **Count-Min Sketch (`128×4` / `512×4`)** | **2.02%** | **0.25%** | Overestimate (Hash Collisions) |
 
 ![Streaming Heavy Hitter Error](charts/streaming_heavy_hitter_error.svg)
 
@@ -47,5 +47,7 @@ python3 -W error -m unittest discover -s Reports/algorithms-streaming-reservoir-
 | Count-Min Sketch (`512×4`) | 8.00 | **17.6x** |
 | Misra-Gries (`k = 256`) | 6.00 | **23.4x** |
 | **Reservoir Sampler (`k = 500`)** | **3.91** | **35.9x** |
+
+Sizes are worked out from an assumed cost per entry (64 B per dict entry, 4 B per sketch cell, 24 B per Misra-Gries counter, 8 B per sample), not measured.
 
 ![Streaming Memory Footprint](charts/streaming_memory_footprint.svg)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -45,6 +46,61 @@ class TestEGraphsEqSat(unittest.TestCase):
         eg.union(a, b)
         eg.rebuild()
         self.assertEqual(eg.find(fa), eg.find(fb))
+
+    def test_benchmarks_saturate_with_canonical_nodes(self) -> None:
+        x, two = poc.Expr("x"), poc.Expr("2")
+        doubled = poc.Expr("mul", (x, two))
+        for expr in (poc.Expr("div", (doubled, two)), poc.Expr("div", (poc.Expr("mul", (doubled, two)), two))):
+            eg = poc.EGraph()
+            eg.add_expr(expr)
+            # Fewer than 10 iterations means a fixpoint, not an exhausted budget
+            self.assertLess(eg.saturate(poc.standard_superopt_rules(), max_iters=10), 10)
+            nodes = [n for members in eg.classes.values() for n in members]
+            self.assertEqual(len(nodes), len({eg.canonicalize(n) for n in nodes}))
+
+    def test_rounding_division_is_not_reassociated(self) -> None:
+        # (x * y) / z and x * (y / z) differ for x = 3, y = 1, z = 2 (1 and 0).
+        x, y, z = poc.Expr("x"), poc.Expr("y"), poc.Expr("z")
+        expr = poc.Expr(
+            "sub",
+            (poc.Expr("div", (poc.Expr("mul", (x, y)), z)), poc.Expr("mul", (x, poc.Expr("div", (y, z))))),
+        )
+        eg = poc.EGraph()
+        root = eg.add_expr(expr)
+        eg.saturate(poc.standard_superopt_rules(), max_iters=6, max_nodes=300)
+        self.assertNotEqual(eg.extract(root)[0], poc.Expr("0"))
+
+    def test_extracted_expressions_compute_the_same_values(self) -> None:
+        def value(e: poc.Expr, env: dict[str, int]) -> int:
+            if not e.args:
+                return env[e.op] if e.op in env else int(e.op)
+            a, b = (value(arg, env) for arg in e.args)
+            if e.op == "div":
+                quotient = abs(a) // abs(b)
+                return quotient if (a < 0) == (b < 0) else -quotient
+            return {"add": a + b, "sub": a - b, "mul": a * b, "shl": a << max(b, 0)}[e.op]
+
+        rng = random.Random(8)
+
+        def build(depth: int) -> poc.Expr:
+            if depth == 0 or rng.random() < 0.2:
+                return poc.Expr(rng.choice(["x", "y", "1", "2"]))
+            return poc.Expr(rng.choice(["mul", "div", "div", "add"]), (build(depth - 1), build(depth - 1)))
+
+        for _ in range(250):
+            expr = build(3)
+            eg = poc.EGraph()
+            root = eg.add_expr(expr)
+            eg.saturate(poc.standard_superopt_rules(), max_iters=5, max_nodes=120)
+            best, _ = eg.extract(root)
+            for x in range(-5, 6):
+                for y in range(-5, 6):
+                    env = {"x": x, "y": y}
+                    try:
+                        expected = value(expr, env)
+                    except ZeroDivisionError:
+                        continue
+                    self.assertEqual(value(best, env), expected, (str(expr), str(best), env))
 
 
 if __name__ == "__main__":

@@ -272,9 +272,10 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         chr_ratios.append(rc)
         tsp_table[f"n_{n}"] = {"opt_len": round(opt, 2), "mst_2approx_ratio": rm, "christofides_ratio": rc}
 
+    chr_wins = sum(c < m for c, m in zip(chr_ratios, mst_ratios))
     grouped_bar_chart(
         title="Metric TSP Empirical Approximation Ratio vs. Exact Held-Karp OPT",
-        subtitle="Christofides (<= 1.5x bound) consistently outperforms MST Double-Tree (<= 2.0x bound)",
+        subtitle=f"Christofides (<= 1.5x bound) beats MST Double-Tree (<= 2.0x bound) on {chr_wins} of {len(tsp_sizes)} instances",
         categories=[f"n={n} Cities" for n in tsp_sizes],
         series=[
             ("MST 2-Approx", mst_ratios),

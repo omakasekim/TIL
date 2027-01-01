@@ -31,6 +31,22 @@ class TestYaoGarbledCircuits(unittest.TestCase):
             self.assertEqual(res, 1 if a > b else 0)
             self.assertLess(freexor_ct, classic_ct)
 
+    def test_decoding_information_does_not_reveal_delta(self) -> None:
+        circuit = poc.build_greater_than_circuit(4)
+        labels, tables, decode = poc.garble_circuit(circuit, random.Random(5))
+        self.assertIn(decode, (0, 1))
+        for a in range(16):
+            for b in range(16):
+                active = {w: labels[w][(a >> i) & 1] for i, w in enumerate(circuit.alice_wires)}
+                active.update({w: labels[w][(b >> i) & 1] for i, w in enumerate(circuit.bob_wires)})
+                active[circuit.const_one_wire] = labels[circuit.const_one_wire][1]
+                self.assertEqual(poc.evaluate_garbled_circuit(circuit, active, tables, decode), int(a > b))
+
+    def test_communication_counts_every_message(self) -> None:
+        # 4 + 1 labels, 16 table rows, 4 OTs of (2 ciphertexts + 2 elements of 5 bytes), 1 decode byte
+        self.assertEqual(poc.communication_bytes(4, 16), 5 * 16 + 16 * 16 + 4 * (2 * 16 + 2 * 5) + 1)
+        self.assertEqual(poc.run_benchmark_and_charts()["benchmarks"]["4-bit"]["freexor_comm_bytes"], 505)
+
 
 if __name__ == "__main__":
     unittest.main()

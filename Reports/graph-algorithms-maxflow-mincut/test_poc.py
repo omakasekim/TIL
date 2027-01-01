@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import random
 import sys
 import unittest
 from pathlib import Path
@@ -43,6 +44,36 @@ class TestMaxFlowMinCut(unittest.TestCase):
         self.assertEqual(f1, f2)
         self.assertEqual(f2, cut)
         self.assertLess(b2, b1)
+
+    def test_dinic_handles_long_paths(self) -> None:
+        n = 3000
+        net = poc.FlowNetwork(n)
+        for i in range(n - 1):
+            net.add_edge(i, i + 1, 5 + i % 3)
+        self.assertEqual(net.dinic(0, n - 1)[0], 5)
+
+    def test_same_source_and_sink_is_refused(self) -> None:
+        net = poc.FlowNetwork(2)
+        net.add_edge(0, 1, 1)
+        for solver in (net.edmonds_karp, net.dinic):
+            with self.assertRaises(ValueError):
+                solver(0, 0)
+
+    def test_solvers_match_brute_force_min_cut(self) -> None:
+        for seed in range(150):
+            rng = random.Random(seed)
+            n = rng.randint(2, 6)
+            net = poc.FlowNetwork(n)
+            for _ in range(rng.randint(0, 14)):
+                net.add_edge(rng.randrange(n), rng.randrange(n), rng.randint(0, 9))
+            best = min(
+                sum(c for u, v, c in net.edges if side >> u & 1 and not side >> v & 1)
+                for side in range(1 << n)
+                if side & 1 and not side >> (n - 1) & 1
+            )
+            self.assertEqual(net.edmonds_karp(0, n - 1)[0], best)
+            flow, _, residual = net.dinic(0, n - 1)
+            self.assertEqual((flow, net.extract_min_cut(0, residual)[1]), (best, best))
 
 
 if __name__ == "__main__":

@@ -53,11 +53,12 @@ class WasmSFIVM:
         self.mem_size = mem_size
         self.mask = mem_size - 1
         self.mode = mode
-        self.memory = bytearray(mem_size)
+        # Bitmask mode can start an access at the last byte, so 3 spare bytes follow the heap
+        self.memory = bytearray(mem_size + (3 if mode == "bitmask" else 0))
         self.stack: List[int] = []
         self.stats = VMStats()
 
-    def _resolve_addr(self, base: int, offset: int, width: int = 4) -> int:
+    def resolve_addr(self, base: int, offset: int, width: int = 4) -> int:
         self.stats.memory_ops += 1
         eff = (base & 0xFFFFFFFF) + offset
         if self.mode == "bounds_check":
@@ -70,7 +71,7 @@ class WasmSFIVM:
         if self.mode == "bitmask":
             # 1 extra branchless AND instruction; wraps safely inside sandbox
             self.stats.sfi_extra_instructions += 1
-            return eff & (self.mem_size - width)
+            return eff & self.mask
         # guard_page: 0 explicit instructions; hardware MMU traps on guard region
         if eff < 0 or eff + width > self.mem_size:
             self.stats.traps_caught += 1
@@ -88,11 +89,11 @@ class WasmSFIVM:
             elif op == "STORE32":
                 val = self.stack.pop()
                 base = self.stack.pop()
-                addr = self._resolve_addr(base, arg, width=4)
+                addr = self.resolve_addr(base, arg, width=4)
                 self.memory[addr : addr + 4] = val.to_bytes(4, "little")
             elif op == "LOAD32":
                 base = self.stack.pop()
-                addr = self._resolve_addr(base, arg, width=4)
+                addr = self.resolve_addr(base, arg, width=4)
                 val = int.from_bytes(self.memory[addr : addr + 4], "little")
                 self.stack.append(val)
             else:
@@ -126,10 +127,9 @@ def test_attack_containment() -> Dict[str, int]:
         contained = 0
         for bad_addr in probes:
             try:
-                vm.execute([("CONST", bad_addr), ("LOAD32", 0)])
-                # Bitmask mode confines access inside [0, 65532] without host escape
-                if mode == "bitmask":
-                    contained += 1
+                addr = vm.resolve_addr(bad_addr, 0, width=4)
+                # No trap: contained only if all 4 bytes lie in the sandbox's own memory
+                contained += 0 <= addr and addr + 4 <= len(vm.memory)
             except SandboxTrap:
                 contained += 1
         results[mode] = contained

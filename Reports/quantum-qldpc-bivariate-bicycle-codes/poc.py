@@ -14,8 +14,8 @@ Implements:
      - [[90, 8, 10]]   (l=15, m=3)
      - [[108, 8, 10]]  (l=9, m=6)
      - [[144, 12, 12]] (l=12, m=6, "Gross Code")
-3. Physical-qubit overhead comparison against rotated Surface Codes (k * d^2
-   physical qubits for k logical qubits at distance d) and iterative syndrome
+3. Physical-qubit overhead comparison against rotated Surface Codes
+   (k * (2 * d^2 - 1) data + ancilla qubits for k logical qubits at distance d) and iterative syndrome
    bit-flip decoding simulation across physical error rates p.
 """
 
@@ -71,6 +71,11 @@ def _transpose_bitmat(rows: List[int], ncols: int) -> List[int]:
 
 def gf2_rank(rows: List[int]) -> int:
     """Exact rank over GF(2) via bit-packed Gaussian elimination."""
+    return len(gf2_basis(rows))
+
+
+def gf2_basis(rows: List[int]) -> Dict[int, int]:
+    """Row-echelon basis over GF(2), keyed by pivot bit."""
     basis: Dict[int, int] = {}
     for row in rows:
         v = row
@@ -81,7 +86,17 @@ def gf2_rank(rows: List[int]) -> int:
             else:
                 basis[piv] = v
                 break
-    return len(basis)
+    return basis
+
+
+def gf2_in_span(basis: Dict[int, int], vec: int) -> bool:
+    """True when vec is a GF(2) combination of the basis rows."""
+    while vec:
+        piv = vec.bit_length() - 1
+        if piv not in basis:
+            return False
+        vec ^= basis[piv]
+    return True
 
 
 @dataclass
@@ -175,7 +190,12 @@ class BivariateBicycleCode:
 
 
 def simulate_decoding_error_rate(code: BivariateBicycleCode, phys_p: float, trials: int = 400, seed: int = 42) -> float:
-    """Estimate residual frame error rate under i.i.d. X-error rate phys_p."""
+    """Estimate frame error rate under i.i.d. X-error rate phys_p.
+
+    A residual that is a product of X-stabilizers (row space of H_X) acts trivially on
+    the code space, so it is a success. Any other residual is a frame error.
+    """
+    stabilizers = gf2_basis(code.hx_rows)
     rng = random.Random(seed)
     failures = 0
     for _ in range(trials):
@@ -184,7 +204,7 @@ def simulate_decoding_error_rate(code: BivariateBicycleCode, phys_p: float, tria
             if rng.random() < phys_p:
                 err_mask |= 1 << q
         cleared, residual = code.decode_bitflip_z_checks(err_mask)
-        if not cleared or residual != 0:
+        if not cleared or not gf2_in_span(stabilizers, residual):
             failures += 1
     return round(failures / trials, 4)
 

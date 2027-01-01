@@ -7,10 +7,10 @@ d multilinear polynomials over a prime field F_P:
 
 Features:
 - Bookkeeping table representation of multilinear extensions (MLEs) over {0,1}^v
-- Linear-time O(d * 2^v) prover computing degree-d univariate round polynomials g_i(X)
+- O(d^2 * 2^v) prover, linear in the hypercube size, computing degree-d univariate round polynomials g_i(X)
   via evaluations at X = 0, 1, ..., d and Lagrange interpolation
 - O(d * v) verifier checking g_i(0) + g_i(1) == C_{i-1} and final oracle evaluation
-- Non-interactive Fiat-Shamir transcript binding
+- Non-interactive Fiat-Shamir transcript that binds the polynomials and the claimed sum
 """
 
 from __future__ import annotations
@@ -100,6 +100,20 @@ def _fs_challenge(transcript: bytes, poly: Sequence[int]) -> Tuple[int, bytes]:
     return r, digest
 
 
+def _start_transcript(tables: Sequence[Sequence[int]], num_vars: int, claimed: int) -> bytes:
+    """Hash the whole statement.
+
+    If the polynomials were left out, a prover could pick the round polynomials for a false
+    sum first and then choose polynomials that fit the final evaluation.
+    """
+    h = hashlib.sha256(f"sumcheck-v{num_vars}-d{len(tables)}-{claimed}".encode())
+    for tbl in tables:
+        h.update(b"#")
+        for v in tbl:
+            h.update((v % P).to_bytes(4, "big"))
+    return h.digest()
+
+
 def sumcheck_prove(
     polys: Sequence[Sequence[int]],
     num_vars: int,
@@ -123,7 +137,7 @@ def sumcheck_prove(
     if tamper_sum is not None:
         claimed = tamper_sum % P
 
-    transcript = hashlib.sha256(f"sumcheck-v{num_vars}-d{d}-{claimed}".encode()).digest()
+    transcript = _start_transcript(tables, num_vars, claimed)
     round_polys: List[List[int]] = []
     challenges: List[int] = []
     prover_ops = 0
@@ -181,7 +195,7 @@ def sumcheck_verify(
     if len(proof.round_polys) != num_vars:
         return False, 0
 
-    transcript = hashlib.sha256(f"sumcheck-v{num_vars}-d{d}-{proof.claimed_sum}".encode()).digest()
+    transcript = _start_transcript(polys, num_vars, proof.claimed_sum)
     expected = proof.claimed_sum % P
     v_ops = 0
     challenges: List[int] = []

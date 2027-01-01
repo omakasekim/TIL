@@ -8,7 +8,7 @@ Probabilistic Model Checking verifies quantitative specifications expressed in *
 
 - **Exact Unbounded Reachability $P_s(\Diamond T)$:** Partitions states into $S_{\text{yes}} = T$, $S_{\text{no}}$ (cannot reach $T$ via reverse BFS), and $S_?$, then solves the exact linear system $(I - P_?) x = b$ via Gaussian elimination (or iteratively via Jacobi / Gauss-Seidel Value Iteration).
 - **Step-Bounded Reachability $P_s(\Diamond^{\le k} T)$:** Computes exact $k$-step matrix-vector recurrence $x^{(k)} = P \cdot x^{(k-1)}$ with $x^{(k)}[t] = 1$ for $t \in T$.
-- **Expected Cumulative Reward $E_s[\Diamond A]$:** Solves $(I - P_?) r = c$ to compute exact expected steps/transmissions before absorption.
+- **Expected Cumulative Reward $E_s[\Diamond A]$:** Solves $(I - P_?) r = c$ to compute exact expected steps/transmissions before absorption. States that can miss $A$ with positive probability get the value $\infty$, as PCTL defines it.
 
 ```mermaid
 flowchart LR

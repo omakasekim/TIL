@@ -26,19 +26,8 @@ if str(ROOT) not in sys.path:
 
 from scripts.svg_charts import bar_chart, line_chart
 
-# Safe prime Q = 2*P + 1 so subgroup of quadratic residues has prime order P.
-# P = 1000000007 is not a Sophie Germain prime, so we pick a real Sophie Germain prime:
-# P = 2_147_483_563? Let's use P = 1_073_741_789? Better: verified Sophie Germain prime
-# P = 1000000007? No, check: P = 1_000_000_511? Let's use exact known Sophie Germain prime:
-# P = 2_000_003 (2*P + 1 = 4_000_007 -> check? Wait: 2*11+1=23, 2*29+1=59).
-# Exact verified Sophie Germain prime: P = 2_147_483_647? No, 2*P+1 = 4294967295 (div by 5).
-# Known Sophie Germain prime > 2^30: P = 1_073_741_909? Let's use P = 100_000_007? No.
-# We can verify primality or use a well-known Schnorr group Q = k*P + 1!
-# P = 1000000007 (prime), k = 2 -> 2000000015 (no), k = 4 -> 4000000029 (div by 3),
-# k = 6 -> 6000000043 (prime? 6000000043 % 3 = 1, let's use P = 65537, Q = 12*65537 + 1 = 786445 no).
-# Even cleaner: P = 104729 (prime), Q = 2*P + 1? No, P = 1000033?
-# Let's use Schnorr group derived deterministically at startup with Miller-Rabin,
-# or use verified P = 1000000007 and find smallest prime Q = k*P + 1 once!
+# Field and commitment group: P is prime, and the commitments live in the order-P subgroup of
+# Z_Q*, where Q = k * P + 1 is the smallest such prime (k = 44, Q = 44000000309).
 
 P = 1_000_000_007  # Prime field F_P
 
@@ -294,7 +283,7 @@ def build_cubic_step_r1cs(rounds: int = 4) -> R1CS:
         t1_j = (s_j + c_j)^2
         t2_j = t1_j * (s_j + c_j)   [= (s_j + c_j)^3]
         s_{j+1} = t2_j + s_j        (last round equals x_out)
-    Each round uses 2 multiplication constraints (2*rounds total).
+    Each round uses 3 constraints (3*rounds total).
     Private witness W has 3*rounds - 1 variables: (t1_j, t2_j, s_{j+1} for j < rounds-1).
     """
     num_io = 2
@@ -320,13 +309,12 @@ def build_cubic_step_r1cs(rounds: int = 4) -> R1CS:
         B.append([(s_idx, 1), (0, c_j)])
         C.append([(t1_idx, 1)])
 
-        # Constraint 2: t1_j * (s_j + c_j * u) = s_{j+1} - s_j  (wait: t2_j = t1_j*(s_j+c_j), s_next = t2_j + s_j)
-        # We can enforce t1_j * (s_j + c_j * u) = t2_j AND (t2_j + s_j) * u = s_next
-        # That's 3 constraints per round (cleanly uses t2_idx!).
+        # Constraint 2: t1_j * (s_j + c_j * u) = t2_j
         A.append([(t1_idx, 1)])
         B.append([(s_idx, 1), (0, c_j)])
         C.append([(t2_idx, 1)])
 
+        # Constraint 3: (t2_j + s_j) * u = s_{j+1}
         A.append([(t2_idx, 1), (s_idx, 1)])
         B.append([(0, 1)])
         C.append([(s_next_idx, 1)])
@@ -375,6 +363,15 @@ def generate_step_instance(
     return inst, wit, x_out
 
 
+def check_step_instance(ck: PedersenCommitment, prev_state: int, inst: RelaxedR1CSInstance) -> bool:
+    """Accept a step only if it is fresh (u = 1, E = 0) and starts from the previous output.
+
+    Folding keeps instances satisfiable but does not link them: without this check a chain
+    with skipped or reordered steps would fold just as well.
+    """
+    return inst.u == 1 and inst.comm_E == ck.commit([]) and inst.X[0] == prev_state
+
+
 def run_ivc_chain(steps: int, rounds_per_step: int = 4, seed_input: int = 42) -> Dict[str, object]:
     """Run an N-step Nova IVC chain, folding every step into a single running Relaxed R1CS."""
     r1cs = build_cubic_step_r1cs(rounds=rounds_per_step)
@@ -382,13 +379,19 @@ def run_ivc_chain(steps: int, rounds_per_step: int = 4, seed_input: int = 42) ->
 
     t0 = time.perf_counter()
     acc_inst, acc_wit, state = generate_step_instance(r1cs, ck, seed_input, rounds=rounds_per_step)
+    if not check_step_instance(ck, seed_input % P, acc_inst):
+        raise ValueError("First step does not start from the input state")
     verifier_inst = acc_inst
+    verifier_state = acc_inst.X[1]
 
     folding_times_ms: List[float] = []
     for _ in range(1, steps):
         step_inst, step_wit, state = generate_step_instance(r1cs, ck, state, rounds=rounds_per_step)
         tf0 = time.perf_counter()
         acc_inst, acc_wit, comm_T, _ = fold_prover(r1cs, ck, acc_inst, acc_wit, step_inst, step_wit)
+        if not check_step_instance(ck, verifier_state, step_inst):
+            raise ValueError("Step does not continue the chain")
+        verifier_state = step_inst.X[1]
         verifier_inst = fold_verifier(ck, verifier_inst, step_inst, comm_T)
         folding_times_ms.append((time.perf_counter() - tf0) * 1000.0)
         assert verifier_inst == acc_inst, "Verifier folded instance diverged from prover!"

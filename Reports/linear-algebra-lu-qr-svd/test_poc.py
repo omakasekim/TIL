@@ -36,6 +36,15 @@ class TestLinearAlgebra(unittest.TestCase):
         self.assertLess(poc.frob_norm(poc.mat_sub(a, rec)), 1e-10)
         self.assertEqual(s, sorted(s, reverse=True))
 
+    def test_singularity_check_does_not_depend_on_scale(self) -> None:
+        for scale in (1e-16, 1.0, 1e6):
+            singular = [[v * scale for v in row] for row in ([0.1, 0.2, 0.3], [0.4, 0.5, 0.6], [0.7, 0.8, 0.9])]
+            with self.assertRaises(ValueError):
+                poc.lu_solve(singular, [1.0, 2.0, 4.0])
+            x = poc.lu_solve([[2.0 * scale, 0.0], [0.0, 4.0 * scale]], [2.0 * scale, 2.0 * scale])
+            self.assertAlmostEqual(x[0], 1.0)
+            self.assertAlmostEqual(x[1], 0.5)
+
 
 if __name__ == "__main__":
     unittest.main()

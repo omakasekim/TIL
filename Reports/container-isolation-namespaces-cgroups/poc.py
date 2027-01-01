@@ -36,16 +36,26 @@ class CgroupV2:
     memory_max_mb: int = 512
     memory_used_mb: int = 0
     cpu_used_ms: int = 0
+    period_used_ms: int = 0
+    period_throttled: bool = False
     throttled_periods: int = 0
     oom_kills: int = 0
 
+    def start_period(self) -> None:
+        """Begin a new period: the whole quota is available again."""
+        self.period_used_ms = 0
+        self.period_throttled = False
+
     def try_consume_cpu(self, demand_ms: int) -> Tuple[int, bool]:
         """Grant up to remaining quota in current 100ms period; throttle excess."""
-        granted = min(demand_ms, self.cpu_quota_ms)
-        throttled = demand_ms > self.cpu_quota_ms
+        remaining = self.cpu_quota_ms - self.period_used_ms
+        granted = min(demand_ms, remaining)
+        throttled = demand_ms > remaining
         self.cpu_used_ms += granted
-        if throttled:
+        self.period_used_ms += granted
+        if throttled and not self.period_throttled:
             self.throttled_periods += 1
+            self.period_throttled = True
         return granted, throttled
 
     def allocate_memory(self, mb: int) -> str:
@@ -120,10 +130,12 @@ def simulate_noisy_neighbor(cgroups_enabled: bool, periods: int = 20) -> Dict[st
 
     for _ in range(periods):
         if cgroups_enabled:
+            batch_cg.start_period()
+            web_cg.start_period()
             b_grant, _ = batch_cg.try_consume_cpu(batch_demand)
             w_grant, _ = web_cg.try_consume_cpu(min(web_demand, host_capacity_ms - b_grant))
         else:
-            # Without cgroups, batch steals proportional share -> web starved below 45ms SLA
+            # Model of a host where batch has more runnable threads: CPU is split by demand
             total_demand = web_demand + batch_demand
             w_grant = int(round(host_capacity_ms * (web_demand / total_demand)))
             b_grant = host_capacity_ms - w_grant

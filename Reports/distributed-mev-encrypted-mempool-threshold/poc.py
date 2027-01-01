@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""MEV-Resistant Threshold-Encrypted Mempool (Shamir DKG + Blind Ordering).
+"""MEV-Resistant Threshold-Encrypted Mempool (Shamir Sharing + Blind Ordering).
 
 Implements:
 1. Finite-field Shamir (t, n) threshold secret sharing over prime P = 2^61 - 1
    with exact Lagrange interpolation at x = 0 and hash-based share commitment
-   verification to detect Byzantine decryption shares.
+   verification to detect Byzantine decryption shares. A trusted dealer makes the
+   epoch key; no distributed key generation is run.
 2. Epoch threshold encryption of user swap transactions (XOR keystream derived
    via SHA-256(epoch_key || tx_nonce)) so block proposers order ciphertexts
    blindly without seeing trade direction or slippage limits.
 3. Constant-Product AMM (x * y = k) simulator comparing:
    - Plaintext Mempool: adversarial builder inserts front-run + back-run sandwich
      around every victim swap, extracting Maximal Extractable Value (MEV).
-   - Threshold-Encrypted Mempool: transactions are ordered before the committee
-     releases t partial decryption shares, driving sandwich MEV to 0.
+   - Threshold-Encrypted Mempool: the same builder gets only ciphertexts and must
+     fix the order before the committee releases t shares, so it has no trade to
+     size a sandwich against.
 4. Benchmarks MEV extracted vs. slippage tolerance and threshold decryption
    latency across committee sizes (t, n).
 """
@@ -26,7 +28,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -88,7 +90,8 @@ class ThresholdCommittee:
         return actual == expected
 
     def reconstruct_epoch_key(self, submitted_shares: List[Tuple[int, int]]) -> int:
-        valid = [(x, y) for (x, y) in submitted_shares if self.verify_share(x, y)]
+        # Keyed by x: a validator that sends its share twice counts once towards t
+        valid = list({x: (x, y) for (x, y) in submitted_shares if self.verify_share(x, y)}.values())
         if len(valid) < self.t:
             raise ValueError(f"Insufficient valid shares: {len(valid)} < {self.t}")
         return lagrange_reconstruct_zero(valid[: self.t])
@@ -137,6 +140,15 @@ class ConstantProductAMM:
         return dy_out
 
 
+def read_pending_swap(pending: bytes) -> Optional[Dict[str, float]]:
+    """Return the swap a block builder can read in the mempool, or None if it is opaque."""
+    try:
+        tx = json.loads(pending.decode())
+    except ValueError:
+        return None
+    return tx if isinstance(tx, dict) and "dy" in tx else None
+
+
 def simulate_block_mev(slippage_bps: int, encrypted: bool, num_swaps: int = 20) -> Dict[str, float]:
     """Simulate a block of victim swaps under plaintext vs. threshold-encrypted mempool."""
     rng = random.Random(42)
@@ -147,39 +159,40 @@ def simulate_block_mev(slippage_bps: int, encrypted: bool, num_swaps: int = 20) 
     total_mev_usdc = 0.0
     total_victim_loss_usdc = 0.0
 
+    mempool = [json.dumps({"dy": dy, "slip_bps": slippage_bps}).encode() for dy in victim_orders]
     if encrypted:
-        # Users encrypt swaps; proposer commits blind ordering before key reconstruction
-        ciphertexts = [
-            encrypt_tx(json.dumps({"dy": dy, "slip_bps": slippage_bps}).encode(), committee.epoch_secret, i)
-            for i, dy in enumerate(victim_orders)
-        ]
-        # After block finalization, t validators reveal shares and decrypt
-        reconstructed_key = committee.reconstruct_epoch_key(committee.shares[: committee.t])
-        for i, ct in enumerate(ciphertexts):
-            tx = json.loads(decrypt_tx(ct, reconstructed_key, i).decode())
-            amm.swap_y_for_x(tx["dy"])
-    else:
-        # Plaintext mempool: builder sees each victim swap and inserts optimal sandwich
-        slip_frac = slippage_bps / 10_000.0
-        for dy_victim in victim_orders:
-            # Front-run sized to push victim right up to their slippage tolerance
-            front_dy = min(amm.reserve_y * slip_frac * 0.45, dy_victim * 1.5)
-            baseline_amm = ConstantProductAMM(amm.reserve_x, amm.reserve_y)
-            fair_dx = baseline_amm.swap_y_for_x(dy_victim)
-            spot_price = amm.reserve_y / amm.reserve_x
+        mempool = [encrypt_tx(tx, committee.epoch_secret, i) for i, tx in enumerate(mempool)]
 
-            # 1. Attacker front-run
-            atk_dx = amm.swap_y_for_x(front_dy)
-            # 2. Victim swap executes at worse price
-            victim_dx = amm.swap_y_for_x(dy_victim)
-            # 3. Attacker back-run sells exact atk_dx back for profit
-            back_dy = amm.swap_x_for_y(atk_dx)
+    # The builder fixes the block here, from what it can read. It is the same builder in both modes.
+    visible = [read_pending_swap(pending) for pending in mempool]
 
-            profit = max(0.0, back_dy - front_dy)
-            victim_loss = max(0.0, (fair_dx - victim_dx) * spot_price)
-            total_mev_usdc += profit
-            total_victim_loss_usdc += victim_loss
+    # Only after the order is final do t validators release their shares
+    if encrypted:
+        key = committee.reconstruct_epoch_key(committee.shares[: committee.t])
+        mempool = [decrypt_tx(ct, key, i) for i, ct in enumerate(mempool)]
 
+    for seen, pending in zip(visible, mempool):
+        dy_victim = json.loads(pending.decode())["dy"]
+        if seen is None:
+            # Nothing to size a sandwich against: the victim swap runs alone
+            amm.swap_y_for_x(dy_victim)
+            continue
+        # Front-run sized to cost the victim about 90% of their slippage tolerance
+        slip_frac = seen["slip_bps"] / 10_000.0
+        front_dy = min(amm.reserve_y * slip_frac * 0.45, seen["dy"] * 1.5)
+        baseline_amm = ConstantProductAMM(amm.reserve_x, amm.reserve_y)
+        fair_dx = baseline_amm.swap_y_for_x(dy_victim)
+        spot_price = amm.reserve_y / amm.reserve_x
+
+        # 1. Attacker front-run
+        atk_dx = amm.swap_y_for_x(front_dy)
+        # 2. Victim swap executes at worse price
+        victim_dx = amm.swap_y_for_x(dy_victim)
+        # 3. Attacker back-run sells exact atk_dx back for profit
+        back_dy = amm.swap_x_for_y(atk_dx)
+
+        total_mev_usdc += max(0.0, back_dy - front_dy)
+        total_victim_loss_usdc += max(0.0, (fair_dx - victim_dx) * spot_price)
     return {
         "mev_extracted_usdc": round(total_mev_usdc, 2),
         "victim_loss_usdc": round(total_victim_loss_usdc, 2),

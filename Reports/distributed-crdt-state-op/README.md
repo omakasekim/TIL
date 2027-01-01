@@ -8,6 +8,7 @@ CRDTs achieve **Strong Eventual Consistency (SEC)** without coordination or cons
 
 - **State-Based CvRDTs (`PN-Counter`, `OR-Set`):** Replicas merge states via a join-semilattice operation `⊔` that is **commutative**, **associative**, and **idempotent**. The Observed-Remove Set (`OR-Set`) tags each addition with a unique causal dot `(replica_id, seq)` so concurrent add vs. remove resolves deterministically with add-wins semantics.
 - **Delta-State CRDTs:** Instead of shipping the entire accumulated state on every anti-entropy sync (`O(N)` per update), delta-mutators emit minimal delta-states that preserve semilattice merge semantics at op-based bandwidth efficiency.
+- **Operation-Based CmRDT:** Broadcasts each add with its dot and each remove with the dots it observed. It needs exactly-once causal delivery, and in return keeps no tombstones.
 - **Epidemic Gossip Convergence:** Random peer-to-peer push-pull gossip converges in `O(log N)` rounds.
 
 ```mermaid
@@ -34,10 +35,12 @@ python3 -W error -m unittest discover -s Reports/distributed-crdt-state-op -v
 
 | Total Updates | Full-State CvRDT (KiB) | Delta-State CRDT (KiB) | Op-Based CmRDT (KiB) |
 | :--- | ---: | ---: | ---: |
-| 20 ops | 14.22 | **2.44** | 3.41 |
-| 60 ops | 86.14 | **6.86** | 9.99 |
-| 120 ops | 340.88 | **15.41** | 20.52 |
-| 200 ops | 838.59 | **26.48** | 34.61 |
+| 20 ops | 14.22 | **2.44** | 3.06 |
+| 60 ops | 86.14 | **6.86** | 9.15 |
+| 120 ops | 340.88 | **15.41** | 19.39 |
+| 200 ops | 838.59 | **26.48** | 32.93 |
+
+All three variants run side by side and end with the same elements. Sizes are compact JSON; the operation messages are a little larger than the deltas because they spell out the operation name.
 
 ![CRDT Sync Bandwidth](charts/crdt_sync_bandwidth.svg)
 

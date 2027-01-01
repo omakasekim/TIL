@@ -70,7 +70,8 @@ def run_2pc(
 
     if coord_crash_after_prepare:
         blocked = sum(1 for p in parts if p.state == "UNCERTAIN" and p.lock_held)
-        return TxResult("2PC", "BLOCKED", rtts, msgs, blocked)
+        # If every participant voted No, each one has already aborted on its own
+        return TxResult("2PC", "BLOCKED" if blocked else "ABORTED", rtts, msgs, blocked)
 
     # Phase 2: Global Commit or Abort
     rtts += 1
@@ -149,7 +150,10 @@ def run_saga(
     num_steps: int,
     fail_at_step: Optional[int] = None,
 ) -> TxResult:
-    """Orchestrated Saga: sequential local commits with reverse compensations on failure."""
+    """Orchestrated Saga: sequential local commits with reverse compensations on failure.
+
+    `fail_at_step` counts from 0, so step 5 is the sixth sub-transaction, T6.
+    """
     parts = [Participant(i) for i in range(num_steps)]
     msgs = 0
     rtts = 0
@@ -221,7 +225,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     bar_chart(
         title="Participants Blocked Holding Locks on Coordinator Crash (8-Node Tx)",
         subtitle="2PC blocks all 8 uncertain participants; 3PC & Saga release locks without blocking",
-        labels=["2PC (Coord Crash)", "3PC (Coord Crash)", "Saga (Step 5 Fail)"],
+        labels=["2PC (Coord Crash)", "3PC (Coord Crash)", "Saga (T6 Fails)"],
         values=[
             float(crash_2pc.blocked_participants),
             float(crash_3pc.blocked_participants),

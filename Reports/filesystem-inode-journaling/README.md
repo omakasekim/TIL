@@ -4,7 +4,7 @@
 
 ## Overview
 
-Crash consistency is one of the hardest guarantees in persistent storage systems. This module implements a block-level POSIX Inode Filesystem (4 direct block pointers + 1 single-indirect pointer block, free-block bitmap, and directory table) and compares unjournaled writes against full-data Write-Ahead Journaling (WAL) under deterministic mid-write power-loss injection.
+Crash consistency is one of the hardest guarantees in persistent storage systems. This module implements a block-level POSIX Inode Filesystem (4 direct block pointers + 1 single-indirect block holding 16 more, so files reach 20 blocks or 1,280 bytes; free-block bitmap; directory table) and compares unjournaled writes against full-data Write-Ahead Journaling (WAL) under deterministic mid-write power-loss injection.
 
 ## Architecture
 
@@ -44,7 +44,7 @@ Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 ## Key Takeaways
 
 - **Unjournaled writes** leave `36` leaked bitmap blocks and `5` orphan inodes when crashes interrupt multi-step metadata updates.
-- **WAL Journaling** guarantees zero leaked blocks and zero orphan inodes by replaying committed transactions and discarding uncommitted ones on recovery.
+- **WAL Journaling** guarantees zero leaked blocks and zero orphan inodes by replaying committed transactions and discarding uncommitted ones on recovery. Replacing an existing file is covered too: after a crash the file holds either the old or the new content in full, and the replaced blocks are freed.
 - **Full-data journaling** incurs an exact `2.0x` write amplification (`480` vs. `240` disk writes), motivating metadata-only (`ordered`) journaling in production filesystems.
 
 ## Verification

@@ -2,7 +2,7 @@
 <rect width="800" height="410" rx="12" fill="#0f172a"/>
 <rect x="78" y="86" width="686" height="256" rx="6" fill="#1e293b"/>
 <text x="78" y="28" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="17" font-weight="700">BFV Remaining Noise Budget vs. Multiplicative Depth (n=16, t=17)</text>
-<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Each homomorphic multiplication consumes ~7-9 bits of budget; larger q increases circuit depth</text>
+<text x="78" y="48" fill="#94a3b8" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Each homomorphic multiplication consumes ~6-8 bits of budget; larger q increases circuit depth</text>
 <line x1="78" y1="66" x2="94" y2="66" stroke="#38bdf8" stroke-width="3"/>
 <text x="100" y="70" fill="#f8fafc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11">q=2^24</text>
 <line x1="186" y1="66" x2="202" y2="66" stroke="#34d399" stroke-width="3"/>

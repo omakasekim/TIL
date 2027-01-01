@@ -8,7 +8,7 @@ Synchronizing gradients across $P$ GPUs in data-parallel deep learning is govern
 
 - **Parameter Server (PS):** A single root aggregates and broadcasts all gradients, scaling linearly in $P$ as $2(P - 1) M / \text{BW}$ and saturating the root NIC.
 - **Ring AllReduce (Scatter-Reduce + AllGather):** Splits the gradient tensor into $P$ chunks. $P - 1$ Scatter-Reduce steps accumulate one reduced shard per rank, followed by $P - 1$ AllGather steps circulating final shards. Each GPU sends only $2 \frac{P-1}{P} M$ bytes—**bandwidth-optimal $O(1)$ per GPU** as $P$ grows, verified numerically to $< 10^{-15}$ max floating-point error.
-- **Recursive Halving-Doubling (Tree) AllReduce:** Achieves the same bandwidth term $2\frac{P-1}{P} M / \text{BW}$ while reducing startup latency steps from $2(P - 1)$ to $2\log_2 P$, outperforming Ring on small tensors ($\le 256\text{ KB}$) while Ring matches bandwidth efficiency on large tensors ($\ge 64\text{ MB}$).
+- **Recursive Halving-Doubling (Tree) AllReduce:** Achieves the same bandwidth term $2\frac{P-1}{P} M / \text{BW}$ while reducing startup latency steps from $2(P - 1)$ to $2\log_2 P$, so it beats Ring by about 6x on small tensors ($\le 256\text{ KB}$). Ring closes in as tensors grow (19% slower at $64\text{ MB}$) but never overtakes in this model, which ignores link contention and $P$ that is not a power of two.
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,7 @@ python3 -W error -m unittest discover -s Reports/ml-systems-ring-allreduce-colle
 | 16 | 20142.7 | 1408.3 | 1298.3 | 14.30x |
 | 32 | 41617.5 | 1610.2 | 1350.2 | 25.85x |
 
-### 3.2 Message-Size Latency Crossover ($P = 32$ GPUs)
+### 3.2 Latency by Message Size ($P = 32$ GPUs)
 
 | Tensor Size | Ring AllReduce ($\mu\text{s}$) | Tree AllReduce ($\mu\text{s}$) |
 | :--- | ---: | ---: |
@@ -54,4 +54,4 @@ python3 -W error -m unittest discover -s Reports/ml-systems-ring-allreduce-colle
 
 ![AllReduce Bandwidth Scaling](charts/allreduce_bandwidth_scaling.svg)
 
-![Ring vs Tree Crossover](charts/allreduce_small_vs_large_msg.svg)
+![Ring vs Tree by Message Size](charts/allreduce_small_vs_large_msg.svg)

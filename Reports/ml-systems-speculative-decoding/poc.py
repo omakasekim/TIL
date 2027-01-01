@@ -10,8 +10,10 @@ Implements:
    - If all gamma tokens are accepted, sample a bonus token from p(x_{gamma+1}).
 2. Empirically proves distribution equivalence (Total Variation Distance < 0.02
    over 12,000 draws) between speculative rejection sampling and direct target p(x).
-3. Benchmarks expected tokens per target step and net wall-clock speedup across
-   draft-target alignment levels (alpha) and lookahead gamma in {1..8}.
+3. Computes the expected tokens per target step and the speedup under a fixed
+   draft/target cost ratio (a cost model, not a timing) across draft-target
+   alignment levels (alpha) and lookahead gamma in {1..8}, and checks the closed
+   form with a step-by-step simulation.
 """
 
 from __future__ import annotations
@@ -39,19 +41,51 @@ def sample_categorical(probs: List[float], rng: random.Random) -> int:
     return len(probs) - 1
 
 
+def _accept_or_resample(x: int, p: List[float], q: List[float], rng: random.Random) -> Tuple[int, bool]:
+    """Accept drafted token x with probability min(1, p/q), else draw from norm(max(0, p - q))."""
+    accept_prob = min(1.0, p[x] / max(q[x], 1e-12))
+    if rng.random() < accept_prob:
+        return x, True
+    residual = [max(0.0, pi - qi) for pi, qi in zip(p, q)]
+    z = sum(residual)
+    return sample_categorical([r / z for r in residual], rng), False
+
+
+def speculative_decode_step(
+    prev: int,
+    target: List[List[float]],
+    draft: List[List[float]],
+    gamma: int,
+    rng: random.Random,
+) -> List[int]:
+    """One full step on bigram models, where target[c][x] = p(x | c) and draft[c][x] = q(x | c).
+
+    Drafts gamma tokens after `prev`, checks them in order, and returns the accepted
+    tokens plus one more: the resampled token, or the bonus token if all were accepted.
+    """
+    drafted: List[int] = []
+    ctx = prev
+    for _ in range(gamma):
+        ctx = sample_categorical(draft[ctx], rng)
+        drafted.append(ctx)
+
+    out: List[int] = []
+    ctx = prev
+    for x in drafted:
+        tok, ok = _accept_or_resample(x, target[ctx], draft[ctx], rng)
+        out.append(tok)
+        if not ok:
+            return out
+        ctx = tok
+    out.append(sample_categorical(target[ctx], rng))
+    return out
+
+
 def speculative_single_token_step(p: List[float], q: List[float], rng: random.Random) -> Tuple[int, bool]:
     """Single-position speculative rejection sampling step.
     Returns (emitted_token, was_accepted_from_draft).
     Provably emits tokens distributed identically to p(x)."""
-    x = sample_categorical(q, rng)
-    accept_prob = min(1.0, p[x] / max(q[x], 1e-12))
-    if rng.random() < accept_prob:
-        return x, True
-    # Residual distribution: norm(max(0, p - q))
-    residual = [max(0.0, pi - qi) for pi, qi in zip(p, q)]
-    z = sum(residual)
-    residual_norm = [r / z for r in residual]
-    return sample_categorical(residual_norm, rng), False
+    return _accept_or_resample(sample_categorical(q, rng), p, q, rng)
 
 
 def verify_distribution_equivalence(num_samples: int = 12000, seed: int = 42) -> Dict[str, object]:
@@ -76,6 +110,14 @@ def verify_distribution_equivalence(num_samples: int = 12000, seed: int = 42) ->
         "measured_alpha": round(accepted / num_samples, 4),
         "theoretical_alpha": round(theoretical_alpha, 4),
     }
+
+
+def expected_speedup(alpha: float, gamma: int, draft_cost_ratio: float = 0.08) -> float:
+    """Exact speedup under the cost model: E[tokens per step] / step cost.
+
+    E[tokens] = 1 + alpha + ... + alpha^gamma; one step costs gamma drafts and one target pass.
+    """
+    return sum(alpha**k for k in range(gamma + 1)) / (1.0 + gamma * draft_cost_ratio)
 
 
 def simulate_speculative_decoding(
@@ -107,7 +149,7 @@ def simulate_speculative_decoding(
         "alpha": alpha,
         "gamma": float(gamma),
         "avg_tokens_per_target_pass": round(tokens_per_step, 2),
-        "wall_clock_speedup_x": round(speedup, 2),
+        "modeled_speedup_x": round(speedup, 2),
     }
 
 
@@ -121,23 +163,28 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     alphas = [0.50, 0.70, 0.85, 0.95]
     series_speedup: List[Tuple[str, List[float]]] = []
     sweep_table: Dict[str, Dict[str, float]] = {}
+    simulated_table: Dict[str, Dict[str, float]] = {}
 
     for a in alphas:
         vals: List[float] = []
         row: Dict[str, float] = {}
+        sim_row: Dict[str, float] = {}
         for g in gammas:
             res = simulate_speculative_decoding(alpha=a, gamma=g, draft_cost_ratio=0.08, num_steps=1200, seed=42 + g)
-            vals.append(res["wall_clock_speedup_x"])
-            row[f"gamma={g}"] = res["wall_clock_speedup_x"]
+            exact = round(expected_speedup(a, g, draft_cost_ratio=0.08), 2)
+            vals.append(exact)
+            row[f"gamma={g}"] = exact
+            sim_row[f"gamma={g}"] = res["modeled_speedup_x"]
         series_speedup.append((f"alpha={a:.2f}", vals))
         sweep_table[f"alpha={a:.2f}"] = row
+        simulated_table[f"alpha={a:.2f}"] = sim_row
 
     line_chart(
-        title="Speculative Decoding Net Speedup vs. Lookahead (gamma) & Acceptance Rate (alpha)",
-        subtitle="Draft/Target cost ratio c=0.08: high alignment (alpha=0.85-0.95) delivers 2.7x-3.8x lossless speedup",
+        title="Speculative Decoding Modeled Speedup vs. Lookahead (gamma) & Acceptance Rate (alpha)",
+        subtitle="Draft/Target cost ratio c=0.08: the best gamma grows with alpha, from 3 at alpha=0.50 to 8 or more at 0.85-0.95",
         x_labels=[f"g={g}" for g in gammas],
         series=series_speedup,
-        y_label="Net Wall-Clock Speedup (x)",
+        y_label="Modeled Speedup (x)",
         out_path=out_dir / "speculative_decoding_speedup.svg",
     )
 
@@ -153,7 +200,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         out_path=out_dir / "speculative_distribution_equivalence.svg",
     )
 
-    return {"distribution_equivalence": equiv, "speedup_sweep": sweep_table}
+    return {
+        "distribution_equivalence": equiv,
+        "expected_speedup_sweep": sweep_table,
+        "simulated_speedup_sweep": simulated_table,
+    }
 
 
 if __name__ == "__main__":

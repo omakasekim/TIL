@@ -6,13 +6,13 @@
 
 This module implements an exact complex statevector quantum circuit simulator over $2^n$ amplitudes using only Python's standard library (`cmath`), executing two foundational quantum algorithms:
 
-- **Grover's Unstructured Search ($O(\sqrt{N})$):** Prepares the uniform superposition $|s\rangle = H^{\otimes n}|0\rangle$ and repeatedly applies the phase oracle $U_f$ (negating the target amplitude) followed by the diffusion operator $2|s\rangle\langle s| - I$ (inversion about the mean). Each iteration rotates the state vector toward $|\text{target}\rangle$, peaking at $>99\%$ probability after $\approx \frac{\pi}{4}\sqrt{N}$ oracle queries (quadratic speedup over classical $N/2$).
+- **Grover's Unstructured Search ($O(\sqrt{N})$):** Prepares the uniform superposition $|s\rangle = H^{\otimes n}|0\rangle$ and repeatedly applies the phase oracle $U_f$ (negating the target amplitude) followed by the diffusion operator $2|s\rangle\langle s| - I$ (inversion about the mean). Each iteration rotates the state vector toward $|\text{target}\rangle$, peaking at $\sin^2((2k+1)\arcsin N^{-1/2})$ after $k \approx \frac{\pi}{4}\sqrt{N}$ oracle queries ($94.53\%$ at $N = 8$, above $99\%$ from $N = 32$ on in the table below) (quadratic speedup over classical $N/2$).
 - **Quantum Fourier Transform (QFT & Inverse QFT):** Synthesized at the gate level using Hadamard gates, controlled phase rotations $C\text{-}R_k$, and bit-reversal SWAP gates. Applied to a periodic superposition of period $r = 4$ on $n = 6$ qubits ($N = 64$), QFT concentrates 100% probability onto the exact frequency multiples $\{0, 16, 32, 48\}$ with roundtrip fidelity $|\langle \psi | \text{QFT}^\dagger \text{QFT} | \psi \rangle|^2 = 1.0$.
 
 ```mermaid
 flowchart LR
     Init["|0...0> -> H^{\otimes n} -> Uniform |s>"] --> Grover["Grover Loop (pi/4 * sqrt(N) iters): Oracle U_f + Diffusion"]
-    Grover --> Meas["Measure |target> with >99% Probability"]
+    Grover --> Meas["Measure |target> with >94% Probability (N >= 8)"]
     Per["Periodic State (period r=4, N=64)"] --> QFT["Gate-Level QFT (H + C-Rk + SWAP)"]
     QFT --> Peaks["Exact Frequency Peaks {0, 16, 32, 48} (0.25 each)"]
 ```

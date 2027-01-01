@@ -38,13 +38,13 @@ Liu & Layland sufficient bound for $n = 3$: **$U \le 0.7798$**.
 
 | CPU Utilization ($U$) | RMS RTA Schedulable | RMS Misses (240 ticks) | EDF Misses (240 ticks) | RMS Context Switches | EDF Context Switches |
 | :--- | :---: | ---: | ---: | ---: | ---: |
-| `0.7067` | Yes | 0 | **0** | 22 | 22 |
-| `0.8067` | Yes | 0 | **0** | 28 | 27 |
-| `0.8952` | **No** | 1 | **0** | 52 | 51 |
-| `0.9583` | **No** | 1 | **0** | 30 | 36 |
-| `0.9857` | **No** | 2 | **0** | 36 | 39 |
+| `0.7067` | Yes | 0 | **0** | 34 | 34 |
+| `0.8067` | Yes | 0 | **0** | 43 | 41 |
+| `0.8952` | **No** | 2 | **0** | 61 | 59 |
+| `0.9583` | **No** | 2 | **0** | 60 | 72 |
+| `0.9857` | **No** | 8 | **0** | 124 | 133 |
 
-EDF sustains **0 deadline misses** all the way up to **98.6% CPU utilization**, whereas RMS begins missing deadlines above 89% utilization on non-harmonic task sets.
+EDF sustains **0 deadline misses** all the way up to **98.6% CPU utilization**, whereas RMS misses deadlines on the three task sets at or above 89.5% utilization. EDF is not free: above 90% load it makes 7–20% more context switches than RMS here.
 
 ![RTOS Deadline Misses Comparison](charts/rtos_deadline_misses.svg)
 

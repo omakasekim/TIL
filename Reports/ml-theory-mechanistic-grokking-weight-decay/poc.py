@@ -3,20 +3,19 @@
 
 Implements from scratch using only Python's standard library:
 1. Modular Addition dataset: (a + b) mod p for prime p = 13 (169 total pairs,
-   split 55% train / 45% validation) — the canonical grokking benchmark.
+   split 65% train / 35% validation) — the canonical grokking benchmark.
 2. 1-hidden-layer Quadratic-Activation MLP (Gromov 2023 architecture:
      h = (W_a[a] + W_b[b])^2, logits = W_out @ h)
    trained with full-batch AdamW under two regimes:
    - Zero weight decay (wd = 0.0): rapidly memorizes training pairs to 100%
      accuracy, but validation accuracy plateaus at low generalization.
-   - Strong weight decay (wd = 0.05): first memorizes training set to 100%,
-     then undergoes a sharp delayed phase transition ("grokking") where
-     validation accuracy jumps to ~100% as L2 weight norm collapses into a
-     low-rank trigonometric circuit.
-3. Discrete Fourier Transform (DFT) mechanistic analysis of learned embeddings:
-   proves that the grokked network concentrates >80% of its spectral energy in
-   a sparse subset of Fourier frequencies k in {1, ..., (p-1)/2}, implementing
-   the exact trigonometric identity:
+   - Strong weight decay (wd = 2.0): reaches 100% on the training set first,
+     and validation accuracy keeps rising afterwards to above 90%, at a much
+     lower L2 weight norm than without weight decay.
+3. Discrete Fourier Transform (DFT) analysis of learned embeddings:
+   - energy per frequency k in {0, ..., (p-1)/2}, summed over hidden neurons;
+   - share of each neuron's energy held by its own strongest frequency. In the
+     trigonometric solution each neuron carries one frequency w, which gives
      cos(w(a+b)) = cos(wa)cos(wb) - sin(wa)sin(wb).
 """
 
@@ -47,6 +46,7 @@ class TrainHistory:
     val_acc: List[float]
     weight_norm: List[float]
     fourier_energy: List[float]
+    neuron_concentration: float
 
 
 def make_mod_add_dataset(p: int, train_frac: float = 0.55, seed: int = 2026) -> Tuple[List[Tuple[int, int, int]], List[Tuple[int, int, int]]]:
@@ -76,6 +76,24 @@ def compute_embedding_fourier_spectrum(w_embed: List[List[float]], p: int) -> Li
         energy[k] = total_k
     total_e = sum(energy) + 1e-12
     return [round((e / total_e) * 100.0, 2) for e in energy]
+
+
+def neuron_frequency_concentration(w_embed: List[List[float]], p: int) -> float:
+    """Energy-weighted mean share (%) of each neuron's nonzero-frequency energy in its strongest one.
+
+    100 means every neuron carries a single frequency; the lowest possible value is 100 / ((p-1)/2).
+    """
+    strongest = 0.0
+    total = 0.0
+    for h in range(len(w_embed[0])):
+        energies: List[float] = []
+        for k in range(1, p // 2 + 1):
+            re = sum(w_embed[a][h] * math.cos(2.0 * math.pi * k * a / p) for a in range(p))
+            im = sum(w_embed[a][h] * math.sin(2.0 * math.pi * k * a / p) for a in range(p))
+            energies.append(re * re + im * im)
+        strongest += max(energies)
+        total += sum(energies)
+    return round(100.0 * strongest / (total + 1e-12), 1)
 
 
 def train_modular_mlp(
@@ -206,6 +224,7 @@ def train_modular_mlp(
         val_acc=hist_val,
         weight_norm=hist_norm,
         fourier_energy=spectrum,
+        neuron_concentration=neuron_frequency_concentration(w_in, p),
     )
 
 
@@ -220,10 +239,12 @@ def run_benchmarks() -> Dict[str, object]:
         train_data, val_data, hidden_dim=40, weight_decay=2.0, lr=0.025, epochs=320, seed=2026
     )
 
+    untrained = train_modular_mlp(train_data, val_data, hidden_dim=40, epochs=0, seed=2026)
+
     charts_dir = Path(__file__).parent / "charts"
     line_chart(
         title=f"Grokking Phase Transition on (a + b) mod {PRIME_P}: Weight Decay vs. No WD",
-        subtitle="Weight decay drives delayed generalization jump after 100% training memorization",
+        subtitle="With weight decay, validation accuracy keeps rising after training accuracy reaches 100%",
         x_labels=[f"ep{e}" for e in hist_wd.epochs],
         series=[
             ("Train Acc (WD=2.0)", hist_wd.train_acc),
@@ -236,7 +257,7 @@ def run_benchmarks() -> Dict[str, object]:
 
     bar_chart(
         title=f"Mechanistic DFT Spectrum of Grokked Embeddings (mod {PRIME_P})",
-        subtitle="Weight decay compresses representations into sparse trigonometric Fourier frequencies",
+        subtitle="Summed over neurons, energy spreads over all six nonzero frequencies; each neuron favors one",
         labels=[f"k={k}" for k in range(len(hist_wd.fourier_energy))],
         values=hist_wd.fourier_energy,
         y_label="Spectral Energy (%)",
@@ -252,12 +273,19 @@ def run_benchmarks() -> Dict[str, object]:
             "train_acc": hist_no_wd.train_acc[-1],
             "val_acc": hist_no_wd.val_acc[-1],
             "weight_norm": hist_no_wd.weight_norm[-1],
+            "fourier_energy_pct": hist_no_wd.fourier_energy,
+            "neuron_concentration_pct": hist_no_wd.neuron_concentration,
         },
         "wd_2_0_final": {
             "train_acc": hist_wd.train_acc[-1],
             "val_acc": hist_wd.val_acc[-1],
             "weight_norm": hist_wd.weight_norm[-1],
             "fourier_energy_pct": hist_wd.fourier_energy,
+            "neuron_concentration_pct": hist_wd.neuron_concentration,
+        },
+        "untrained": {
+            "fourier_energy_pct": untrained.fourier_energy,
+            "neuron_concentration_pct": untrained.neuron_concentration,
         },
         "wd_2_0_trajectory": [
             {"epoch": e, "train_acc": tr, "val_acc": va, "norm": nm}

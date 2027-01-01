@@ -12,7 +12,7 @@ Byte-addressable Non-Volatile Memory (NVM / PMEM) sits behind volatile CPU write
   2. Set `undo_valid = 1` $\to$ `CLWB` $\to$ `SFENCE`
   3. Mutate live data `(acct_a, acct_b)` $\to$ `CLWB` $\to$ `SFENCE`
   4. Clear `undo_valid = 0` $\to$ `CLWB` $\to$ `SFENCE`
-- **Crash-Injection Verification:** Testing random subsets of dirty cache-line evictions at every instruction boundary proves **0% corruption** (480/480 crash states recover cleanly to either `(1000, 1000)` or `(900, 1100)`).
+- **Crash-Injection Verification:** Enumerating every NVM image a power failure can leave at each instruction boundary shows **0% corruption** for the strict protocol (all 40 crash states recover cleanly to either `(1000, 1000)` or `(900, 1100)`).
 
 ```mermaid
 flowchart LR
@@ -38,9 +38,11 @@ python3 -W error -m unittest discover -s Reports/systems-persistent-memory-crash
 
 | Protocol | `CLWB` Ops | `SFENCE` Ops | Crash States Tested | Corrupted States | Corruption Rate (%) | Est. Latency (ns) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `naive_inplace` | 0 | 0 | 60 | 26 | `43.33%` | `8` |
-| `clwb_no_sfence` | 6 | 0 | 360 | 135 | `37.50%` | `264` |
-| `undo_log_clwb_sfence` | 6 | 4 | 480 | **0** | **`0.00%`** | `744` |
+| `naive_inplace` | 0 | 0 | 6 | 3 | `50.00%` | `8` |
+| `clwb_no_sfence` | 6 | 0 | 206 | 116 | `56.31%` | `264` |
+| `undo_log_clwb_sfence` | 6 | 4 | 40 | **0** | **`0.00%`** | `744` |
+
+Each state is one distinct NVM image at one instruction boundary. The corruption rate is the share of these images, not the probability of a real crash.
 
 ![PMEM Corruption Rate](charts/pmem_corruption_rate.svg)
 

@@ -52,6 +52,23 @@ class TestXMSSSignatures(unittest.TestCase):
         ok_bad2, _ = kp.verify(msg, bad_sig2)
         self.assertFalse(ok_bad2)
 
+    def test_signature_parts_with_extra_or_missing_bytes_rejected(self) -> None:
+        for w in (4, 16):
+            kp = poc.XMSSKeyPair(height=2, w=w)
+            sig, _ = kp.sign(b"length-check")
+            for i in range(len(sig.wots_sig)):
+                longer = list(sig.wots_sig)
+                longer[i] += b"x"
+                self.assertFalse(kp.verify(b"length-check", poc.XMSSSignature(0, sig.r_rand, longer, sig.auth_path))[0])
+            shorter = [sig.auth_path[0][:-1], *sig.auth_path[1:]]
+            self.assertFalse(kp.verify(b"length-check", poc.XMSSSignature(0, sig.r_rand, sig.wots_sig, shorter))[0])
+
+    def test_hash_counts_match_the_closed_form(self) -> None:
+        for height, w, chains in ((2, 16, 35), (3, 4, 68)):
+            per_leaf = chains + 3 * chains * (w - 1) + 4 * (chains - 1)
+            leaves = 1 << height
+            self.assertEqual(poc.XMSSKeyPair(height=height, w=w).keygen_hashes, leaves * per_leaf + 4 * (leaves - 1))
+
 
 if __name__ == "__main__":
     unittest.main()

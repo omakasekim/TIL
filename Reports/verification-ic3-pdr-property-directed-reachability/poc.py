@@ -4,8 +4,8 @@
 Implements:
 1. Finite-state Boolean transition systems (Init, Trans, Property P) represented
    as CNF clauses over state variables x_0..x_{n-1} and next-state x'_0..x'_{n-1}.
-2. Pure-Python DPLL SAT solver with unit propagation and pure-literal / branching
-   heuristics for exact relative induction queries: F_i & ~c & T & c' is SAT?
+2. Pure-Python DPLL SAT solver with unit propagation and
+   shortest-clause branching for exact relative induction queries: F_i & ~c & T & c' is SAT?
 3. Genuine IC3 / PDR algorithm:
    - Maintains monotone over-approximating trace frames F_0, F_1, ..., F_k where
      F_0 = Init, F_i => F_{i+1}, F_i & T => F'_{i+1}, F_i => P.
@@ -14,8 +14,8 @@ Implements:
      Init => ~c and F_{i-1} & ~c & T => ~c').
    - Clause propagation across frames and fixed-point convergence check F_i == F_{i+1}
      yielding an inductive invariant proving P for ALL unbounded steps!
-4. Benchmark: compares IC3/PDR (proving unbounded safety + finding counterexamples)
-   against Bounded Model Checking (BMC) unrolling across bit-widths n in {3, 4, 5, 6}.
+4. Benchmark: proves a token ring safe for bit-widths n in {3, 4, 5, 6}, reporting
+   frames, learned clauses and SAT calls, and refutes a buggy shift register.
 """
 
 from __future__ import annotations

@@ -36,7 +36,7 @@ python3 -W error -m unittest discover -s Reports/compilers-points-to-andersen-st
 | :--- | ---: | ---: | ---: | ---: |
 | 20 Vars | **1.65** | 6.95 | 114 | 301 |
 | 40 Vars | **3.30** | 11.80 | 506 | 610 |
-| 80 Vars | **4.26** | 24.10 | 1,005 | 1,208 |
+| 80 Vars | **4.26** | 24.10 | 1,038 | 1,208 |
 | 120 Vars | **4.96** | 40.95 | 2,241 | **1,831** |
 
 ![Points-To Precision](charts/points_to_precision.svg)

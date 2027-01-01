@@ -32,6 +32,8 @@ python3 -W error -m unittest discover -s Reports/systems-heterogeneous-cxl-coher
 
 ## 3. Benchmark Results & Visual Analysis
 
+Latencies are modeled from fixed costs: cache hit 4 ns, local HBM 45 ns, `CXL.cache` snoop 165 ns.
+
 ### 3.1 Host-Bias vs Device-Bias across Accelerator Locality Ratios (800 Coherent Ops)
 
 | Device Access Share | Host-Bias Latency (ns) | Device-Bias Latency (ns) | Host-Bias Snoops | Device-Bias Snoops |

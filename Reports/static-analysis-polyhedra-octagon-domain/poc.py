@@ -297,9 +297,10 @@ def run_relational_verification_suite() -> Dict[str, Dict[str, bool]]:
     }
 
     # Benchmark 3: Conservation loop (i=0; j=20; while (i < 20) { i++; j--; } -> prove i + j <= 20)
-    iv2 = IntervalState(2)
-    iv2.assign_const(0, 0)
-    iv2.assign_const(1, 20)
+    iv2_init = IntervalState(2)
+    iv2_init.assign_const(0, 0)
+    iv2_init.assign_const(1, 20)
+    iv2 = iv2_init.copy()
     for _ in range(15):
         b2 = iv2.copy()
         b2.assume_le_const(0, 19)
@@ -309,10 +310,17 @@ def run_relational_verification_suite() -> Dict[str, Dict[str, bool]]:
         if nxt2.bounds == iv2.bounds:
             break
         iv2 = nxt2
+    # One narrowing step brings back the upper bound i <= 20 that widening dropped
+    b2n = iv2.copy()
+    b2n.assume_le_const(0, 19)
+    b2n.assign_add_const(0, 0, 1)
+    b2n.assign_add_const(1, 1, -1)
+    iv2 = iv2_init.join(b2n)
 
-    oc2 = OctagonState(2)
-    oc2.assign_const(0, 0)
-    oc2.assign_const(1, 20)
+    oc2_init = OctagonState(2)
+    oc2_init.assign_const(0, 0)
+    oc2_init.assign_const(1, 20)
+    oc2 = oc2_init.copy()
     for _ in range(15):
         bo2 = oc2.copy()
         bo2.assume_le_const(0, 19)
@@ -322,20 +330,23 @@ def run_relational_verification_suite() -> Dict[str, Dict[str, bool]]:
         if nxto2.equals(oc2):
             break
         oc2 = nxto2
+    bo2n = oc2.copy()
+    bo2n.assume_le_const(0, 19)
+    bo2n.assign_shift(0, 1)
+    bo2n.assign_shift(1, -1)
+    oc2 = oc2_init.join(bo2n)
 
     results["conservation_i_plus_j_le_20"] = {
         "interval_proved": iv2.can_prove_sum_le(0, 1, 20),
         "octagon_proved": oc2.can_prove_sum_le(0, 1, 20),
     }
 
-    # Benchmark 4: Non-negative bound on j via i + j == 20 & i <= 20 -> j >= 0 (-j <= 0)
-    oc2_end = oc2.copy()
-    oc2_end.assume_le_const(0, 20)
-    iv2_end = iv2.copy()
-    iv2_end.assume_le_const(0, 20)
+    # Benchmark 4: Non-negative bound on j. Nothing is assumed here: i <= 20 comes from the
+    # narrowing step and i + j == 20 from the closure, which together give j >= 0.
+    oc2.close()
     results["conservation_j_ge_0"] = {
-        "interval_proved": iv2_end.bounds[1][0] >= 0,
-        "octagon_proved": oc2_end.m[2 * 1][2 * 1 + 1] <= 0,
+        "interval_proved": iv2.bounds[1][0] >= 0,
+        "octagon_proved": oc2.m[2 * 1][2 * 1 + 1] <= 0,
     }
 
     # Benchmark 5: Simple unary bound (i = 0; while (i < 10) i++; -> i <= 10)
@@ -361,8 +372,11 @@ def run_benchmark_and_charts() -> Dict[str, object]:
     cost_bench: Dict[str, Dict[str, int]] = {}
     for n in ns:
         st = OctagonState(n)
-        for i in range(n):
-            st.add_constraint(2 * i + 1, 2 * i, 10)
+        # Bound every pair, as in a closed relational state: no row is skipped as unconstrained
+        for a in range(2 * n):
+            for b in range(2 * n):
+                if a != b:
+                    st.add_constraint(a, b, 10)
         ops = st.close()
         iv_op = 2 * n
         iv_ops.append(float(iv_op))

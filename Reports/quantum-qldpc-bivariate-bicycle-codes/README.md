@@ -49,9 +49,9 @@ python3 -W error -m unittest discover -s Reports/quantum-qldpc-bivariate-bicycle
 | `0.005` | `0.0584` | `0.0000` | `0.0000` |
 | `0.010` | `0.1136` | `0.0100` | `0.0100` |
 | `0.015` | `0.1659` | `0.0167` | `0.0200` |
-| `0.020` | `0.2153` | `0.0467` | `0.0533` |
+| `0.020` | `0.2153` | `0.0467` | `0.0467` |
 
-- **Error Suppression & Overhead Breakthrough:** Below $p = 0.005$, both `BB-72` and the `Gross [[144, 12, 12]]` code achieve `0.0000` observed frame errors (vs `5.84%` unencoded), while the Gross code encodes `12` distance-12 logical qubits using `11.96x` fewer physical qubits than rotated surface codes.
+- **Error Suppression & Overhead Breakthrough:** At $p = 0.002$ and $p = 0.005$, both `BB-72` and the `Gross [[144, 12, 12]]` code show no frame errors in 300 trials (vs up to `5.84%` unencoded), while the Gross code encodes `12` distance-12 logical qubits using `11.96x` fewer physical qubits than rotated surface codes.
 
 ![Bivariate Bicycle vs Surface Code Overhead](charts/bb_vs_surface_overhead.svg)
 

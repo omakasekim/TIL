@@ -37,6 +37,32 @@ class TestFrostThreshold(unittest.TestCase):
         self.assertIsNone(sig)
         self.assertEqual(culprit, quorum[2].pid)
 
+    def test_too_few_signers_get_an_error_not_a_signature(self) -> None:
+        rng = random.Random(161)
+        parts, _ = poc.run_frost_dkg(t=3, n=5, rng=rng)
+        for quorum in (parts[:2], parts[:1], [parts[0], parts[1], parts[1]]):
+            with self.assertRaises(ValueError):
+                poc.frost_sign_and_aggregate(quorum, b"msg", rng)
+
+    def test_verify_rejects_z_outside_its_range(self) -> None:
+        rng = random.Random(162)
+        parts, group_pk = poc.run_frost_dkg(t=2, n=3, rng=rng)
+        sig, _ = poc.frost_sign_and_aggregate(parts[:2], b"msg", rng)
+        self.assertTrue(poc.schnorr_verify(group_pk, b"msg", sig))
+        for z in (sig.z + poc.Q_ORDER, sig.z - poc.Q_ORDER):
+            self.assertFalse(poc.schnorr_verify(group_pk, b"msg", poc.FrostSignature(sig.R, z)))
+
+    def test_proof_of_knowledge_stops_a_rogue_key(self) -> None:
+        rng = random.Random(163)
+        honest = poc.g_exp(rng.randrange(1, poc.Q_ORDER))
+        target = rng.randrange(1, poc.Q_ORDER)
+        # The attacker publishes g^target / honest, whose logarithm it does not know
+        rogue = poc.g_exp(target) * pow(honest, -1, poc.P_MOD) % poc.P_MOD
+        self.assertFalse(poc.verify_secret_proof(2, rogue, poc.prove_secret(2, target, rng)))
+        proof = poc.prove_secret(2, target, rng)
+        self.assertTrue(poc.verify_secret_proof(2, poc.g_exp(target), proof))
+        self.assertFalse(poc.verify_secret_proof(3, poc.g_exp(target), proof))  # not replayable
+
 
 if __name__ == "__main__":
     unittest.main()

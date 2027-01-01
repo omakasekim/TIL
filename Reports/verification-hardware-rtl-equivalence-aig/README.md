@@ -38,14 +38,14 @@ Measured across 2-bit through 6-bit datapaths proving RCA $\equiv$ CLA, plus a 4
 
 | Datapath Width | Input Space ($2^{2w}$) | Raw AND Ops | Unique AIG Nodes | `strash` Hits | CNF Clauses | Proof Time (ms) | Result |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| 2-bit | 16 | 47 | 14 | 33 | 44 | 0.033 | **UNSAT (Equiv)** |
-| 3-bit | 64 | 73 | 32 | 41 | 98 | 1.328 | **UNSAT (Equiv)** |
-| 4-bit | 256 | 102 | 57 | 45 | 173 | 10.778 | **UNSAT (Equiv)** |
-| 5-bit | 1,024 | 134 | 85 | 49 | 257 | 64.343 | **UNSAT (Equiv)** |
-| 6-bit | 4,096 | 169 | 116 | 53 | 350 | 418.837 | **UNSAT (Equiv)** |
-| 4-bit (Bugged CLA) | 256 | 103 | 58 | 45 | 176 | 0.347 | **SAT: `(A=15, B=8)`** |
+| 2-bit | 16 | 47 | 14 | 33 | 2 | 0.051 | **UNSAT (Equiv)** |
+| 3-bit | 64 | 73 | 32 | 41 | 65 | 1.643 | **UNSAT (Equiv)** |
+| 4-bit | 256 | 102 | 57 | 45 | 137 | 14.925 | **UNSAT (Equiv)** |
+| 5-bit | 1,024 | 134 | 85 | 49 | 218 | 97.810 | **UNSAT (Equiv)** |
+| 6-bit | 4,096 | 169 | 116 | 53 | 308 | 524.688 | **UNSAT (Equiv)** |
+| 4-bit (Bugged CLA) | 256 | 102 | 56 | 46 | 134 | 0.506 | **SAT: `(A=15, B=9)`** |
 
-Structural hashing eliminates 31%–70% of raw `AND` gate allocations by sharing propagate/generate sub-expressions between RCA and CLA. On the 4-bit bug-injected CLA (missing MSB carry-out generate term), DPLL finds the exact counterexample `A = 15, B = 8` in **0.347 ms**.
+Structural hashing eliminates 31%–70% of raw `AND` gate allocations by sharing propagate/generate sub-expressions between RCA and CLA. At 2 bits it reduces the miter to the constant 0 on its own, so only the two unit clauses of the constant and the target remain for the solver. On the 4-bit bug-injected CLA (missing MSB carry-out generate term, wrong exactly when both top bits are 1), DPLL finds the counterexample `A = 15, B = 9` in **0.506 ms**.
 
 ![AIG Strash Compression](charts/aig_strash_compression.svg)
 

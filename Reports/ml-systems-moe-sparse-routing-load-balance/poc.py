@@ -12,7 +12,7 @@ Implements:
    where f_i is the fraction of tokens dispatched to expert i and P_i is the
    mean router probability allocated to expert i.
 3. Router Optimization Experiment:
-   - Starts from a collapsed router (rich-get-richer bias sending ~70% of tokens
+   - Starts from a collapsed router (rich-get-richer bias sending 97% of tokens
      to 2 experts) and performs gradient descent on L_aux.
    - Measures token-drop rate, expert utilization entropy, and active FLOPs
      vs. a Dense FFN of equal total parameter count across Capacity Factors

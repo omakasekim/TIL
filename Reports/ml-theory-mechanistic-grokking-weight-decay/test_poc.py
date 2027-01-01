@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,14 @@ class TestMechanisticGrokking(unittest.TestCase):
         self.assertLess(hist_wd.weight_norm[-1], hist_no_wd.weight_norm[-1])
         # Fourier energy must sum to ~100%
         self.assertAlmostEqual(sum(hist_wd.fourier_energy), 100.0, delta=0.5)
+
+    def test_neuron_concentration_measures_single_frequency_neurons(self) -> None:
+        p = poc.PRIME_P
+        pure = [[math.cos(2.0 * math.pi * k * a / p + 0.3) for k in (1, 2, 5)] for a in range(p)]
+        self.assertAlmostEqual(poc.neuron_frequency_concentration(pure, p), 100.0, delta=0.1)
+        # A single spike has the same energy at every frequency: 100 / 6 percent each.
+        spike = [[1.0 if a == 4 else 0.0] for a in range(p)]
+        self.assertAlmostEqual(poc.neuron_frequency_concentration(spike, p), 100.0 / 6.0, delta=0.1)
 
 
 if __name__ == "__main__":

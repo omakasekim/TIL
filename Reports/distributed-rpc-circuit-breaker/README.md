@@ -34,13 +34,15 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/distributed
 
 ## 3. Benchmark Results & Visual Analysis
 
-| Policy | Total Requests | Backend Calls | Fast-Shed Requests | Goodput (%) | p50 Latency (ms) | p95 Latency (ms) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Naive Immediate Retry | 1,200 | 1,805 | 0 | 76.25% | 15.93 | 250.00 |
-| Full-Jitter Backoff | 1,200 | 1,809 | 0 | 78.42% | 15.91 | 250.00 |
-| **Circuit Breaker + Backoff** | 1,200 | **866** | **360** | 70.00% | **13.78** | **17.58** |
+| Policy | Total Requests | Backend Calls | Calls During Outage (ticks 30–54) | Fast-Shed Requests | Goodput (%) | p50 Latency (ms) | p95 Latency (ms) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Naive Immediate Retry | 1,200 | 1,805 | 864 | 0 | 76.25% | 15.93 | 250.00 |
+| Full-Jitter Backoff | 1,200 | 1,809 | 830 | 0 | 78.42% | 15.91 | 250.00 |
+| **Circuit Breaker + Backoff** | 1,200 | **866** | **10** | **360** | 70.00% | **13.78** | **17.58** |
 
-The Circuit Breaker cuts total backend calls during the outage by **52%** (1,805 → 866) and slashes client p95 latency from **250.0 ms** (timeout) down to **17.58 ms** by failing fast locally while the downstream is unavailable.
+Against naive retries, the Circuit Breaker cuts backend calls by **52%** over the whole run (1,805 → 866) and by **99%** during the outage (864 → 10). Client p95 latency falls from **250.0 ms** (timeout) to **17.58 ms**, because calls fail fast locally while the downstream is unavailable. Latency here is that of a request's last attempt; time spent on earlier attempts and back-off is not added.
+
+The price is goodput: **70.00%** against 76.25% and 78.42%. The breaker sheds 360 requests, some of which a retry would have carried past the end of the outage.
 
 ![RPC Resilience Summary](charts/rpc_resilience_summary.svg)
 

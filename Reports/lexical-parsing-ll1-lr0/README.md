@@ -4,7 +4,7 @@
 
 ## Overview
 
-Compiler front-ends translate raw character streams into structured derivations in linear time. This module implements a maximal-munch deterministic lexer, an automated `FIRST`/`FOLLOW` set generator and LL(1) predictive table-driven parser, and an LR(0) canonical item-set (`CLOSURE`/`GOTO`) shift-reduce automaton, benchmarking parse-time scaling and table footprint across nested expression trees.
+Compiler front-ends translate raw character streams into structured derivations in linear time. This module implements a maximal-munch deterministic lexer, an automated `FIRST`/`FOLLOW` set generator and LL(1) predictive table-driven parser with parse-tree evaluation (a grammar that is not LL(1) is refused), and an LR(0) canonical item-set (`CLOSURE`/`GOTO`) shift-reduce automaton, benchmarking parse-time scaling and table footprint across nested expression trees.
 
 ## Architecture
 

@@ -44,7 +44,7 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/algorithms-
 | `N=4096` | 20,480 | **1,644** | **12.46×** | 4,096 | **39.4** |
 | `N=8192` | 40,960 | **3,246** | **12.62×** | 8,192 | **39.9** |
 
-At $N = 8,192$, the Wavelet-Tree FM-Index compresses the full-text index by **12.62×** (`3.2 KiB` vs. `40.0 KiB`) while answering exact 8-mer count queries in **~40 bitvector rank operations**—completely invariant to text size $N$.
+At $N = 8,192$, the Wavelet-Tree FM-Index compresses the full-text index by **12.62×** (`3.2 KiB` vs. `40.0 KiB`) while answering exact 8-mer count queries in **~40 bitvector rank operations**—independent of text size $N$ (39.4 to 41.6 across the table). The FM-Index sizes are computed for a packed layout at 1.25 bits per bitvector entry; the Python lists in `poc.py` take more.
 
 ![FM-Index Memory Footprint](charts/fmindex_memory_footprint.svg)
 

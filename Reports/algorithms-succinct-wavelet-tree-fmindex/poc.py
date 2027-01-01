@@ -208,7 +208,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     grouped_bar_chart(
         title="Index Memory Footprint: Uncompressed Suffix Array vs. Wavelet-Tree FM-Index",
-        subtitle="DNA alphabet (A,C,G,T,$): FM-Index compresses index + text into ~0.36 bytes/symbol (~13x smaller)",
+        subtitle=f"DNA alphabet (A,C,G,T,$): FM-Index needs {succ_b / n:.2f} bytes/symbol at N={n} ({uncomp_b / succ_b:.1f}x smaller)",
         categories=[f"N={n}" for n in lengths],
         series=[("Text + 32b Suffix Array (KiB)", sa_bytes), ("Succinct FM-Index (KiB)", fm_bytes)],
         y_label="Index Footprint (KiB)",
@@ -217,7 +217,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     line_chart(
         title="Exact 8-mer Pattern Count Operations: Linear Scan O(N) vs. FM-Index O(|P| log |Sigma|)",
-        subtitle="FM-Index backward search cost stays constant (~38 bitvector rank ops) regardless of text length N",
+        subtitle=f"FM-Index backward search cost stays at {min(fm_ops)}-{max(fm_ops)} bitvector rank ops regardless of text length N",
         x_labels=[f"N={n}" for n in lengths],
         series=[
             ("Linear Scan Comparisons", scan_ops),

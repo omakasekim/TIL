@@ -6,6 +6,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location("phd5_fs_crash_refinement_poc", Path(__file__).parent / "poc.py")
 assert _SPEC and _SPEC.loader
@@ -27,6 +28,23 @@ class TestFilesystemCrashRefinement(unittest.TestCase):
         self.assertEqual(res["double_crash_violations"], 0)
         self.assertEqual(res["barriers"], 4)
         self.assertGreater(res["crash_states"], 60)
+
+    def test_crash_during_recovery_covers_every_subset_of_its_writes(self) -> None:
+        for k in (2, 4):
+            res = poc.verify_wal_refined_fs(k)
+            # Log phase 2^k, commit phase 1 + 2^k, checkpoint phase 3^k, truncate phase 2
+            self.assertEqual(res["double_crash_states"], 2 ** (k + 1) + 3**k + 3)
+
+    def test_checker_catches_recovery_that_clears_the_log_too_early(self) -> None:
+        good_recover = poc.recover_wal
+
+        def clears_commit_without_barrier(disk: dict[str, str], keys: list[str]) -> dict[str, str]:
+            return {**good_recover(disk, keys), "wal:commit": ""}
+
+        with mock.patch.object(poc, "recover_wal", clears_commit_without_barrier):
+            res = poc.verify_wal_refined_fs(3)
+        self.assertEqual(res["violations"], 0)
+        self.assertGreater(res["double_crash_violations"], 0)
 
 
 if __name__ == "__main__":

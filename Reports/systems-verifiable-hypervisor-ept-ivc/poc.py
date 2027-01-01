@@ -8,11 +8,11 @@ Implements from scratch using only Python's standard library:
    - `VM_PRIVATE`: mapped exclusively in one Guest VM's Stage-2 EPT (unmapped from Host)
    - `SHARED_IVC`: explicitly shared ring-buffer page between two VMs
 2. Formal Isolation Invariant Checker verified after EVERY hypercall (`donate`,
-   `reclaim`, `share_ivc`, `unshare_ivc`):
+   `reclaim`, `share_ivc`):
    - Invariant 1 (Confidentiality): No `VM_PRIVATE` HPA is mapped in Host or any other VM's EPT.
    - Invariant 2 (Zero-on-Reclaim): Reclaiming a `VM_PRIVATE` page scrubs all bytes to 0.
-   - Invariant 3 (No Unauthorized Aliasing): Host attempts to map a `VM_PRIVATE` HPA are denied.
-3. Inter-VM Communication (IVC) lock-free ring buffer over `SHARED_IVC` pages vs.
+   - Invariant 3 (No Unauthorized Aliasing): Host attempts to map a private or shared HPA are denied.
+3. Inter-VM Communication (IVC) through `SHARED_IVC` pages vs.
    traditional VM-Exit trap-and-copy IPC, plus 2-level EPT walk latency with/without EPT-TLB.
 """
 
@@ -67,6 +67,9 @@ class Stage2EPT:
             return self.l1[top].pop(low)
         return None
 
+    def is_mapped(self, gpa: int) -> bool:
+        return (gpa & 0xF) in self.l1.get(gpa >> 4, {})
+
     def all_mapped_hpas(self) -> Set[int]:
         out: Set[int] = set()
         for sub in self.l1.values():
@@ -99,10 +102,14 @@ class VerifiableHypervisor:
         assert vm_id > 0 and vm_id not in self.epts
         self.epts[vm_id] = Stage2EPT(vm_id)
 
+    def _can_map_into(self, vm_id: int, gpa: int) -> bool:
+        """Only an existing guest VM may receive a page, and never over one it already has."""
+        return vm_id > 0 and vm_id in self.epts and not self.epts[vm_id].is_mapped(gpa)
+
     def hvc_donate_to_vm(self, hpa: int, vm_id: int, guest_gpa: int) -> bool:
         """Donate a HOST_OWNED page exclusively to `vm_id` as VM_PRIVATE."""
         meta = self.pages[hpa]
-        if meta.state != "HOST_OWNED" or meta.owner != 0:
+        if meta.state != "HOST_OWNED" or meta.owner != 0 or not self._can_map_into(vm_id, guest_gpa):
             self.denied_attacks += 1
             return False
         self.epts[0].unmap_page(hpa)
@@ -139,7 +146,10 @@ class VerifiableHypervisor:
             self.denied_attacks += 1
             return False
         meta = self.pages[hpa]
-        if meta.state != "VM_PRIVATE" or meta.owner != src_vm:
+        if meta.state != "VM_PRIVATE" or meta.owner != src_vm or dst_vm == src_vm:
+            self.denied_attacks += 1
+            return False
+        if not self._can_map_into(dst_vm, dst_gpa):
             self.denied_attacks += 1
             return False
         meta.state = "SHARED_IVC"
@@ -149,9 +159,9 @@ class VerifiableHypervisor:
         return True
 
     def attempt_host_illegal_map(self, hpa: int) -> bool:
-        """Simulate a compromised Host kernel trying to map a Guest's VM_PRIVATE page."""
+        """Simulate a compromised Host kernel trying to map a guest page, private or shared."""
         meta = self.pages[hpa]
-        if meta.state == "VM_PRIVATE":
+        if meta.state != "HOST_OWNED":
             self.denied_attacks += 1
             return False
         return True

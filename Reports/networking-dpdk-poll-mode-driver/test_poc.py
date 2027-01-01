@@ -28,6 +28,12 @@ class TestDPDKPMD(unittest.TestCase):
         self.assertGreater(k.drop_rate_pct, 85.0)
         self.assertGreater(d.delivered_mpps / k.delivered_mpps, 10.0)
 
+    def test_burst_sizes_outside_the_ring_are_rejected(self) -> None:
+        for burst in (0, -1, 2048):
+            with self.assertRaises(ValueError):
+                poc.simulate_packet_forwarding("dpdk_pmd", 1.0, burst_size=burst)
+        self.assertEqual(poc.simulate_packet_forwarding("dpdk_pmd", 1.0, burst_size=3).cycles_per_pkt, 105.0)
+
 
 if __name__ == "__main__":
     unittest.main()

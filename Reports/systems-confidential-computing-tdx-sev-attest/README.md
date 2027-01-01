@@ -35,6 +35,8 @@ python3 -W error -m unittest discover -s Reports/systems-confidential-computing-
 
 ### 3.1 Attestation Latency & Wire Format Comparison
 
+The times are for this Python simulator, which signs with HMAC-SHA256 and measures with SHA-256 (real TDX and SEV-SNP measurements are SHA-384, signed with ECDSA). They show the relative hashing work, not the latency of TDX or SEV-SNP hardware. The wire sizes are constants taken from the real formats.
+
 | Architecture | Quote / Report Gen ($\mu$s) | Verifier Check ($\mu$s) | Wire Payload (Bytes) |
 | :--- | ---: | ---: | ---: |
 | `Intel TDX (DCAP Quote v4)` | `4.32` | `1.38` | `4,560` |
@@ -49,7 +51,7 @@ python3 -W error -m unittest discover -s Reports/systems-confidential-computing-
 | Untrusted SEV-SNP privilege level (`VMPL > 0`) | `False` | `UNTRUSTED_VMPL` |
 | Replayed SEV-SNP verifier nonce | `False` | `NONCE_REPLAY_MISMATCH` |
 
-- **Wire & Latency Profile:** SEV-SNP reports are `3.85x` smaller on the wire (`1,184 B` vs `4,560 B`) because VCEK certificates are cached out-of-band rather than embedded in every quote, while TDX incurs extra hashing work (`4.32 us` vs `1.53 us`) to extend `RTMR[0..3]` across boot stages.
+- **Wire & Latency Profile:** SEV-SNP reports are `3.85x` smaller on the wire (`1,184 B` vs `4,560 B`) because VCEK certificates are cached out-of-band rather than embedded in every quote, while the simulated TDX quote needs extra hashing work (`4.32 us` vs `1.53 us`) to extend `RTMR[0..3]` across boot stages.
 
 ![Attestation Generation vs Verification Latency](charts/attestation_latency.svg)
 

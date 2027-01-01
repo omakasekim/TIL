@@ -4,6 +4,9 @@
 Implements:
 1. RSA-Group Sequential Evaluator: computes y = x^(2^T) mod N via T inherently
    sequential modular squarings (cannot be parallelized without knowing phi(N)).
+   All group elements live in Z_N* / {1, -1} and are written as min(v, N - v).
+   Without that step -1 has known order 2, and both proofs below can be forged
+   for the false output N - y.
 2. Wesolowski's VDF Proof (O(1) proof size = 1 group element):
    - Fiat-Shamir hash-to-prime l = H_prime(x, y, T).
    - Prover computes quotient q = floor(2^T / l) (via streaming long-division
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sys
 import time
 from dataclasses import dataclass
@@ -34,10 +38,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.svg_charts import bar_chart, grouped_bar_chart
-
-# 256-bit RSA-style composite N = p * q (two deterministic 128-bit primes; factors discarded!)
-_P = (1 << 127) - 1  # Mersenne prime M127
-_Q = (1 << 127) + 45  # Verified prime? Let's find next prime deterministically at startup
 
 
 def _is_probable_prime(n: int) -> bool:
@@ -74,7 +74,20 @@ def _next_prime(start: int) -> int:
     return cand
 
 
+# 255-bit demo modulus N = (2^127 - 1) * (2^127 + 1059). Its factors are public, so anyone can
+# shortcut the delay. A real VDF needs a 2048-bit N whose factors nobody knows.
 RSA_N = _next_prime((1 << 127) - 1) * _next_prime((1 << 127) + 1001)
+
+
+def canonical(v: int, n: int = RSA_N) -> int:
+    """Representative of {v, -v} in Z_N* / {1, -1}: the smaller of v and N - v."""
+    v %= n
+    return min(v, n - v)
+
+
+def is_group_element(v: int, n: int = RSA_N) -> bool:
+    """Accept only the canonical form, so that N - v and v + N are refused."""
+    return 0 < v <= n // 2 and math.gcd(v, n) == 1
 
 
 def hash_to_prime(x: int, y: int, t: int, bits: int = 64) -> int:
@@ -94,11 +107,11 @@ def fs_challenge(x: int, y: int, mu: int, bits: int = 64) -> int:
 
 
 def vdf_eval(x: int, t: int, n: int = RSA_N) -> int:
-    """Sequential VDF evaluation: y = x^(2^T) mod N."""
+    """Sequential VDF evaluation: y = x^(2^T) mod N, in canonical form."""
     cur = x % n
     for _ in range(t):
         cur = (cur * cur) % n
-    return cur
+    return canonical(cur, n)
 
 
 def wesolowski_prove(x: int, y: int, t: int, n: int = RSA_N) -> Tuple[int, int]:
@@ -113,44 +126,48 @@ def wesolowski_prove(x: int, y: int, t: int, n: int = RSA_N) -> Tuple[int, int]:
         pi = (pi * pi) % n
         if bit:
             pi = (pi * x) % n
-    return pi, l_prime
+    return canonical(pi, n), l_prime
 
 
 def wesolowski_verify(x: int, y: int, t: int, pi: int, n: int = RSA_N) -> bool:
-    """Verify Wesolowski proof in O(log T): check pi^l * x^(2^T mod l) == y (mod N)."""
+    """Verify Wesolowski proof in O(log T): check pi^l * x^(2^T mod l) == y in Z_N* / {1, -1}."""
+    if not (is_group_element(y, n) and is_group_element(pi, n)):
+        return False
     l_prime = hash_to_prime(x, y, t)
     r = pow(2, t, l_prime)
     lhs = (pow(pi, l_prime, n) * pow(x, r, n)) % n
-    return lhs == (y % n)
+    return canonical(lhs, n) == y
 
 
 def pietrzak_prove(x: int, y: int, t: int, n: int = RSA_N) -> List[int]:
     """Compute Pietrzak recursive halving proof (log2(T) group elements)."""
     assert t > 0 and (t & (t - 1)) == 0, "T must be a power of 2 for Pietrzak halving"
     proof: List[int] = []
-    cur_x, cur_y, cur_t = x % n, y % n, t
+    cur_x, cur_y, cur_t = canonical(x, n), canonical(y, n), t
     while cur_t > 1:
         half = cur_t // 2
         mu = vdf_eval(cur_x, half, n)
         proof.append(mu)
         r = fs_challenge(cur_x, cur_y, mu)
-        cur_x = (pow(cur_x, r, n) * mu) % n
-        cur_y = (pow(mu, r, n) * cur_y) % n
+        cur_x = canonical(pow(cur_x, r, n) * mu, n)
+        cur_y = canonical(pow(mu, r, n) * cur_y, n)
         cur_t = half
     return proof
 
 
 def pietrzak_verify(x: int, y: int, t: int, proof: List[int], n: int = RSA_N) -> bool:
     """Verify Pietrzak proof in O(log T) modular exponentiations."""
-    cur_x, cur_y, cur_t = x % n, y % n, t
+    if not is_group_element(y, n):
+        return False
+    cur_x, cur_y, cur_t = canonical(x, n), y, t
     for mu in proof:
-        if cur_t <= 1:
+        if cur_t <= 1 or not is_group_element(mu, n):
             return False
         r = fs_challenge(cur_x, cur_y, mu)
-        cur_x = (pow(cur_x, r, n) * mu) % n
-        cur_y = (pow(mu, r, n) * cur_y) % n
+        cur_x = canonical(pow(cur_x, r, n) * mu, n)
+        cur_y = canonical(pow(mu, r, n) * cur_y, n)
         cur_t //= 2
-    return cur_t == 1 and ((cur_x * cur_x) % n == cur_y)
+    return cur_t == 1 and canonical(cur_x * cur_x, n) == cur_y
 
 
 def run_benchmarks() -> Dict[str, object]:

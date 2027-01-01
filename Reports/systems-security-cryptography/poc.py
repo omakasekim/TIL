@@ -3,7 +3,7 @@
 
 Implements and empirically evaluates three graduate security primitives:
 1. Timing Side-Channel Leakage Detection (Welch's t-test, dudect methodology):
-   Compares early-exit byte comparison vs. constant-time XOR-accumulate comparison
+   Compares early-exit byte comparison vs. constant-time `hmac.compare_digest`
    on secret tokens, computing empirical |t|-statistics (|t| > 4.5 => timing leak).
 2. Merkle Audit Tree with O(log N) cryptographic inclusion proofs & tamper detection.
 3. Shamir's (k, n) Threshold Secret Sharing over prime field GF(2^61 - 1) using
@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import itertools
 import json
 import math
 import random
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -90,6 +91,11 @@ def _sha256(data: bytes) -> bytes:
 
 
 class MerkleTree:
+    """RFC 6962 tree: an unpaired node moves up unchanged.
+
+    Hashing it with a copy of itself instead would give [a, b, c] and [a, b, c, c] one root.
+    """
+
     def __init__(self, leaves: List[bytes]) -> None:
         if not leaves:
             raise ValueError("MerkleTree requires at least one leaf")
@@ -98,9 +104,7 @@ class MerkleTree:
             cur = self.levels[-1]
             nxt: List[bytes] = []
             for i in range(0, len(cur), 2):
-                left = cur[i]
-                right = cur[i + 1] if i + 1 < len(cur) else cur[i]
-                nxt.append(_sha256(b"\x01" + left + right))
+                nxt.append(_sha256(b"\x01" + cur[i] + cur[i + 1]) if i + 1 < len(cur) else cur[i])
             self.levels.append(nxt)
 
     @property
@@ -108,14 +112,15 @@ class MerkleTree:
         return self.levels[-1][0]
 
     def proof(self, index: int) -> List[Tuple[str, bytes]]:
+        if not 0 <= index < len(self.levels[0]):
+            raise IndexError(f"No leaf {index}")
         path: List[Tuple[str, bytes]] = []
         idx = index
         for lvl in self.levels[:-1]:
-            if idx % 2 == 0:
-                sib = lvl[idx + 1] if idx + 1 < len(lvl) else lvl[idx]
-                path.append(("R", sib))
-            else:
+            if idx % 2 == 1:
                 path.append(("L", lvl[idx - 1]))
+            elif idx + 1 < len(lvl):
+                path.append(("R", lvl[idx + 1]))
             idx //= 2
         return path
 
@@ -134,10 +139,12 @@ class MerkleTree:
 PRIME = (1 << 61) - 1
 
 
-def shamir_split(secret: int, k: int, n: int, seed: int = 42) -> List[Tuple[int, int]]:
+def shamir_split(secret: int, k: int, n: int, seed: Optional[int] = None) -> List[Tuple[int, int]]:
+    """Split `secret` into n shares. A fixed `seed` makes the shares predictable: for tests only."""
     assert 1 <= k <= n and 0 <= secret < PRIME
-    rng = random.Random(seed)
-    coeffs = [secret] + [rng.randrange(1, PRIME) for _ in range(k - 1)]
+    rng = random.SystemRandom() if seed is None else random.Random(seed)
+    # Zero must be possible: without it, k - 1 shares would rule out some secrets
+    coeffs = [secret] + [rng.randrange(PRIME) for _ in range(k - 1)]
     shares: List[Tuple[int, int]] = []
     for x in range(1, n + 1):
         y = 0
@@ -193,13 +200,13 @@ def run_benchmark_and_charts() -> Dict[str, object]:
 
     secret = 0x1337CAFEBABE
     shares = shamir_split(secret, k=3, n=5)
-    recovered = shamir_reconstruct(shares[:3])
-    assert recovered == secret
+    recovered = all(shamir_reconstruct(list(trio)) == secret for trio in itertools.combinations(shares, 3))
+    assert recovered
 
     return {
         "timing_sidechannel": timing,
         "merkle_proof_bytes_4096": proof_bytes[-1],
-        "shamir_3of5_verified": recovered == secret,
+        "shamir_3of5_verified": recovered,
     }
 
 

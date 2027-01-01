@@ -31,17 +31,19 @@ python3 -W error -m unittest discover -s Reports/distributed-deterministic-datab
 
 ## 3. Benchmark Results & Visual Analysis
 
+These are counts from a simulation: transactions run in waves of 8, a lock conflict aborts a transaction, and it retries in the next wave until it commits. The abort rate is the share of attempts that abort. Calvin runs the log one transaction at a time in order, so it has no lock conflicts by construction; the cost of replicating the log is not counted.
+
 ### 3.1 Contention Abort Rate & Cross-Shard RTTs (400 Txns, 4 Shards, 64 Keys)
 
 | Hotspot Skew | Calvin Abort Rate | 2PL + 2PC Abort Rate | Calvin RTTs / Commit | 2PL + 2PC RTTs / Commit |
 | :--- | ---: | ---: | ---: | ---: |
-| `0%` (Uniform) | **0.0%** | 18.8% | **0.77** | 2.47 |
-| `20%` | **0.0%** | 21.2% | **0.77** | 2.50 |
-| `40%` | **0.0%** | 23.5% | **0.77** | 2.53 |
-| `60%` | **0.0%** | 35.5% | **0.80** | 2.74 |
-| `80%` (High Skew) | **0.0%** | 45.2% | **0.75** | 2.93 |
+| `0%` (Uniform) | **0.0%** | 20.9% | **0.77** | 2.53 |
+| `20%` | **0.0%** | 25.4% | **0.77** | 2.56 |
+| `40%` | **0.0%** | 30.8% | **0.77** | 2.66 |
+| `60%` | **0.0%** | 44.1% | **0.80** | 3.02 |
+| `80%` (High Skew) | **0.0%** | 53.2% | **0.75** | 3.09 |
 
-At 80% hotspot skew, Calvin sustains **0.0%** contention aborts (vs. 45.2% in 2PL+2PC) and cuts cross-shard network RTTs per commit by **3.9x** (0.75 vs. 2.93), with bit-for-bit replica determinism verified.
+At 80% hotspot skew, Calvin sustains **0.0%** contention aborts (vs. 53.2% in 2PL+2PC) and cuts cross-shard network RTTs per commit by **4.1x** (0.75 vs. 3.09), with bit-for-bit replica determinism verified.
 
 ![Calvin vs 2PC Abort Rates](charts/calvin_vs_2pc_aborts.svg)
 

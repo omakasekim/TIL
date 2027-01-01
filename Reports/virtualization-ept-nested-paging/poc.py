@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Master's Year 2: Hardware Virtualization — EPT 2D Nested Paging, PWC & Huge Pages.
 
-Implements a cycle-accurate 2D page-table walker for x86-64 hardware-assisted
+Implements a 2D page-table walker that counts memory accesses for x86-64 hardware-assisted
 virtualization (Guest 4-level page table nested inside 4-level Extended Page
 Tables / EPT):
 1. Naive 2D Nested Page Walk: up to (Lg + 1) * (Lh + 1) - 1 = 24 memory
@@ -84,6 +84,8 @@ class NestedMMUSimulator:
         self.huge_pages = huge_pages
         self.guest_levels = guest_levels - 1 if huge_pages else guest_levels
         self.ept_levels = ept_levels - 1 if huge_pages else ept_levels
+        # EPT leaf entries map 4 KiB (bits 0-11) or 2 MiB (bits 0-20)
+        self.page_shift = 21 if huge_pages else 12
         self.stats = WalkStats()
 
     def _ept_walk(self, gpa: int) -> int:
@@ -94,7 +96,7 @@ class NestedMMUSimulator:
         start_level = self.ept_levels
         if self.use_pwc:
             for lvl in range(2, self.ept_levels + 1):
-                prefix = gpa >> (12 + 9 * (lvl - 1))
+                prefix = gpa >> (self.page_shift + 9 * (lvl - 1))
                 key = (lvl, prefix)
                 if self.pwc.get(key) is not None:
                     self.stats.pwc_hits += 1
@@ -106,36 +108,37 @@ class NestedMMUSimulator:
         for lvl in range(start_level, 0, -1):
             accesses += 1
             if self.use_pwc and lvl >= 2:
-                prefix = gpa >> (12 + 9 * (lvl - 1))
+                prefix = gpa >> (self.page_shift + 9 * (lvl - 1))
                 self.pwc.put((lvl, prefix), gpa ^ (lvl * 0x9E3779B9))
         return accesses
 
     def translate(self, gva: int, vpid: int = 1) -> Tuple[int, int]:
         """Translate gVA -> hPA, returning (hPA, memory_accesses_incurred)."""
-        page_shift = 21 if self.huge_pages else 12
-        vpn = gva >> page_shift
+        vpn = gva >> self.page_shift
+        offset = gva & ((1 << self.page_shift) - 1)
         cached = self.tlb.get((vpid, vpn))
         if cached is not None:
             self.stats.tlb_hits += 1
-            return cached, 0
+            return cached | offset, 0
 
         self.stats.tlb_misses += 1
         accesses = 0
         # Each guest page table level requires an EPT walk to locate the guest PTE in hPA,
         # followed by 1 memory read of the guest PTE itself.
         for g_lvl in range(self.guest_levels, 0, -1):
-            guest_pt_gpa = ((vpn >> (9 * (g_lvl - 1))) << 12) + (g_lvl * 0x100000)
+            # One 4 KiB guest table holds the entries of 512 consecutive pages
+            guest_pt_gpa = ((vpn >> (9 * g_lvl)) << 12) + (g_lvl * 0x100000)
             accesses += self._ept_walk(guest_pt_gpa)
             accesses += 1  # Read guest page-table entry
 
         # Final EPT walk to translate the leaf gPA -> hPA
-        final_gpa = (vpn << page_shift) + 0x40000000
+        final_gpa = (vpn << self.page_shift) + 0x40000000
         accesses += self._ept_walk(final_gpa)
 
         hpa = final_gpa + 0x80000000
         self.tlb.put((vpid, vpn), hpa)
         self.stats.total_mem_accesses += accesses
-        return hpa, accesses
+        return hpa | offset, accesses
 
 
 def generate_trace(num_pages: int, num_accesses: int, seed: int = 42) -> List[int]:

@@ -49,6 +49,8 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/probabilist
 | Standard Count-Min Sketch | 7.35 | 7.92 |
 | **Conservative Update CMS** | **0.00** | **4.78** |
 
+Each HyperLogLog row is a single draw (one fixed hash function), so the measured errors do not fall steadily with $p$; the theoretical column is the typical error. In the sketch, Conservative Update removes the error on the heavy hitters and cuts the tail error by 1.7x.
+
 ![HyperLogLog Precision Error](charts/hll_precision_error.svg)
 
 ![Count-Min Sketch Conservative Update](charts/cms_conservative_update.svg)

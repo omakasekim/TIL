@@ -2,8 +2,8 @@
 """Year 3-4 Module 04: Automata Theory & Computational Complexity (Hopcroft DFA & 2-SAT vs 3-SAT).
 
 Implements:
-1. Subset Construction + Hopcroft's O(N log N) DFA Minimization algorithm on
-   redundant deterministic finite automata, verifying exact language equivalence.
+1. Hopcroft's O(N log N) DFA Minimization algorithm on redundant deterministic
+   finite automata (unreachable states removed first), checking that the language is kept.
 2. Complexity Separation Demo (P vs. NP-Complete):
    - 2-SAT solved in linear O(V + E) time via Tarjan's Strongly Connected Components.
    - 3-SAT solved via DPLL backtracking near the clause/variable phase transition (m/n ~ 4.26).
@@ -45,51 +45,64 @@ class Dfa:
         return cur in self.accept
 
 
+def reachable_states(dfa: Dfa) -> Set[int]:
+    seen = {dfa.start}
+    stack = [dfa.start]
+    while stack:
+        q = stack.pop()
+        for ch in dfa.alphabet:
+            nxt = dfa.trans[(q, ch)]
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
 def hopcroft_minimize(dfa: Dfa) -> Dfa:
-    non_accept = dfa.states - dfa.accept
-    partitions: List[Set[int]] = [s for s in (set(dfa.accept), set(non_accept)) if s]
-    worklist: List[Set[int]] = [set(p) for p in partitions]
+    """Minimal DFA for the same language. Unreachable states are dropped first."""
+    reachable = reachable_states(dfa)
+    accept = dfa.accept & reachable
+    partitions: List[Set[int]] = [s for s in (set(accept), reachable - accept) if s]
+    block_of: Dict[int, int] = {q: idx for idx, part in enumerate(partitions) for q in part}
+    worklist: Set[int] = set(range(len(partitions)))
 
     # Reverse transition map
     rev: Dict[Tuple[int, str], Set[int]] = {}
     for (u, ch), v in dfa.trans.items():
-        rev.setdefault((v, ch), set()).add(u)
+        if u in reachable:
+            rev.setdefault((v, ch), set()).add(u)
 
     while worklist:
-        a = worklist.pop()
+        splitter = set(partitions[worklist.pop()])
         for ch in dfa.alphabet:
-            x: Set[int] = set()
-            for q in a:
-                x |= rev.get((q, ch), set())
-            new_parts: List[Set[int]] = []
-            for y in partitions:
-                inter = y & x
-                diff = y - x
-                if inter and diff:
-                    new_parts.extend([inter, diff])
-                    if y in worklist:
-                        worklist.remove(y)
-                        worklist.extend([inter, diff])
-                    else:
-                        worklist.append(inter if len(inter) <= len(diff) else diff)
+            # Group the predecessors by block: only blocks that are hit cost any work
+            hit: Dict[int, Set[int]] = {}
+            for q in splitter:
+                for u in rev.get((q, ch), ()):
+                    hit.setdefault(block_of[u], set()).add(u)
+            for idx, inter in hit.items():
+                block = partitions[idx]
+                if len(inter) == len(block):
+                    continue
+                block -= inter
+                new_idx = len(partitions)
+                partitions.append(inter)
+                for q in inter:
+                    block_of[q] = new_idx
+                if idx in worklist or len(inter) <= len(block):
+                    worklist.add(new_idx)
                 else:
-                    new_parts.append(y)
-            partitions = new_parts
-
-    state_to_id: Dict[int, int] = {}
-    for idx, part in enumerate(partitions):
-        for q in part:
-            state_to_id[q] = idx
+                    worklist.add(idx)
 
     new_trans: Dict[Tuple[int, str], int] = {}
     for (u, ch), v in dfa.trans.items():
-        new_trans[(state_to_id[u], ch)] = state_to_id[v]
-    new_accept = {state_to_id[q] for q in dfa.accept}
+        if u in reachable:
+            new_trans[(block_of[u], ch)] = block_of[v]
     return Dfa(
         states=set(range(len(partitions))),
         alphabet=set(dfa.alphabet),
-        start=state_to_id[dfa.start],
-        accept=new_accept,
+        start=block_of[dfa.start],
+        accept={block_of[q] for q in accept},
         trans=new_trans,
     )
 
@@ -226,6 +239,34 @@ def solve_3sat_dpll(n_vars: int, clauses: List[List[int]]) -> Tuple[bool, int]:
     return dpll(clauses), nodes[0]
 
 
+def sat_scaling(ns: List[int], instances: int = 40) -> Tuple[List[float], List[float], List[float]]:
+    """Mean 2-SAT ms, 3-SAT ms and DPLL nodes per size, with 3-SAT near the phase transition.
+
+    Each size uses many random formulas, because the search effort varies widely between them.
+    """
+    rng = random.Random(42)
+    t_2sat_ms, t_3sat_ms, nodes_3sat = [], [], []
+    for n in ns:
+        batch_2sat = [
+            [(rng.choice([-1, 1]) * rng.randint(1, n), rng.choice([-1, 1]) * rng.randint(1, n)) for _ in range(int(n * 1.5))]
+            for _ in range(instances)
+        ]
+        t0 = time.perf_counter()
+        for c2 in batch_2sat:
+            solve_2sat(n, c2)
+        t_2sat_ms.append(round((time.perf_counter() - t0) / instances * 1000.0, 3))
+
+        batch_3sat = [
+            [[rng.choice([-1, 1]) * v for v in rng.sample(range(1, n + 1), 3)] for _ in range(int(n * 4.26))]
+            for _ in range(instances)
+        ]
+        t1 = time.perf_counter()
+        nodes = sum(solve_3sat_dpll(n, c3)[1] for c3 in batch_3sat)
+        t_3sat_ms.append(round((time.perf_counter() - t1) / instances * 1000.0, 3))
+        nodes_3sat.append(round(nodes / instances, 1))
+    return t_2sat_ms, t_3sat_ms, nodes_3sat
+
+
 def run_benchmark_and_charts() -> Dict[str, object]:
     out_dir = Path(__file__).resolve().parent / "charts"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -247,28 +288,12 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         colors=["#f43f5e", "#34d399"],
     )
 
-    # 2-SAT vs 3-SAT scaling near phase transition
-    rng = random.Random(42)
     ns = [12, 18, 24, 30]
-    t_2sat_ms, t_3sat_ms = [], []
-    for n in ns:
-        c2 = [(rng.choice([-1, 1]) * rng.randint(1, n), rng.choice([-1, 1]) * rng.randint(1, n)) for _ in range(int(n * 1.5))]
-        t0 = time.perf_counter()
-        for _ in range(20):
-            solve_2sat(n, c2)
-        t_2sat_ms.append(round(((time.perf_counter() - t0) / 20.0) * 1000.0, 3))
-
-        c3 = [
-            [rng.choice([-1, 1]) * v for v in rng.sample(range(1, n + 1), 3)]
-            for _ in range(int(n * 4.26))
-        ]
-        t1 = time.perf_counter()
-        solve_3sat_dpll(n, c3)
-        t_3sat_ms.append(round((time.perf_counter() - t1) * 1000.0, 3))
+    t_2sat_ms, t_3sat_ms, nodes_3sat = sat_scaling(ns)
 
     line_chart(
         title="P vs. NP-Complete Scaling: 2-SAT (Tarjan SCC) vs. 3-SAT (DPLL)",
-        subtitle="3-SAT at phase transition (m/n = 4.26) grows exponentially while 2-SAT stays linear",
+        subtitle="Mean of 40 random formulas per size: 3-SAT at m/n = 4.26 grows much faster than linear 2-SAT",
         x_labels=[f"n={n}" for n in ns],
         series=[("2-SAT Tarjan O(V+E) (ms)", t_2sat_ms), ("3-SAT DPLL (ms)", t_3sat_ms)],
         y_label="Solve Time (ms)",
@@ -280,6 +305,7 @@ def run_benchmark_and_charts() -> Dict[str, object]:
         "dfa_states_after": len(min_dfa.states),
         "sat_2sat_ms": dict(zip(ns, t_2sat_ms)),
         "sat_3sat_ms": dict(zip(ns, t_3sat_ms)),
+        "sat_3sat_nodes": dict(zip(ns, nodes_3sat)),
     }
 
 

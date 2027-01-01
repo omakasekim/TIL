@@ -3,13 +3,14 @@
 
 Implements:
 1. Binary Buddy Allocator with O(log N) power-of-2 block splitting and XOR-address coalescing.
-2. Slab Allocator with fixed-size object caches (32B, 64B, 128B, 256B, 512B) backed by 4 KiB pages.
+2. Slab Allocator with fixed-size object caches (24, 48, 96, 192, 384 and 768 bytes) backed by 4 KiB pages.
 3. First-Fit Coalescing Free-List Allocator as a baseline.
 Benchmarks internal fragmentation, allocation failure rate under churn, and operations/ms.
 """
 
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import random
@@ -37,10 +38,23 @@ class BuddyAllocator:
         self.min_order = int(math.log2(min_block))
         self.max_order = int(math.log2(total_bytes))
         self.free_lists: Dict[int, set[int]] = {o: set() for o in range(self.min_order, self.max_order + 1)}
-        self.free_lists[self.max_order].add(0)
+        # Lowest address first. An address may linger here after its block was merged; the set decides
+        self._free_heaps: Dict[int, List[int]] = {o: [] for o in self.free_lists}
+        self._add_free(self.max_order, 0)
         self.allocated: Dict[int, Tuple[int, int]] = {}  # addr -> (order, requested_bytes)
         self.splits = 0
         self.coalesces = 0
+
+    def _add_free(self, order: int, addr: int) -> None:
+        self.free_lists[order].add(addr)
+        heapq.heappush(self._free_heaps[order], addr)
+
+    def _take_lowest(self, order: int) -> int:
+        while True:
+            addr = heapq.heappop(self._free_heaps[order])
+            if addr in self.free_lists[order]:
+                self.free_lists[order].remove(addr)
+                return addr
 
     def _order_for(self, size: int) -> int:
         actual = max(self.min_block, 1 << (size - 1).bit_length()) if size > 0 else self.min_block
@@ -55,12 +69,11 @@ class BuddyAllocator:
             order += 1
         if order > self.max_order:
             return None
-        addr = min(self.free_lists[order])
-        self.free_lists[order].remove(addr)
+        addr = self._take_lowest(order)
         while order > target_order:
             order -= 1
             buddy = addr ^ (1 << order)
-            self.free_lists[order].add(buddy)
+            self._add_free(order, buddy)
             self.splits += 1
         self.allocated[addr] = (target_order, size)
         return addr
@@ -76,7 +89,7 @@ class BuddyAllocator:
                 self.coalesces += 1
             else:
                 break
-        self.free_lists[order].add(addr)
+        self._add_free(order, addr)
 
     def internal_fragmentation_pct(self) -> float:
         if not self.allocated:
@@ -102,7 +115,8 @@ class SlabAllocator:
         self.page_size = page_size
         self.classes = tuple(sorted(classes))
         self.free_pages: List[int] = [i * page_size for i in range(total_bytes // page_size)]
-        self.caches: Dict[int, List[SlabPage]] = {c: [] for c in self.classes}
+        # Per class, the pages that still have a free slot, keyed by page address
+        self.partial: Dict[int, Dict[int, SlabPage]] = {c: {} for c in self.classes}
         self.allocated: Dict[int, Tuple[int, SlabPage, int]] = {}  # addr -> (slot_size, page, req)
 
     def _class_for(self, size: int) -> Optional[int]:
@@ -115,19 +129,24 @@ class SlabAllocator:
         cls = self._class_for(size)
         if cls is None:
             return None
-        for page in self.caches[cls]:
-            if page.free_slots:
-                slot = page.free_slots.pop()
-                self.allocated[slot] = (cls, page, size)
-                return slot
+        pages = self.partial[cls]
+        if pages:
+            page = next(iter(pages.values()))
+            slot = page.free_slots.pop()
+            if not page.free_slots:
+                del pages[page.page_addr]
+            self.allocated[slot] = (cls, page, size)
+            return slot
+
         if not self.free_pages:
             return None
         p_addr = self.free_pages.pop()
         cap = self.page_size // cls
         slots = [p_addr + i * cls for i in range(cap - 1, -1, -1)]
         page = SlabPage(slot_size=cls, page_addr=p_addr, capacity=cap, free_slots=slots)
-        self.caches[cls].append(page)
         slot = page.free_slots.pop()
+        if page.free_slots:
+            pages[p_addr] = page
         self.allocated[slot] = (cls, page, size)
         return slot
 
@@ -135,8 +154,10 @@ class SlabAllocator:
         cls, page, _ = self.allocated.pop(addr)
         page.free_slots.append(addr)
         if len(page.free_slots) == page.capacity:
-            self.caches[cls].remove(page)
+            self.partial[cls].pop(page.page_addr, None)
             self.free_pages.append(page.page_addr)
+        else:
+            self.partial[cls][page.page_addr] = page
 
     def internal_fragmentation_pct(self) -> float:
         if not self.allocated:

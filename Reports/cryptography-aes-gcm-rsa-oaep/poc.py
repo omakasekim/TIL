@@ -169,8 +169,8 @@ def aes128_gcm_decrypt(key: bytes, nonce: bytes, ciphertext: bytes, tag: bytes, 
 # ---------------------------------------------------------------------------
 
 def _is_probable_prime(n: int, rng: random.Random, rounds: int = 12) -> bool:
-    if n < 2 or n % 2 == 0:
-        return n == 2
+    if n < 2 or n % 2 == 0 or n == 3:
+        return n in (2, 3)
     d, s = n - 1, 0
     while d % 2 == 0:
         d //= 2
@@ -189,14 +189,15 @@ def _is_probable_prime(n: int, rng: random.Random, rounds: int = 12) -> bool:
     return True
 
 
-def generate_rsa_keypair(bits: int = 512, seed: int = 42) -> Tuple[Tuple[int, int], Tuple[int, int]]:
+def generate_rsa_keypair(bits: int = 1024, seed: int = 42) -> Tuple[Tuple[int, int], Tuple[int, int]]:
     rng = random.Random(seed)
     e = 65537
     half = bits // 2
 
     def gen_prime() -> int:
         while True:
-            cand = rng.getrandbits(half) | (1 << (half - 1)) | 1
+            # Two top bits set: the product of two such primes always has the full bit length
+            cand = rng.getrandbits(half) | (3 << (half - 2)) | 1
             if _is_probable_prime(cand, rng):
                 return cand
 
@@ -243,19 +244,20 @@ def rsa_oaep_decrypt(priv: Tuple[int, int], ct: bytes) -> bytes:
     n, d = priv
     k = (n.bit_length() + 7) // 8
     hlen = 32
-    m = pow(int.from_bytes(ct, "big"), d, n)
-    em = m.to_bytes(k, "big")
-    if em[0] != 0:
-        raise ValueError("OAEP decoding error")
+    c = int.from_bytes(ct, "big")
+    if len(ct) != k or c >= n or k < 2 * hlen + 2:
+        raise ValueError("OAEP decryption error")
+    em = pow(c, d, n).to_bytes(k, "big")
     masked_seed = em[1 : 1 + hlen]
     masked_db = em[1 + hlen :]
     seed = bytes(a ^ b for a, b in zip(masked_seed, _mgf1_sha256(masked_db, hlen)))
     db = bytes(a ^ b for a, b in zip(masked_db, _mgf1_sha256(seed, k - hlen - 1)))
-    if not hmac.compare_digest(db[:hlen], hashlib.sha256(b"").digest()):
-        raise ValueError("OAEP label hash mismatch")
+    label_ok = hmac.compare_digest(db[:hlen], hashlib.sha256(b"").digest())
     sep = db.find(b"\x01", hlen)
-    if sep == -1 or any(b != 0 for b in db[hlen:sep]):
-        raise ValueError("OAEP padding error")
+    padding_ok = sep != -1 and not any(db[hlen:sep])
+    # RFC 8017, 7.1.2: every failure must look the same, or the answer leaks the plaintext
+    if em[0] != 0 or not label_ok or not padding_ok:
+        raise ValueError("OAEP decryption error")
     return db[sep + 1 :]
 
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
@@ -43,9 +43,9 @@ def tokenize(src: str) -> List[Token]:
         ch = src[i]
         if ch.isspace():
             i += 1
-        elif ch.isdigit():
+        elif ch.isdecimal():
             j = i
-            while j < n and src[j].isdigit():
+            while j < n and src[j].isdecimal():
                 j += 1
             tokens.append(Token("num", src[i:j]))
             i = j
@@ -132,6 +132,12 @@ def build_ll1_table(grammar: Dict[str, List[Tuple[str, ...]]], start: str) -> Di
     nonterms = set(grammar.keys())
     table: Dict[Tuple[str, str], Tuple[str, ...]] = {}
 
+    def add_entry(lhs: str, terminal: str, rhs: Tuple[str, ...]) -> None:
+        other = table.setdefault((lhs, terminal), rhs)
+        if other != rhs:
+            raise ValueError(f"Grammar is not LL(1): {lhs} on {terminal!r} can be {other} or {rhs}")
+
+
     for lhs, prods in grammar.items():
         for rhs in prods:
             rhs_first: Set[str] = set()
@@ -148,10 +154,10 @@ def build_ll1_table(grammar: Dict[str, List[Tuple[str, ...]]], start: str) -> Di
                     nullable = False
                     break
             for t in rhs_first:
-                table[(lhs, t)] = rhs
+                add_entry(lhs, t, rhs)
             if nullable:
                 for t in follow[lhs]:
-                    table[(lhs, t)] = rhs
+                    add_entry(lhs, t, rhs)
     return table
 
 
@@ -174,6 +180,47 @@ def parse_ll1(tokens: List[Token], table: Dict[Tuple[str, str], Tuple[str, ...]]
         else:
             raise SyntaxError(f"LL(1) syntax error: top={top}, lookahead={cur}")
     return steps
+
+
+@dataclass
+class ParseNode:
+    symbol: str
+    lexeme: str = ""
+    children: List[ParseNode] = field(default_factory=list)
+
+
+def parse_tree_ll1(tokens: List[Token], table: Dict[Tuple[str, str], Tuple[str, ...]], start: str = "E") -> ParseNode:
+    """Same predictive parse as `parse_ll1`, keeping the derivation as a tree."""
+    root = ParseNode(start)
+    stack: List[ParseNode] = [ParseNode(EOF), root]
+    pos = 0
+    while stack:
+        node = stack.pop()
+        cur = tokens[pos]
+        if node.symbol == cur.kind:
+            node.lexeme = cur.lexeme
+            pos += 1
+        elif (node.symbol, cur.kind) in table:
+            rhs = table[(node.symbol, cur.kind)]
+            node.children = [ParseNode(sym) for sym in rhs if sym != EPS]
+            stack.extend(reversed(node.children))
+        else:
+            raise SyntaxError(f"LL(1) syntax error: top={node.symbol}, lookahead={cur.kind}")
+    return root
+
+
+def evaluate(node: ParseNode) -> int:
+    """Evaluate a tree of LL1_GRAMMAR. The E' and T' tails are folded from left to right."""
+    if node.symbol == "num":
+        return int(node.lexeme)
+    if node.symbol == "F":
+        return evaluate(node.children[1] if node.children[0].symbol == "(" else node.children[0])
+    first, tail = node.children
+    acc = evaluate(first)
+    while tail.children:
+        op, operand, tail = tail.children
+        acc = acc + evaluate(operand) if op.symbol == "+" else acc * evaluate(operand)
+    return acc
 
 
 # ---------------------------------------------------------------------------

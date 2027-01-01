@@ -9,7 +9,7 @@ Implements:
 3. Poletto-Sarkar Linear Scan register allocator (active-interval expiry and
    furthest-endpoint spill heuristic).
 4. Benchmark comparing spill counts, coloring success, and allocation runtime
-   across register counts K in {2, 3, 4, 6, 8}.
+   across register counts K in {2, 4, 6, 8, 12}.
 """
 
 from __future__ import annotations

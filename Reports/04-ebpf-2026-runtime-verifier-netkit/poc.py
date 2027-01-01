@@ -6,8 +6,8 @@ Implements four core eBPF subsystems and benchmarks:
    structured diagnostics (Reason / AT / Causal path / Suggestion).
 2. Runtime CVE Mitigation: Killswitch short-circuit (breaks benign callers) vs.
    eBPF live-patch hook (blocks only exploit predicate with 0% benign drop).
-3. Container Networking Datapath Benchmark: `veth` (per-CPU backlog queue +
-   softirq handoff) vs. `netkit` (direct peer dispatch without backlog hop).
+3. Container Networking Datapath stand-in, timed in Python: `veth` (packet copy +
+   per-CPU backlog queue) vs. `netkit` (direct peer dispatch without backlog hop).
 4. `BPF Token` fine-grained capability scoping + `bpf_arena` zero-copy shared
    memoryview vs. user/kernel copy throughput benchmark.
 """
@@ -15,6 +15,7 @@ Implements four core eBPF subsystems and benchmarks:
 from __future__ import annotations
 
 import json
+import random
 import sys
 import time
 from collections import deque
@@ -62,6 +63,16 @@ class MiniBpfVerifier:
         reg_origin: Dict[str, List[str]] = {"r1": ["entry: r1=PTR_TO_CTX"], "r10": ["entry: r10=PTR_TO_STACK"]}
         legacy_lines: List[str] = []
 
+        def reject(insn: BpfInsn, log: str, diagnostic: str, reason: str, reg: str, suggestion: str) -> VerifierReport:
+            legacy_lines.append(log)
+            return VerifierReport(False, "\n".join(legacy_lines), {
+                "diagnostic": f"Verification Failed: {diagnostic}",
+                "reason": reason,
+                "at": f"pc {insn.pc}: {insn.op} {insn.kfunc or insn.dst}",
+                "causal_path": " -> ".join(reg_origin.get(reg, [])),
+                "suggestion": suggestion,
+            })
+
         for insn in insns:
             legacy_lines.append(f"{insn.pc}: ({insn.op}) {insn.dst}, {insn.src} ; regs={dict(reg_type)}")
             if insn.op == "MOV_IMM":
@@ -73,7 +84,23 @@ class MiniBpfVerifier:
             elif insn.op == "MOV_PTR":
                 reg_type[insn.dst] = "PTR_TO_MEM"
                 reg_origin.setdefault(insn.dst, []).append(f"pc {insn.pc}: {insn.dst} assigned PTR_TO_MEM")
+            elif insn.op == "ADD":
+                regs = [insn.dst] + ([insn.src] if isinstance(insn.src, str) else [])
+                for reg in regs:
+                    actual = reg_type.get(reg, "UNINIT")
+                    if actual == "UNINIT":
+                        return reject(insn, f"{reg} !read_ok", "Uninitialized Read",
+                                      f"{reg} is read before it is written", reg, f"Set {reg} before pc {insn.pc}.")
+                    if actual != "SCALAR":
+                        return reject(insn, f"{reg} pointer arithmetic prohibited", "Pointer Arithmetic",
+                                      f"{reg} is {actual}; the sum could point outside the object", reg,
+                                      "Keep the pointer and the offset in separate registers.")
+                reg_origin.setdefault(insn.dst, []).append(f"pc {insn.pc}: {insn.dst} += {insn.src}")
             elif insn.op == "CALL_KFUNC":
+                if insn.kfunc not in self.KFUNC_CONTRACTS:
+                    return reject(insn, f"calling invalid kernel function {insn.kfunc}", "Unknown kfunc",
+                                  f"{insn.kfunc or '(no name)'} has no known contract", insn.dst,
+                                  f"Call one of {sorted(self.KFUNC_CONTRACTS)}.")
                 arg_reg, expected_type, size = self.KFUNC_CONTRACTS[insn.kfunc]
                 actual = reg_type.get(arg_reg, "UNINIT")
                 if actual != expected_type:
@@ -86,8 +113,21 @@ class MiniBpfVerifier:
                         "suggestion": f"Pass a verified {expected_type} (stack, map, or arena pointer) in {arg_reg} rather than {actual}.",
                     }
                     return VerifierReport(False, "\n".join(legacy_lines), diag)
+                # Calling convention: a call destroys the caller-saved r1-r5 and returns in r0
+                for reg in ("r1", "r2", "r3", "r4", "r5"):
+                    if reg_type.pop(reg, None) is not None:
+                        reg_origin[reg].append(f"pc {insn.pc}: {reg} clobbered by call to {insn.kfunc}")
+                reg_type["r0"] = "SCALAR"
+                reg_origin.setdefault("r0", []).append(f"pc {insn.pc}: r0 = return value of {insn.kfunc}")
             elif insn.op == "EXIT":
+                if "r0" not in reg_type:
+                    return reject(insn, "R0 !read_ok", "Uninitialized Read",
+                                  "r0 holds no return value at EXIT", "r0", "Set r0 before EXIT.")
                 return VerifierReport(True, "\n".join(legacy_lines), {"diagnostic": "OK"})
+            else:
+                return reject(insn, f"unknown opcode {insn.op}", "Unknown Instruction",
+                              f"{insn.op} is not a known instruction", insn.dst,
+                              "Use MOV_IMM, MOV_PTR, ADD, CALL_KFUNC or EXIT.")
 
         return VerifierReport(
             False,
@@ -100,29 +140,41 @@ class MiniBpfVerifier:
 # 2. Live-Patching (eBPF) vs. Function Killswitch Availability Simulation
 # ---------------------------------------------------------------------------
 
-def simulate_cve_mitigation(total_requests: int = 10_000, exploit_ratio: float = 0.02) -> Dict[str, Dict[str, float]]:
-    """Compare function short-circuit Killswitch vs. selective eBPF live-patch."""
+VULN_BUF_BYTES = 4096
+
+
+def vulnerable_kernel_fn(length: int) -> str:
+    """Toy kernel function with a missing bounds check on `length`."""
+    return "CORRUPTED" if length > VULN_BUF_BYTES else "OK"
+
+
+def simulate_cve_mitigation(
+    total_requests: int = 10_000, exploit_ratio: float = 0.02, seed: int = 42
+) -> Dict[str, Dict[str, float]]:
+    """Send one request stream through a function short-circuit Killswitch and an eBPF live-patch."""
     exploits = int(total_requests * exploit_ratio)
     benign = total_requests - exploits
+    if exploits <= 0 or benign <= 0:
+        raise ValueError("need at least one exploit and one benign request")
+    rng = random.Random(seed)
+    lengths = [rng.randint(VULN_BUF_BYTES + 1, 1 << 20) for _ in range(exploits)]
+    lengths += [rng.randint(0, VULN_BUF_BYTES) for _ in range(benign)]
+    rng.shuffle(lengths)
 
-    # Killswitch: returns -EPERM on every call to vulnerable kernel function
-    ks_blocked_exploits = exploits
-    ks_benign_served = 0
-
-    # eBPF live-patch: inspects argument bounds in hook, drops only malicious input
-    ebpf_blocked_exploits = exploits
-    ebpf_benign_served = benign
-
-    return {
-        "killswitch": {
-            "exploit_block_rate_pct": round(ks_blocked_exploits / exploits * 100.0, 2),
-            "benign_availability_pct": round(ks_benign_served / benign * 100.0, 2),
-        },
-        "ebpf_livepatch": {
-            "exploit_block_rate_pct": round(ebpf_blocked_exploits / exploits * 100.0, 2),
-            "benign_availability_pct": round(ebpf_benign_served / benign * 100.0, 2),
-        },
+    hooks = {
+        # Killswitch: returns -EPERM on every call to the vulnerable kernel function
+        "killswitch": lambda length: False,
+        # eBPF live-patch: inspects the argument in the hook, drops only out-of-range input
+        "ebpf_livepatch": lambda length: length <= VULN_BUF_BYTES,
     }
+    results: Dict[str, Dict[str, float]] = {}
+    for name, allow in hooks.items():
+        outcomes = [vulnerable_kernel_fn(n) if allow(n) else "EPERM" for n in lengths]
+        results[name] = {
+            "exploit_block_rate_pct": round((exploits - outcomes.count("CORRUPTED")) / exploits * 100.0, 2),
+            "benign_availability_pct": round(outcomes.count("OK") / benign * 100.0, 2),
+        }
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -130,15 +182,16 @@ def simulate_cve_mitigation(total_requests: int = 10_000, exploit_ratio: float =
 # ---------------------------------------------------------------------------
 
 def bench_veth_vs_netkit(num_packets: int = 40_000) -> Dict[str, float]:
-    """Measure packet pipeline cost: veth double-enqueue backlog vs netkit direct hop."""
-    pkt = b"\x45\x00" + b"\xab" * 1498
+    """Time a Python stand-in for both paths: copy + backlog queue (veth) vs. direct hop (netkit)."""
+    # bytearray, because copying an immutable bytes object returns the same object
+    pkt = bytearray(b"\x45\x00" + b"\xab" * 1498)
 
     # veth model: pod -> veth_tx -> per-CPU backlog queue (copy/clone skb) -> softirq dequeue -> eth0
-    backlog: deque[bytes] = deque()
+    backlog: deque[bytearray] = deque()
     t0 = time.perf_counter()
     veth_bytes = 0
     for _ in range(num_packets):
-        skb_clone = bytes(pkt)
+        skb_clone = pkt[:]  # bytearray slice: a real 1,500-byte copy
         backlog.append(skb_clone)
         item = backlog.popleft()
         veth_bytes += len(item)

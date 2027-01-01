@@ -4,7 +4,7 @@
 
 ## Overview
 
-Global DNS resolution depends on aggressive TTL-bounded caching to shield root and authoritative servers, combined with consistent hashing to scale distributed resolver clusters without cache stampedes during shard failures. This module implements a Root -> TLD -> Authoritative recursive resolver with TTL-enforced LRU caching and a SHA-256 Consistent Hash Ring with configurable virtual nodes (`vnodes`).
+Global DNS resolution depends on aggressive TTL-bounded caching to shield root and authoritative servers, combined with consistent hashing to scale distributed resolver clusters without cache stampedes during shard failures. This module implements a resolver that follows Root -> TLD -> Authoritative referrals (an unknown TLD stops at the root, an unknown domain at the TLD server) with TTL-enforced LRU caching and a SHA-256 Consistent Hash Ring with configurable virtual nodes (`vnodes`).
 
 ## Architecture
 
@@ -22,6 +22,8 @@ flowchart LR
 Run `python3 poc.py` to reproduce the exact metrics and regenerate the charts.
 
 ### Recursive DNS Resolver TTL Sweep (3,000 Zipfian Queries, 200 Domains)
+
+Hit rates are counted in the simulation. Latency is a cost model: 0.8 ms for a cache hit, 12 + 18 + 25 ms for the three upstream hops.
 
 | Record TTL (s) | Cache Hit Rate (%) | Avg Resolution Latency (ms) |
 |---:|---:|---:|

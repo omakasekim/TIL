@@ -51,16 +51,18 @@ FP6_E2M3_LEVELS = _build_fp6_e2m3_levels()
 
 
 def _nearest_level(x: float, levels: Sequence[float]) -> float:
+    """Round to the nearest level. Ties go to the even mantissa, as the OCP MX spec asks."""
     sign = -1.0 if x < 0.0 else 1.0
     ax = abs(x)
-    best = levels[0]
-    best_err = abs(ax - best)
-    for lv in levels[1:]:
-        err = abs(ax - lv)
-        if err < best_err:
+    best = 0
+    best_err = abs(ax - levels[0])
+    for idx in range(1, len(levels)):
+        err = abs(ax - levels[idx])
+        # `levels` is in code order, so an even index means an even mantissa
+        if err < best_err or (err == best_err and idx % 2 == 0):
             best_err = err
-            best = lv
-    return sign * best
+            best = idx
+    return sign * levels[best]
 
 
 def _e8m0_shared_scale(block: Sequence[float], max_elem: float) -> float:

@@ -8,7 +8,7 @@ CKKS supports approximate SIMD arithmetic on encrypted complex vectors, but ever
 
 - **SlotsToCoeffs & ModRaise:** Moves packed slot values into polynomial coefficients via inverse canonical embedding (unitary DFT over odd roots of unity) and lifts the ciphertext modulus from $q$ to $Q$, introducing an unknown integer wrap-around $t = m + q \cdot I$.
 - **Homomorphic Modular Reduction (`EvalMod`):** Removes the integer wrap-around $I$ by homomorphically evaluating the periodic sine approximation $\frac{1}{2\pi}\sin(2\pi t) \approx m$ for small $|m|$.
-- **Chebyshev + Paterson-Stockmeyer + Double-Angle:** Approximates $\sin(2\pi t / 2^r)$ and $\cos(2\pi t / 2^r)$ on $[-K, K]$ via Chebyshev polynomials, evaluates them in $O(\log \text{deg})$ multiplicative depth using Paterson-Stockmeyer, and applies $r$ double-angle iterations ($\sin 2\theta = 2\sin\theta\cos\theta$, $\cos 2\theta = 2\cos^2\theta - 1$) to achieve >31 bits of precision with minimal depth.
+- **Chebyshev + Paterson-Stockmeyer + Double-Angle:** Approximates $\sin(2\pi t / 2^r)$ and $\cos(2\pi t / 2^r)$ on $[-K, K]$ via Chebyshev polynomials, evaluates them in $O(\log \text{deg})$ multiplicative depth using Paterson-Stockmeyer, and applies $r$ double-angle iterations ($\sin 2\theta = 2\sin\theta\cos\theta$, $\cos 2\theta = 2\cos^2\theta - 1$) to reach 31 bits of precision at a depth of 7.
 
 ```mermaid
 flowchart LR
@@ -34,13 +34,17 @@ python3 -W error -m unittest discover -s Reports/pqc-fhe-ckks-bootstrapping-sine
 
 ### 3.1 Bootstrapping Precision & Multiplicative Depth (8 Complex Slots, $|I| \le 3$)
 
-| EvalMod Configuration | Chebyshev Degree | Double-Angle ($r$) | Max Slot Error | Precision (Bits) | Mult Depth | Time (ms) |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `deg=11, r=0` | 11 | 0 | `0.129420735` | 2.95 | 5 | `0.288` |
-| `deg=15, r=1` | 15 | 1 | `0.028264508` | 5.14 | 6 | `0.331` |
-| `deg=15, r=2` | 15 | 2 | `0.000007986` | 16.93 | 7 | `0.333` |
-| `deg=21, r=2` | 21 | 2 | `< 1e-9` | **31.12** | 8 | `0.538` |
-| `deg=21, r=3` | 21 | 3 | `< 1e-9` | **31.25** | 9 | `0.527` |
+| EvalMod Configuration | Chebyshev Degree | Double-Angle ($r$) | Max Slot Error | Precision (Bits) | Mult Depth | Ciphertext Mults per Polynomial | Time (ms) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `deg=11, r=0` | 11 | 0 | `0.129420735` | 2.95 | 4 | 6 | `0.930` |
+| `deg=15, r=1` | 15 | 1 | `0.028264508` | 5.14 | 6 | 7 | `1.160` |
+| `deg=15, r=2` | 15 | 2 | `0.000007986` | 16.93 | 7 | 7 | `1.019` |
+| `deg=21, r=2` | 21 | 2 | `< 1e-9` | **31.12** | 7 | 10 | `1.607` |
+| `deg=21, r=3` | 21 | 3 | `< 1e-9` | **31.25** | 8 | 10 | `1.466` |
+
+This is a simulation of the arithmetic on plain numbers: nothing is encrypted, and there is no encryption or rescaling noise. Depth and multiplications are counted while the polynomial is evaluated; a direct recurrence would need 20 multiplications and a depth of about 20 at degree 21.
+
+The last row gains almost nothing because 31.25 bits is the error of the sine itself ($\sin(2\pi m)/2\pi \neq m$ for these message sizes), so a better polynomial cannot help.
 
 ![CKKS Bootstrap Precision](charts/ckks_bootstrap_precision.svg)
 

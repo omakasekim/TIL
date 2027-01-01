@@ -28,6 +28,25 @@ class TestCHERICapabilities(unittest.TestCase):
             self.assertEqual(outcome["cheri_blocked"], 1, f"CHERI failed to block {name}")
             self.assertEqual(outcome["unsafe_raw_blocked"], 0)
 
+    def test_raw_pointer_exploits_really_take_effect(self) -> None:
+        self.assertEqual(set(poc.run_raw_exploits()), set(poc.run_exploit_suite()))
+        self.assertTrue(all(poc.run_raw_exploits().values()))
+
+    def test_negative_width_cannot_read_past_the_bounds(self) -> None:
+        hw = poc.CHERIMemory(1024)
+        cap = hw.root_cap.derive(64, 32, poc.PERM_READ)
+        with self.assertRaises(poc.CHERITrap):
+            hw.load(cap, -100)
+
+    def test_memory_overhead_counts_tags_of_the_enlarged_heap(self) -> None:
+        # Count bits for a heap of 10,000 words of 64 bits, a share of them pointers.
+        for density, row in zip((0.1, 0.8), poc.compute_memory_overhead([0.1, 0.8])):
+            words = 10_000
+            pointers = int(words * density)
+            bits = (words - pointers) * 64 + pointers * 128
+            bits += bits // 128
+            self.assertEqual(row["memory_overhead_pct"], round((bits / (words * 64) - 1) * 100, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

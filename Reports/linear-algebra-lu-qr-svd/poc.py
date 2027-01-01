@@ -54,9 +54,12 @@ def lu_solve(a: Matrix, b: List[float]) -> List[float]:
     l = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
     p = list(range(n))
 
+    # Relative to the size of A, so that scaling the system does not change the verdict
+    tol = n * sys.float_info.epsilon * max(abs(v) for row in a for v in row)
+
     for k in range(n):
         piv = max(range(k, n), key=lambda r: abs(u[r][k]))
-        if abs(u[piv][k]) < 1e-15:
+        if abs(u[piv][k]) <= tol:
             raise ValueError("Singular matrix")
         if piv != k:
             u[k], u[piv] = u[piv], u[k]

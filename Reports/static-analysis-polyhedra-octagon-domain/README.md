@@ -44,13 +44,15 @@ python3 -W error -m unittest discover -s Reports/static-analysis-polyhedra-octag
 
 ### 3.2 Abstract Domain Transfer Cost Scaling
 
-| Variables `n` | Interval Ops `O(n)` | Octagon DBM Closure Ops |
+| Variables `n` | Interval Ops `O(n)` | Octagon DBM Closure Ops `O((2n)^3)` |
 | :--- | ---: | ---: |
-| `n = 2` | 4 | 24 |
-| `n = 4` | 8 | 96 |
-| `n = 6` | 12 | 216 |
-| `n = 8` | 16 | 384 |
-| `n = 10` | 20 | 600 |
+| `n = 2` | 4 | 64 |
+| `n = 4` | 8 | 512 |
+| `n = 6` | 12 | 1,728 |
+| `n = 8` | 16 | 4,096 |
+| `n = 10` | 20 | 8,000 |
+
+Ops are counted on a fully constrained DBM, where closure costs exactly $(2n)^3$ relaxations. Rows with no constraint are skipped, so a sparse DBM costs less.
 
 ![Domain Precision Proved](charts/domain_precision_proved.svg)
 

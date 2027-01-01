@@ -24,7 +24,7 @@ flowchart LR
 
 ## 2. Proof-of-Concept Implementation
 
-- [`poc.py`](poc.py): Evaluates Amdahl's Law ($s=5\%, 10\%$) and Gustafson's Law ($s=10\%$) across $P \in \{1, 2, 4, 8, 16, 32, 64\}$ cores, and runs a deterministic `MapReduceEngine` (Blake2b hash partitioning + sort + reduce) on an 8-shard Zipfian corpus with and without a local combiner.
+- [`poc.py`](poc.py): Evaluates Amdahl's Law ($s=5\%, 10\%$, and with a communication cost) and Gustafson's Law ($s=10\%$) across $P \in \{1, 2, 4, 8, 16, 32, 64\}$ cores, and runs a deterministic `MapReduceEngine` (Blake2b hash partitioning + sort + reduce) on an 8-shard Zipfian corpus with and without a local combiner.
 - [`test_poc.py`](test_poc.py): Verifies Amdahl/Gustafson mathematical bounds, exact output equivalence between combiner and non-combiner runs, and >2× shuffle reduction.
 
 ```bash
@@ -38,12 +38,14 @@ uv run --python 3.12 python -W error -m unittest discover -s Reports/parallel-co
 
 ### 3.1 Analytical Parallel Speedup ($P = 1 \dots 64$)
 
-| Cores ($P$) | Amdahl ($s=10\%$) | Amdahl ($s=5\%$) | Gustafson ($s=10\%$) |
-| :--- | ---: | ---: | ---: |
-| 1 | 1.00× | 1.00× | 1.00× |
-| 4 | 3.08× | 3.48× | 3.70× |
-| 16 | 6.40× | 9.14× | 14.50× |
-| 64 | 8.77× | 15.42× | **57.70×** |
+| Cores ($P$) | Amdahl ($s=10\%$) | Amdahl ($s=10\%$) + Communication | Amdahl ($s=5\%$) | Gustafson ($s=10\%$) |
+| :--- | ---: | ---: | ---: | ---: |
+| 1 | 1.00× | 1.00× | 1.00× | 1.00× |
+| 4 | 3.08× | 3.02× | 3.48× | 3.70× |
+| 16 | 6.40× | **5.37×** | 9.14× | 14.50× |
+| 64 | 8.77× | 4.17× | 15.42× | **57.70×** |
+
+The communication column assumes that every extra core adds $c = 0.2\%$ of the serial run time for shuffle and barriers: $S(P) = 1 / (s + \frac{1 - s}{P} + c(P - 1))$. The speedup then peaks near $P = \sqrt{(1 - s)/c} \approx 21$ and falls afterwards.
 
 ### 3.2 MapReduce Shuffle Traffic (8 Shards, 4,000 Emissions, 4 Reducers)
 

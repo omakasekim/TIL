@@ -30,6 +30,14 @@ class TestSWIMGossip(unittest.TestCase):
         self.assertGreater(res["fp_direct_only"], 10.0)
         self.assertLess(res["fp_with_indirect"], res["fp_direct_only"] * 0.2)
 
+    def test_suspicion_spares_live_nodes_and_still_finds_the_crash(self) -> None:
+        for seed in (1, 2, 3):
+            hasty = poc.simulate_suspicion(48, suspicion_periods=0, periods=40, seed=seed)
+            patient = poc.simulate_suspicion(48, suspicion_periods=12, periods=40, seed=seed)
+            self.assertGreater(hasty["live_nodes_declared_dead"], 20.0)
+            self.assertEqual(patient["live_nodes_declared_dead"], 0.0)
+            self.assertGreater(patient["crash_known_by_all_period"], hasty["crash_known_by_all_period"])
+
 
 if __name__ == "__main__":
     unittest.main()

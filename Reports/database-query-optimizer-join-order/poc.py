@@ -49,6 +49,7 @@ class JoinGraph:
         for (a, b), sel in edges.items():
             self.edges[(a, b)] = sel
             self.edges[(b, a)] = sel
+        self._rows: Dict[FrozenSet[str], float] = {}
 
     def combined_selectivity(self, left: FrozenSet[str], right: FrozenSet[str]) -> Tuple[float, bool]:
         sel = 1.0
@@ -60,9 +61,22 @@ class JoinGraph:
                     connected = True
         return sel, connected
 
+    def cardinality(self, tables: FrozenSet[str]) -> float:
+        """Estimated rows of a joined set. It depends on the set only, never on the join order."""
+        if tables in self._rows:
+            return self._rows[tables]
+        names = sorted(tables)
+        rows = 1.0
+        for i, a in enumerate(names):
+            rows *= self.relations[a].rows
+            for b in names[:i]:
+                rows *= self.edges.get((a, b), 1.0)
+        self._rows[tables] = max(1.0, rows)
+        return self._rows[tables]
+
     def join_plans(self, left: Plan, right: Plan) -> Plan:
-        sel, connected = self.combined_selectivity(left.tables, right.tables)
-        out_rows = max(1.0, left.rows * right.rows * sel)
+        _, connected = self.combined_selectivity(left.tables, right.tables)
+        out_rows = self.cardinality(left.tables | right.tables)
         # Hash join cost: build smaller + probe larger + output; penalize cartesian products
         hash_cost = 1.5 * min(left.rows, right.rows) + 1.0 * max(left.rows, right.rows) + 0.1 * out_rows
         nlj_cost = left.rows * right.rows * 0.05 + out_rows

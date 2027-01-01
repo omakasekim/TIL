@@ -46,6 +46,6 @@ python3 -W error -m unittest discover -s Reports/databases-distributed-2pc-3pc-s
 | :--- | :--- | ---: | ---: |
 | 2PC (Coordinator Crash After Prepare) | `BLOCKED` | **8** | 0 |
 | 3PC (Coordinator Crash After PreCommit) | `COMMITTED` | **0** | 0 |
-| Saga (Failure at Step 5) | `COMPENSATED` | **0** | 5 |
+| Saga (Failure at `T6`, after 5 committed steps) | `COMPENSATED` | **0** | 5 |
 
 ![Distributed Tx Blocking](charts/distributed_tx_blocking.svg)
