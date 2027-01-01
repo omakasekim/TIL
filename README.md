@@ -290,33 +290,33 @@ All reports live directly under `Reports/<topic-slug>/` with their academic leve
 
 | Project | Description | Test Command |
 | :--- | :--- | :--- |
-| **`api-mock-server`** | Dynamic mock API server with token bucket rate limiting and schema routing | `cd api-mock-server && python3 -W error -m unittest discover tests` |
-| **`bloom-filter-cli`** | Persistent counting Bloom filter with SHA-256 double hashing, merging, and checksummed binary format (`v0.2.0`) | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
-| **`cert-expiry-sentinel`** | TLS certificate expiry monitor with pure-Python DER parser and RSA/ECDSA chain verification (`v0.2.0`) | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
-| **`cron-syntax-explainer`** | Cron expression explainer and next-run predictor with special strings and strict validation (`v0.2.0`) | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
-| **`csv-sql-query`** | In-memory CSV SQL executor with vectorized type inference and cost planner | `cd csv-sql-query && python3 -W error -m unittest discover tests` |
-| **`dns-propagation-tracker`** | Global DNS propagation checker querying multiple public resolvers concurrently | `cd dns-propagation-tracker && python3 -W error -m unittest discover tests` |
-| **`entropy-leak-detector`** | Shannon entropy analyzer detecting cryptographic secrets in source code | `cd entropy-leak-detector && python3 -W error -m unittest discover tests` |
-| **`env-drift-checker`** | Configuration drift detector comparing environment variables and schemas | `cd env-drift-checker && python3 -W error -m unittest discover tests` |
-| **`git-squash-helper`** | Interactive Git commit squasher with rebase conflict analysis | `cd git-squash-helper && python3 -W error -m unittest discover tests` |
-| **`ip-cidr-trie`** | High-performance IPv4/IPv6 longest-prefix-match radix tree | `cd ip-cidr-trie && python3 -W error -m unittest discover tests` |
-| **`json-schema-infer`** | Structural JSON schema inference engine with recursive type unification | `cd json-schema-infer && python3 -W error -m unittest discover tests` |
-| **`jwt-audit-toolkit`** | JWT security auditor analyzing weak algorithms, signature bypass, and key confusion | `cd jwt-audit-toolkit && python3 -W error -m unittest discover tests` |
-| **`log-anomaly-detector`** | Statistical log anomaly detector using z-score and moving average windows | `cd log-anomaly-detector && python3 -W error -m unittest discover tests` |
-| **`markdown-link-auditor`** | Async markdown link validator with broken anchor and redirect tracing | `cd markdown-link-auditor && python3 -W error -m unittest discover tests` |
-| **`math-video-engine`** | Programmatic mathematical animation engine for calculus, Fourier, and Goldbach | `cd math-video-engine && pytest -q` |
-| **`pcap-flow-summarizer`** | Packet capture (PCAP) flow reconstructor and TCP conversation aggregator | `cd pcap-flow-summarizer && python3 -W error -m unittest discover tests` |
-| **`pra-containment`** | Probabilistic risk assessment (PRA) model with Copula dependency modeling | `cd pra-containment && python3 -W error -m unittest discover tests` |
-| **`regex-bench-fuzzer`** | ReDoS fuzzer evaluating exponential catastrophic backtracking in regular expressions | `cd regex-bench-fuzzer && python3 -W error -m unittest discover tests` |
-| **`sandbox-audit-guard`** | Static security sandbox auditor with AST taint tracking and Merkle integrity trees | `cd sandbox-audit-guard && python3 -W error -m unittest discover tests` |
-| **`sqlite-vault-kv`** | Encrypted key-value store backed by SQLite with AES-GCM and PBKDF2 key derivation | `cd sqlite-vault-kv && python3 -W error -m unittest discover tests` |
-| **`sys-metric-daemon`** | Real-time system metric daemon with Welford variance streaming statistics | `cd sys-metric-daemon && python3 -W error -m unittest discover tests` |
+| **`api-mock-server`** | HTTP mock server driven by JSON route files: path parameters, any method, delays and simulated failures (`v0.1.1`) | `cd api-mock-server && python3 -W error -m unittest discover tests` |
+| **`bloom-filter-cli`** | Persistent counting Bloom filter with SHA-256 double hashing, merging, and checksummed binary format (`v0.2.1`) | `cd bloom-filter-cli && python3 -W error -m unittest discover tests` |
+| **`cert-expiry-sentinel`** | TLS certificate expiry monitor with pure-Python DER parser and RSA/ECDSA chain verification (`v0.2.1`) | `cd cert-expiry-sentinel && python3 -W error -m unittest discover tests` |
+| **`cron-syntax-explainer`** | Cron expression explainer and next-run predictor with special strings and strict validation (`v0.2.1`) | `cd cron-syntax-explainer && python3 -W error -m unittest discover tests` |
+| **`csv-sql-query`** | SQL over CSV and TSV files in an in-memory SQLite database, with type inference and index suggestions (`v0.1.1`) | `cd csv-sql-query && python3 -W error -m unittest discover tests` |
+| **`dns-propagation-tracker`** | DNS propagation checker that asks several public resolvers at once (`v0.1.1`) | `cd dns-propagation-tracker && python3 -W error -m unittest discover tests` |
+| **`entropy-leak-detector`** | Secret scanner for source code based on Shannon entropy and letter-pair statistics (`v0.1.1`) | `cd entropy-leak-detector && python3 -W error -m unittest discover tests` |
+| **`env-drift-checker`** | Drift detector that compares `.env` files with their templates (`v0.1.1`) | `cd env-drift-checker && python3 -W error -m unittest discover tests` |
+| **`git-squash-helper`** | Writes one conventional commit message from the messages of a branch (`v0.1.1`) | `cd git-squash-helper && python3 -W error -m unittest discover tests` |
+| **`ip-cidr-trie`** | IPv4/IPv6 longest-prefix-match radix tree with route aggregation (`v0.1.1`) | `cd ip-cidr-trie && python3 -W error -m unittest discover tests` |
+| **`json-schema-infer`** | JSON Schema inference from sample data with recursive type unification (`v0.1.1`) | `cd json-schema-infer && python3 -W error -m unittest discover tests` |
+| **`jwt-audit-toolkit`** | Offline JWT auditor for weak algorithms, missing signatures, guessable secrets and bad dates (`v0.1.1`) | `cd jwt-audit-toolkit && python3 -W error -m unittest discover tests` |
+| **`log-anomaly-detector`** | Log anomaly detector using z-scores over earlier time windows (`v0.1.1`) | `cd log-anomaly-detector && python3 -W error -m unittest discover tests` |
+| **`markdown-link-auditor`** | Markdown auditor for broken local links and anchors; it requests no web addresses (`v0.1.1`) | `cd markdown-link-auditor && python3 -W error -m unittest discover tests` |
+| **`math-video-engine`** | Programmatic mathematical animation engine for calculus, Fourier, and Goldbach (`v0.1.1`) | `cd math-video-engine && pytest -q` |
+| **`pcap-flow-summarizer`** | Packet capture (PCAP) flow summary with TCP state tracking and packet gap statistics (`v0.1.1`) | `cd pcap-flow-summarizer && python3 -W error -m unittest discover tests` |
+| **`pra-containment`** | Probabilistic risk assessment (PRA) model with Copula dependency modeling (`v0.1.1`) | `cd pra-containment && python3 -W error -m unittest discover tests` |
+| **`regex-bench-fuzzer`** | ReDoS fuzzer that times regular expressions on attack strings built from the pattern itself (`v0.1.1`) | `cd regex-bench-fuzzer && python3 -W error -m unittest discover tests` |
+| **`sandbox-audit-guard`** | Pattern-based scanner for dangerous shell commands, with a Merkle tree over the command log (`v0.1.1`) | `cd sandbox-audit-guard && python3 -W error -m unittest discover tests` |
+| **`sqlite-vault-kv`** | Encrypted key-value store in SQLite: SHA-256 counter-mode stream cipher, HMAC-SHA256 and PBKDF2 (`v0.1.1`) | `cd sqlite-vault-kv && python3 -W error -m unittest discover tests` |
+| **`sys-metric-daemon`** | System metrics exporter in Prometheus format with streaming statistics (`v0.1.1`) | `cd sys-metric-daemon && python3 -W error -m unittest discover tests` |
 
 ---
 
 ## 3. Undergraduate CS Foundations Archive (Years 1–2)
 
-- **Algorithms & Data Structures (`AlgAndDS/`, `ACSL/`):** C/C++ BST, Segment Trees, Dijkstra, MST, Topological Sort, DP (Matrix Chain, Rod Cutting, Assembly Line), Huffman coding, Fast Inverse Square Root.
+- **Algorithms & Data Structures (`AlgAndDS/`, `ACSL/`):** C/C++ BST, Segment Trees, Dijkstra, MST, Topological Sort, DP (Matrix Chain, Rod Cutting, Assembly Line), Huffman coding, Fast Inverse Square Root. Thirteen of the solutions are compared with brute force: `python3 -W error -m unittest discover -s AlgAndDS -p 'test_*.py'` (needs a C++ compiler).
 - **Systems & Languages (`rustStudy/`, `goStudy/`, `Python/`, `Java/`, `KopringBootAws/`, `Flutter/`):** Rust ownership/borrowing, Go fundamentals, Kotlin/Spring Boot/AWS backend services, Java OOP.
 - **Web & Blockchain (`Web/`, `BLCN/`):** HTML/CSS/JS, TypeScript, React, Vue, Node.js/Express, Django, basic proof-of-work blockchain prototypes.
 - **Machine Learning (`DeepLearning/`):** Introductory neural network notebooks and LSTM loss experiments.

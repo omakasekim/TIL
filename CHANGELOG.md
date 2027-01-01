@@ -3,6 +3,47 @@
 All notable changes to the tool projects in this repository are recorded here.
 Versions follow `0.MINOR.PATCH`: minor releases add features, patch releases fix bugs.
 
+## [0.4.1] - 2027-01-02
+
+Every CLI tool and every report was checked against independent calculations. All 20 standard library tools and 164 of the 185 reports needed a correction; the other 21 reports are unchanged. New tests cover each corrected program.
+
+### Tools that did not do what they said
+- **api-mock-server 0.1.1**: the command printed "Serving" and ended without serving. Route headers were ignored, and only GET and POST worked.
+- **dns-propagation-tracker 0.1.1**, **ip-cidr-trie 0.1.1**, **git-squash-helper 0.1.1**, **markdown-link-auditor 0.1.1**, **log-anomaly-detector 0.1.1**, **regex-bench-fuzzer 0.1.1**: the command shown in the README crashed.
+- **entropy-leak-detector 0.1.1**: it crashed on the first finding and missed 94% of random 32-digit hexadecimal keys.
+- **sqlite-vault-kv 0.1.1**: a mistyped passphrase could overwrite entries, and values encrypted with an old passphrase stayed in the file after a change. Vaults of 0.1.0 still open. The main README called the cipher AES-GCM; it is SHA-256 in counter mode with HMAC-SHA256.
+- **sandbox-audit-guard 0.1.1**: the checks for obfuscated commands never ran, and a log with its last record repeated had the same Merkle root. Hashing now follows RFC 6962, so roots differ from those of 0.1.0.
+- **csv-sql-query 0.1.1**: ZIP code 01234 became 1234, empty cells counted as 0 in averages, and `.tsv` files were not split.
+- **env-drift-checker 0.1.1**: a missing template counted as "in sync".
+- **jwt-audit-toolkit 0.1.1**: tokens with a missing signature or a guessable secret gave no finding.
+- **json-schema-infer 0.1.1**: arrays of objects lost all their properties.
+- **pcap-flow-summarizer 0.1.1**: nanosecond captures, VLAN tags, IPv6 and IP options were misread or dropped without a word.
+- **pra-containment 0.1.1**: the program did not start on Python 3.11. A "common-cause" failure was drawn separately for each control, and the copula was never used by the model.
+- **sys-metric-daemon 0.1.1**: the README says that Prometheus can read it, but it printed one sample and ended. `--port` now serves `/metrics` on this computer.
+- **bloom-filter-cli 0.2.1**: saving changed file permissions and replaced links; the reported error rate was wrong for repeated items.
+- **cert-expiry-sentinel 0.2.1**: on Python 3.10 to 3.12 the chain sent by a server was not read.
+- **cron-syntax-explainer 0.2.1**: wrong run times for a step in one day field with a limit in the other, such as `0 0 */2 * MON`.
+- **math-video-engine 0.1.1**: objects were drawn from the first frame on and never changed shape, GIF files ran at the wrong speed, and several scenes showed wrong mathematics. These are the corrections of MATH 0.2.1.
+
+### Reports: programs that accepted something false
+- Verifiers that could be deceived, now rejected by test: MPC-in-the-head, WHIR, FRI, Groth16, KZG, Sumcheck, HyperNova, Lasso, zkVM memory checking, the FHE/ZK bridge, FROST, XMSS, SGX attestation, and the dependent type, proof-carrying code, Lean kernel and separation logic checkers.
+- The garbled circuit revealed its global secret, OAEP gave away which check failed, the TFHE "bootstrap" used the secret key, and the "safe prime" of the TLS handshake was not one.
+- The SSRF check let `127.1`, octal addresses and `localhost.` through. The eBPF verifier and the `tnum` domain accepted unsafe programs. The simplex and linear arithmetic solvers reported an unfinished run as a result.
+- ARIES recovery rolled back a committed transaction. Journaling reused blocks and ignored committed replacements. SFENCE persisted stores made after the flush.
+
+### Reports: published results that change
+- Garbage collection: with the same heap for both collectors the generational one does 3.8x less work, not 233x, and at 50% survival it does more.
+- Mamba against attention: 186x, not 671x, once the whole forward pass is timed.
+- Hamiltonian Monte Carlo: 30.8x the samples per draw, not 18x. Learned index: 3.25x smaller than a B+Tree, not 6.4x. BBR: 15x less queueing than Reno, not 27x.
+- LUF: 77.0% fewer interrupts for approach 2, not 86.3%. WHIR: proofs 1.5x to 2.05x smaller than FRI, and not "2x fewer queries".
+- Decision trees, EDF and RMS scheduling, saga anomalies, HoneyBadger, Calvin, MoE load and several others have corrected tables. Each README holds the new numbers.
+- Numbers that come from a model or from fixed example values now say so.
+
+### Notes in C and C++
+- Counting: a range of a single key counted 0. Rod cutting and matrix chain wrote past their arrays. Huffman failed for one symbol and took one bit too many when the number of symbols is a power of two. Dijkstra took vertices by number and not by distance. Assembly line, matrix chain, range minimum, `virtual.cpp` and `node.cpp` did not build, or not run cleanly, with a current compiler.
+- `AlgAndDS/test_notes.py` compares thirteen solutions with brute force, also in CI.
+- `mkscope.sh` could not run: its commands had lost their line breaks.
+
 ## [0.4.0] - 2026-11-28
 
 ### Comprehensive Flat Technical Reports Archive (`Reports/` — 185 Modules, 371 SVG Charts)
