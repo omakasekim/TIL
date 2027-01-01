@@ -1,6 +1,7 @@
 """Unit tests for video and animation exporters."""
 
 import os
+import subprocess
 import pytest
 from PIL import Image
 from math_video_engine.encoders.gif import encode_gif
@@ -57,3 +58,47 @@ def test_empty_frames_error(tmp_path):
     if is_ffmpeg_available():
         with pytest.raises(ValueError):
             encode_mp4([], str(tmp_path / "empty.mp4"))
+
+
+@pytest.mark.parametrize("fps,count", [(30, 90), (25, 50), (24, 48), (60, 120)])
+def test_gif_lasts_as_long_as_the_video(tmp_path, fps, count):
+    frames = [Image.new("RGBA", (8, 8), (i % 256, 0, 0, 255)) for i in range(count)]
+    path = encode_gif(iter(frames), str(tmp_path / "test.gif"), fps=fps)
+    durations = []
+    with Image.open(path) as gif:
+        for index in range(gif.n_frames):
+            gif.seek(index)
+            durations.append(gif.info["duration"])
+    assert sum(durations) == pytest.approx(1000 * count / fps, abs=10)
+    assert min(durations) >= 20, "viewers play frames below 20 ms much slower"
+
+
+def test_webp_lasts_as_long_as_the_video(tmp_path):
+    frames = [Image.new("RGBA", (16, 16), (i * 2, 0, 0, 255)) for i in range(90)]
+    path = encode_webp(frames, str(tmp_path / "test.webp"), fps=60)
+    with Image.open(path) as webp:
+        total = 0
+        for index in range(webp.n_frames):
+            webp.seek(index)
+            webp.load()
+            total += webp.info["duration"]
+    assert total == pytest.approx(1500, abs=2)
+
+
+def test_mp4_reports_why_ffmpeg_failed(tmp_path):
+    if not is_ffmpeg_available():
+        pytest.skip("FFmpeg not installed")
+    odd = create_dummy_frames(count=3, size=(101, 101))  # H.264 in yuv420p needs even sides
+    with pytest.raises(RuntimeError, match="divisible by 2"):
+        encode_mp4(odd, str(tmp_path / "odd.mp4"), fps=10)
+
+
+def test_mp4_accepts_frames_without_alpha(tmp_path):
+    if not is_ffmpeg_available():
+        pytest.skip("FFmpeg not installed")
+    frames = [Image.new("RGB", (64, 64), (200, 30, 30)) for _ in range(5)]
+    path = encode_mp4(frames, str(tmp_path / "rgb.mp4"), fps=5)
+    out = export_frame_sequence([], str(tmp_path / "out"))
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-frames:v", "1", f"{out}/f.png"], check=True)
+    with Image.open(f"{out}/f.png") as first:
+        assert all(abs(a - b) < 12 for a, b in zip(first.convert("RGB").getpixel((32, 32)), (200, 30, 30)))

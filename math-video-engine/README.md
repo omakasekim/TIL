@@ -8,7 +8,7 @@ Mathematical animation libraries often require complex toolchains, brittle syste
 
 The engine recreates foundational educational scenes popularized in visual mathematics, covering linear algebra, single-variable calculus, Fourier analysis, deep learning, pure number theory (Strong and Weak Goldbach Conjectures), and seminal Veritasium physical and mathematical paradoxes.
 
-Frames are synthesized via an internal orthographic camera projection pipeline built on Pillow and NumPy, allowing deterministic, cross-platform rendering without GPU context requirements. Export pipelines stream raw RGBA frames directly into FFmpeg for hardware-accelerated H.264/MP4 generation, with native fallbacks to animated GIF, animated WebP, and numbered image sequences.
+Frames are synthesized via an internal orthographic camera projection pipeline built on Pillow and NumPy, allowing deterministic, cross-platform rendering without GPU context requirements. Export pipelines stream raw RGBA frames directly into FFmpeg for H.264/MP4 generation (software encoding with libx264), with native fallbacks to animated GIF, animated WebP, and numbered image sequences.
 
 ## Architectural Design
 
@@ -17,9 +17,9 @@ The engine is decoupled into modular layers:
 - Coordinate Projection: The Camera translates two-dimensional mathematical world coordinates into discrete raster screen pixel space. Mathematical Cartesian coordinates (+Y pointing upward with (0,0) at screen center) are mapped seamlessly to top-left inverted screen coordinates.
 - Object Model (MObject): Mathematical graphical primitives (points, lines, arrows, arcs, polygons, circles, curves, coordinate planes, and neural network graphs) maintain geometric properties and affine transformation methods (shift, scale, rotate, apply_matrix).
 - Visual Aesthetics: Dark slate background palette (#0F141D) with high-contrast vector highlights (3Blue1Brown color harmonies: Blue, Teal, Green, Yellow, Gold, Red, Purple).
-- Animation and Timeline: Rate functions (smooth, ease-in, ease-out, bounce) and keyframe interpolators govern progressive drawing, opacity fades, affine movement, and linear grid deformations.
+- Animation and Timeline: Rate functions (smooth, ease-in, ease-out, bounce) and keyframe interpolators govern progressive drawing, opacity fades, affine movement, linear grid deformations, and morphs from one shape into another. A scene is recorded once and then played back in order, so an object is on screen only from the moment it is added or animated until it is removed.
 - Headless Rasterizer: Frame rasterization runs headlessly in memory without requiring X11, Wayland, or desktop display servers.
-- Multi-Format Exporters: Direct stdout-to-stdin FFmpeg pipe encoding for MP4 video, Pillow quantization for animated GIF, lossless/lossy WebP, and PNG image sequences.
+- Multi-Format Exporters: FFmpeg encoding for MP4 video through a pipe, Pillow quantization for animated GIF, lossless/lossy WebP, and PNG image sequences.
 
 ## Recreated Video Scenes Catalog
 
@@ -30,11 +30,11 @@ The engine includes 20 built-in scenes organized into 6 thematic modules:
 - WeakGoldbachConjectureScene: Visualizes the ternary Goldbach conjecture that every odd integer 2n + 1 > 5 is the sum of three primes (p1 + p2 + p3). Illustrates Harald Helfgott's 2013 unconditional proof and the logical implication linking the Strong and Weak conjectures.
 
 ### 2. Veritasium Mathematical and Scientific Paradoxes
-- CollatzConjectureScene: Recreates Veritasium's "The Simplest Math Problem No One Can Solve" (the 3x + 1 problem), visualizing hailstone trajectories ascending and collapsing deterministically into the 4 -> 2 -> 1 attractor loop.
+- CollatzConjectureScene: Recreates Veritasium's "The Simplest Math Problem No One Can Solve" (the 3x + 1 problem), visualizing the hailstone trajectory of 27 as it climbs and falls into the 4 -> 2 -> 1 loop.
 - LogisticMapChaosScene: Recreates Veritasium's "This Equation Will Change How You See The World", illustrating the discrete logistic population recurrence x_(n+1) = r * x_n * (1 - x_n), the period-doubling cascade, the Feigenbaum constant delta ~ 4.669, and deterministic chaos.
 - HundredPrisonersRiddleScene: Recreates Veritasium's "The Riddle That Seems Impossible Even If You Know The Answer", contrasting independent random selection ((1/2)^100 ~ 8 * 10^-31) against the permutation cycle loop strategy achieving a 31.18% survival probability.
 - OptimalStoppingScene: Recreates Veritasium's "The Mathematics of Finding the Best Partner / 37% Rule" (the Secretary Problem), illustrating the derivative of P(r) = -r * ln(r) and the optimal 1/e ~ 36.8% rejection threshold.
-- DoubleSlitInterferenceScene: Recreates Veritasium's "The Quantum Experiment That Broke Reality", illustrating coherent spherical wavefront propagation, path-length differences, and constructive/destructive interference fringes.
+- DoubleSlitInterferenceScene: Recreates Veritasium's "The Quantum Experiment That Broke Reality", illustrating coherent circular wavefront propagation, path-length differences, and constructive/destructive interference fringes.
 
 ### 3. Linear Algebra
 - VectorLinearCombinationScene: Demonstrates the canonical basis vectors i-hat and j-hat, scalar scaling, and vector addition forming the linear span.
@@ -43,18 +43,18 @@ The engine includes 20 built-in scenes organized into 6 thematic modules:
 - EigenvectorTransformationScene: Demonstrates linear transformations where eigenvectors lie along invariant span lines, undergoing pure scalar multiplication without rotation.
 
 ### 4. Calculus
-- DerivativeTangentScene: Demonstrates the fundamental derivative paradox, showing a secant line with delta x approaching zero converging smoothly to the instantaneous tangent.
+- DerivativeTangentScene: Demonstrates the fundamental derivative paradox, showing a secant line that turns into the tangent as delta x approaches zero.
 - RiemannIntegralScene: Demonstrates numerical integration where Riemann rectangular partitions refine from N=4 to N=12 to N=30, converging to the exact area under a parabolic curve.
 - TaylorSeriesScene: Demonstrates polynomial approximations of sin(x), displaying the Maclaurin series expansion across degrees 1, 3, and 5.
 
 ### 5. Fourier Analysis
-- FourierEpicyclesScene: Demonstrates complex exponential Fourier series as rotating tip-to-tail epicycles tracing a continuous closed trajectory.
+- FourierEpicyclesScene: Demonstrates complex exponential Fourier series as rotating tip-to-tail epicycles. Three circles turning at 1, -2, and 4 times the base frequency trace one closed curve.
 - FourierWaveDecompositionScene: Demonstrates the decomposition of a square wave into its odd harmonic sinusoidal components (1st, 3rd, and 5th harmonics).
 
 ### 6. Neural Networks and Mathematical Physics
 - NeuralNetworkArchitectureScene: Demonstrates a multi-layer feedforward neural network architecture (input, two hidden layers, output) with forward signal activation pulses.
-- GradientDescentOptimizationScene: Demonstrates parameter optimization across a 2D loss surface contour map, tracking trajectory steps along the negative gradient vector.
-- PiCollidingBlocksScene: Demonstrates Galperin's billiard ball collision calculation of Pi, simulating elastic impacts between an obstacle wall, a small mass, and a large mass.
+- GradientDescentOptimizationScene: Demonstrates gradient descent on a quadratic loss with elliptical contours. Every step is computed from the gradient, and the path crosses the contours at right angles.
+- PiCollidingBlocksScene: Demonstrates Galperin's billiard ball collision calculation of Pi, simulating elastic impacts between a wall, a small mass, and one 100 times heavier. The simulation counts 31 collisions, the first two digits of Pi.
 - BaselProblemScene: Demonstrates Euler's solution to the sum of inverse squares connecting lighthouse inverse-square law circles to pi squared divided by six.
 
 ## Feasibility Analysis and Testing of Veritasium Recreations
@@ -67,14 +67,14 @@ As part of the evaluation to determine whether all Veritasium videos can be prog
    - Live-Action Documentary and Empirical Physical Experiments: On-location journalism and physical experiments (for example, visiting Chernobyl, physical drone acrobatics, spinning high-speed gyroscopes, fluid dynamics tanks, and interview dialogues).
 
 2. Feasibility Test Results:
-   - For all theoretical, mathematical, and algorithmic Veritasium topics, programmatic rendering is 100% viable. The engine fully recreates these videos with deterministic, mathematically exact visual pipelines.
+   - For all theoretical, mathematical, and algorithmic Veritasium topics, programmatic rendering is 100% viable. The engine redraws the central idea of each of the five videos above as a short deterministic animation, computed from the actual mathematics in floating-point arithmetic.
    - For live-action empirical documentary footage, programmatic synthetic generation via mathematical code is neither intended nor physically appropriate, as these works rely on photographic camera recordings of human subjects and physical materials.
-   - Conclusion: All theoretical and mathematical Veritasium concepts are fully visualizable and integrated into this repository under the `Veritasium Paradoxes` module.
+   - Conclusion: theoretical and mathematical topics suit this engine. Five of them are included in this repository under the `Veritasium Paradoxes` module.
 
 ## Installation
 
 ### Prerequisites
-- Python 3.10 or higher
+- Python 3.10 or higher, with NumPy 1.22+ and Pillow 10.1+ (installed automatically)
 - FFmpeg (optional, recommended for MP4 video export; GIF and WebP export operate without FFmpeg)
 
 ### Installing from Source
@@ -181,6 +181,21 @@ class CustomEigenScene(Scene):
         self.wait(1.0)
 ```
 
+`construct()` only records what happens. To change an object partway through a scene, such as the text of a label, record the change with `self.call`, which runs it at that point of the timeline:
+
+```python
+from math_video_engine import Create, Dot, Scene, Text
+
+class CountingScene(Scene):
+    def construct(self):
+        label = Text("0 dots")
+        self.add(label)
+        for i in range(1, 4):
+            self.play(Create(Dot(point=(i, 2))), run_time=0.5)
+            self.call(label.set_text, f"{i} dots")
+            self.wait(0.5)
+```
+
 ### Programmatic Rendering
 
 ```python
@@ -208,7 +223,10 @@ The test suite covers:
 - Geometric transformations (shift, rotate, scale, matrix application).
 - Z-index layer ordering and headless canvas rasterization.
 - Timeline scheduling, parallel segment orchestration, and cursor advancement.
-- Exporter output validation for GIF, WebP, MP4, and frame sequences.
+- Playback: objects appear, change, and disappear at their own moments, and a scene renders the same frames every time.
+- Morphs, fades, and matrix animations of lines, curves, polygons, text, and groups.
+- The numbers behind the scenes: collision counts, period doubling, interference minima, and gradient descent.
+- Exporter output validation for GIF, WebP, MP4, and frame sequences, including the length of each animation.
 - Integration test for all 20 registered scenes ensuring valid duration and frame synthesis.
 - CLI argument parsing, subcommands, and error handling.
 

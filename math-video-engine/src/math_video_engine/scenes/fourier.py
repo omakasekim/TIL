@@ -6,7 +6,8 @@ import numpy as np
 from math_video_engine.scenes.base import Scene
 from math_video_engine.objects.coordinate_plane import NumberPlane
 from math_video_engine.objects.geometry import Circle, Line, Dot
-from math_video_engine.objects.function_graph import FunctionGraph
+from math_video_engine.objects.base import MObject
+from math_video_engine.objects.function_graph import FunctionGraph, ParametricCurve
 from math_video_engine.objects.text import Text, MathLabel
 from math_video_engine.animations.base import FadeIn, FadeOut, Wait
 from math_video_engine.animations.transform import Create, Transform
@@ -14,60 +15,53 @@ from math_video_engine.colors import BLUE, YELLOW, GREEN, RED, WHITE, PURPLE, GO
 
 
 class FourierEpicyclesScene(Scene):
-    """Visualizes rotating complex vectors (epicycles) tracing periodic trajectories."""
+    """Rotating complex vectors, tip to tail, trace z(t) = Sum c_k * exp(i * k * t) for t in [0, 2 pi]."""
+
+    # (k, c_k, color): whole multiples of one frequency, so the curve closes after one turn
+    TERMS = ((1, 1.8, YELLOW), (-2, 0.7, GREEN), (4, 0.3, RED))
+    RUN_TIME = 8.0
+
+    @classmethod
+    def joints(cls, t: float) -> np.ndarray:
+        """Where each vector starts, and the tip of the last one, at time t."""
+        tips = np.cumsum([c * np.exp(1j * k * t) for k, c, _ in cls.TERMS])
+        return np.array([(0.0, 0.0)] + [(z.real, z.imag) for z in tips])
 
     def construct(self) -> None:
         title = Text("Fourier Epicycles: Rotating Vectors Tracing Curves", point=(0.0, 3.4), font_size=24, color=WHITE)
-        formula = MathLabel("z(t) = Sum c_k * exp(i * k * omega * t)", point=(0.0, 2.8), color=GOLD)
+        formula = MathLabel("z(t) = 1.8*exp(i*t) + 0.7*exp(-2i*t) + 0.3*exp(4i*t)", point=(0.0, 3.0), color=GOLD, font_size=22)
 
         plane = NumberPlane()
         self.add(plane, title, formula)
 
-        # Epicycle parameters: (radius, frequency)
-        c1 = Circle(radius=1.8, center=(0.0, 0.0), color="#304562", stroke_width=1.5)
-        v1 = Line(start=(0.0, 0.0), end=(1.8, 0.0), color=YELLOW, stroke_width=3.0)
+        joints = self.joints(0.0)
+        circles = [Circle(radius=c, center=p, color="#304562", stroke_width=1.5) for (_, c, _), p in zip(self.TERMS, joints)]
+        vectors = [
+            Line(start=p, end=q, color=color, stroke_width=3.0)
+            for (_, _, color), p, q in zip(self.TERMS, joints, joints[1:])
+        ]
+        tip_dot = Dot(point=joints[-1], radius=0.08, color=WHITE)
+        trace = ParametricCurve(lambda t: self.joints(t)[-1], t_range=(0.0, 2.0 * math.pi, 600), color=BLUE, stroke_width=3.0)
+        whole_curve = trace.points
+        trace.points = whole_curve[:1]
+        self.add(*circles, trace, *vectors, tip_dot)
 
-        c2 = Circle(radius=0.7, center=(1.8, 0.0), color="#304562", stroke_width=1.5)
-        v2 = Line(start=(1.8, 0.0), end=(2.5, 0.0), color=GREEN, stroke_width=3.0)
+        elapsed = 0.0
 
-        c3 = Circle(radius=0.3, center=(2.5, 0.0), color="#304562", stroke_width=1.5)
-        v3 = Line(start=(2.5, 0.0), end=(2.8, 0.0), color=RED, stroke_width=3.0)
+        def turn(_: MObject, dt: float) -> None:
+            nonlocal elapsed
+            elapsed = min(elapsed + dt, self.RUN_TIME)
+            share = elapsed / self.RUN_TIME
+            now = self.joints(2.0 * math.pi * share)
+            for circle, vector, p, q in zip(circles, vectors, now, now[1:]):
+                circle.center = p.copy()
+                vector.start, vector.end = p.copy(), q.copy()
+            tip_dot.point = now[-1].copy()
+            trace.points = whole_curve[:max(1, int(round(share * len(whole_curve))))]
 
-        tip_dot = Dot(point=(2.8, 0.0), radius=0.08, color=WHITE)
-
-        self.add(c1, v1, c2, v2, c3, v3, tip_dot)
-
-        # Dynamic rotational updater
-        state = {"time": 0.0}
-
-        def update_epicycles(m, dt):
-            state["time"] += dt
-            t = state["time"]
-
-            # Vector 1
-            theta1 = 1.0 * t
-            p1 = np.array([1.8 * math.cos(theta1), 1.8 * math.sin(theta1)])
-            v1.start = np.zeros(2)
-            v1.end = p1
-
-            # Vector 2 (rotates relative to p1)
-            theta2 = -2.5 * t
-            p2 = p1 + np.array([0.7 * math.cos(theta2), 0.7 * math.sin(theta2)])
-            c2.center = p1
-            v2.start = p1
-            v2.end = p2
-
-            # Vector 3 (rotates relative to p2)
-            theta3 = 4.0 * t
-            p3 = p2 + np.array([0.3 * math.cos(theta3), 0.3 * math.sin(theta3)])
-            c3.center = p2
-            v3.start = p2
-            v3.end = p3
-
-            tip_dot.point = p3
-
-        v1.add_updater(update_epicycles)
-        self.wait(3.5)
+        trace.add_updater(turn)
+        self.wait(self.RUN_TIME)
+        self.wait(1.0)
 
 
 class FourierWaveDecompositionScene(Scene):
@@ -95,7 +89,7 @@ class FourierWaveDecompositionScene(Scene):
             np.sin(x) + (1.0 / 3.0) * np.sin(3.0 * x) + (1.0 / 5.0) * np.sin(5.0 * x)
         )
         graph3 = FunctionGraph(w3, x_range=(-5.0, 5.0, 250), color=YELLOW, stroke_width=3.5)
-        label3 = MathLabel("1st + 3rd + 5th Harmonics (Square Wave Approximant)", point=(-1.2, 1.8), color=YELLOW)
+        label3 = MathLabel("1st + 3rd + 5th Harmonics", point=(-2.8, 1.8), color=YELLOW)
 
         self.play(Create(graph1), FadeIn(label1), run_time=1.2)
         self.wait(0.8)

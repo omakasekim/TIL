@@ -9,7 +9,7 @@ from math_video_engine.colors import BLUE_D, GRAY_D, GRAY_C, WHITE, GRAY_E
 
 
 class NumberLine(Line):
-    """A 1D axis with tick marks."""
+    """A 1D axis from x_min to x_max with tick marks; one unit is unit_size long."""
 
     def __init__(
         self,
@@ -22,8 +22,8 @@ class NumberLine(Line):
         stroke_width: float = 2.0,
         **kwargs
     ):
-        start = (x_min, 0.0)
-        end = (x_max, 0.0)
+        start = (x_min * unit_size, 0.0)
+        end = (x_max * unit_size, 0.0)
         super().__init__(start=start, end=end, color=color, stroke_width=stroke_width, **kwargs)
         self.x_min = x_min
         self.x_max = x_max
@@ -32,16 +32,23 @@ class NumberLine(Line):
         self.tick_size = tick_size
 
     def get_tick_marks(self) -> List[Line]:
+        """Tick marks across the axis where it is now, also after it was moved, scaled or rotated."""
+        span = self.x_max - self.x_min
+        if self.tick_frequency <= 0 or span <= 0:
+            return []
+        along = (self.end - self.start) / span
+        unit = self.get_unit_vector()
+        across = self.tick_size * np.array([-unit[1], unit[0]])
         ticks: List[Line] = []
-        x = self.x_min
-        while x <= self.x_max + 1e-6:
+        for i in range(int((span + 1e-6) / self.tick_frequency) + 1):
+            at = self.start + i * self.tick_frequency * along
             ticks.append(Line(
-                start=(x, -self.tick_size),
-                end=(x, self.tick_size),
+                start=at - across,
+                end=at + across,
                 color=self.stroke_color,
-                stroke_width=1.5
+                stroke_width=1.5,
+                stroke_opacity=self.stroke_opacity
             ))
-            x += self.tick_frequency
         return ticks
 
 
@@ -130,14 +137,9 @@ class NumberPlane(VGroup):
         self.add(self.axes)
 
     def apply_matrix(self, matrix: np.ndarray) -> NumberPlane:
-        """Apply a 2x2 linear transformation matrix to every grid line and axis."""
+        """Apply a 2x2 linear transformation matrix to every grid line, axis and tick mark."""
         mat = np.asarray(matrix, dtype=float)
-        for line in self.grid_lines:
+        for line in [*self.grid_lines, *self.axes.submobjects]:
             line.start = line.start @ mat.T
             line.end = line.end @ mat.T
-
-        self.axes.x_axis.start = self.axes.x_axis.start @ mat.T
-        self.axes.x_axis.end = self.axes.x_axis.end @ mat.T
-        self.axes.y_axis.start = self.axes.y_axis.start @ mat.T
-        self.axes.y_axis.end = self.axes.y_axis.end @ mat.T
         return self

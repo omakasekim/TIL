@@ -10,5 +10,5 @@ from math_video_engine.animations import *
 from math_video_engine.scenes import Scene, SCENE_REGISTRY, get_scene_class, list_available_scenes
 from math_video_engine.encoders import export_video
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __author__ = "Jeonghoon Kim <jk9576@hanyang.ac.kr>"

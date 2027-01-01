@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import List, Sequence, Optional
+from typing import List, Sequence, Optional, Tuple
 from math_video_engine.animations.base import Animation, Wait
-from math_video_engine.objects.base import MObject
 
 
 @dataclass

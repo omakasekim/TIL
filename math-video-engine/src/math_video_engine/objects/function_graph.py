@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 from typing import Callable, Sequence, Optional, List, Tuple
 from math_video_engine.objects.base import MObject, VGroup
-from math_video_engine.objects.geometry import Line, Rectangle
+from math_video_engine.objects.geometry import Line, Rectangle, rotation_matrix_2d
 from math_video_engine.colors import BLUE, YELLOW, GREEN, RED, BLUE_E
 
 
@@ -35,7 +35,17 @@ class ParametricCurve(MObject):
         return np.mean(self.points, axis=0)
 
     def shift(self, vector: Sequence[float]) -> ParametricCurve:
-        self.points += np.array(vector[:2], dtype=float)
+        self.points = self.points + np.array(vector[:2], dtype=float)
+        return self
+
+    def scale(self, factor: float, about_point: Optional[Sequence[float]] = None) -> ParametricCurve:
+        ref = self.get_center() if about_point is None else np.array(about_point[:2], dtype=float)
+        self.points = ref + factor * (self.points - ref)
+        return self
+
+    def rotate(self, angle: float, about_point: Optional[Sequence[float]] = None) -> ParametricCurve:
+        ref = self.get_center() if about_point is None else np.array(about_point[:2], dtype=float)
+        self.points = ref + (self.points - ref) @ rotation_matrix_2d(angle).T
         return self
 
 

@@ -6,6 +6,7 @@ import numpy as np
 from typing import List, Tuple
 
 from math_video_engine.scenes.base import Scene
+from math_video_engine.objects.base import VGroup
 from math_video_engine.objects.coordinate_plane import NumberPlane
 from math_video_engine.objects.geometry import Dot, Line, Rectangle, Circle, Arrow, Arc
 from math_video_engine.objects.function_graph import FunctionGraph, ParametricCurve
@@ -16,6 +17,31 @@ from math_video_engine.animations.movement import Shift
 from math_video_engine.colors import (
     BLUE, YELLOW, GREEN, RED, GOLD, WHITE, PURPLE, TEAL, GRAY_C, GRAY_D
 )
+
+
+def period_two_cycle(r: float) -> Tuple[float, float]:
+    """The two values x_(n+1) = r * x_n * (1 - x_n) alternates between, for 3 <= r <= 1 + sqrt(6)."""
+    spread = math.sqrt(max(0.0, (r - 3.0) * (r + 1.0)))
+    return (r + 1.0 + spread) / (2.0 * r), (r + 1.0 - spread) / (2.0 * r)
+
+
+def logistic_attractor(r: float, samples: int, settle: int = 2000) -> List[float]:
+    """Values of the logistic map after settle steps, by iterating it from x = 0.5."""
+    # At r = 4 the orbit of 0.5 is 1, 0, 0, ...; any other start shows the chaos
+    x = 0.5 if r < 4.0 else 0.3
+    for _ in range(settle):
+        x = r * x * (1.0 - x)
+    values = []
+    for _ in range(samples):
+        x = r * x * (1.0 - x)
+        values.append(x)
+    return values
+
+
+def double_slit_intensity(sin_theta: float, slit_distance: float, slit_width: float, wavelength: float) -> float:
+    """I / I_0 = cos^2(pi d sin(theta) / lambda) * sinc^2(pi a sin(theta) / lambda)."""
+    envelope = float(np.sinc(slit_width * sin_theta / wavelength))  # np.sinc(x) = sin(pi x) / (pi x)
+    return math.cos(math.pi * slit_distance * sin_theta / wavelength) ** 2 * envelope ** 2
 
 
 class CollatzConjectureScene(Scene):
@@ -57,13 +83,14 @@ class CollatzConjectureScene(Scene):
                 line = Line(start=coords[i - 1], end=coords[i], color=BLUE if coords[i][1] < coords[i-1][1] else GOLD, stroke_width=2.5)
                 lines.append(line)
 
+        self.add(dots[0])
         self.wait(0.5)
 
         for i in range(len(lines)):
             self.play(Create(lines[i]), FadeIn(dots[i + 1]), run_time=0.15)
 
-        loop_box = Rectangle(width=3.6, height=1.2, center=(3.8, -1.0), stroke_color=RED, fill_color="#241018", fill_opacity=0.8)
-        loop_lbl = Text("4 -> 2 -> 1 Loop", point=(3.8, -1.0), font_size=18, color=RED)
+        loop_box = Rectangle(width=1.9, height=0.8, center=(4.375, -1.35), stroke_color=RED, fill_color="#241018", fill_opacity=0.8, z_index=-1)
+        loop_lbl = Text("4 -> 2 -> 1 Loop", point=(4.375, -0.65), font_size=18, color=RED)
         self.play(Create(loop_box), FadeIn(loop_lbl), run_time=0.8)
         self.wait(1.0)
 
@@ -93,32 +120,40 @@ class LogisticMapChaosScene(Scene):
         r_axis_lbl = Text("Growth Parameter r (2.4 -> 4.0)", point=(0.0, -2.4), font_size=16, color=WHITE)
         self.add(r_axis_lbl)
 
-        # Regimes: Single stable point, period 2, period 4, chaos
-        regime_1 = Line(start=(r_to_x(2.4), pop_to_y(0.6)), end=(r_to_x(3.0), pop_to_y(0.666)), color=BLUE, stroke_width=3.0)
-        r1_lbl = Text("Stable Fixed Point (r < 3.0)", point=(-3.2, 0.8), font_size=15, color=BLUE)
+        # r < 3: the population settles at the fixed point 1 - 1/r
+        regime_1 = ParametricCurve(
+            lambda r: (r_to_x(r), pop_to_y(1.0 - 1.0 / r)), t_range=(2.4, 3.0, 40), color=BLUE, stroke_width=3.0
+        )
+        r1_lbl = Text("Stable Fixed Point (r < 3)", point=(-3.3, 0.9), font_size=18, color=BLUE)
 
-        # Bifurcation at r=3.0 into 2 branches
-        r_bif = np.linspace(3.0, 3.45, 30)
-        pts_up = [(r_to_x(r), pop_to_y(0.5 + 0.5 * math.sqrt((r - 3.0) / 1.5))) for r in r_bif]
-        pts_dn = [(r_to_x(r), pop_to_y(0.5 - 0.5 * math.sqrt((r - 3.0) / 1.5))) for r in r_bif]
-
-        lines_up = [Line(start=pts_up[i], end=pts_up[i+1], color=GREEN, stroke_width=2.5) for i in range(len(pts_up)-1)]
-        lines_dn = [Line(start=pts_dn[i], end=pts_dn[i+1], color=GREEN, stroke_width=2.5) for i in range(len(pts_dn)-1)]
-        r2_lbl = Text("Period 2 Cycle", point=(-0.6, 1.2), font_size=15, color=GREEN)
+        # 3 < r < 1 + sqrt(6): it jumps between two values
+        r_max = 1.0 + math.sqrt(6.0)
+        branches = [
+            ParametricCurve(
+                lambda r, which=which: (r_to_x(r), pop_to_y(period_two_cycle(r)[which])),
+                t_range=(3.0, r_max, 120), color=GREEN, stroke_width=3.0
+            )
+            for which in (0, 1)
+        ]
+        r2_lbl = Text("Period 2 Cycle", point=(0.0, 1.35), font_size=18, color=GREEN)
 
         self.play(Create(regime_1), FadeIn(r1_lbl), run_time=1.0)
         self.wait(0.5)
-
-        for lu, ld in zip(lines_up, lines_dn):
-            self.add(lu, ld)
-        self.play(FadeIn(r2_lbl), run_time=0.8)
+        self.play(*[Create(b) for b in branches], FadeIn(r2_lbl), run_time=1.2)
         self.wait(0.5)
 
-        # Chaos region r > 3.57
-        chaos_zone = Rectangle(width=2.8, height=3.8, center=(3.6, -0.2), stroke_color=RED, fill_color="#241018", fill_opacity=0.35)
-        chaos_lbl = Text("Deterministic Chaos (r > 3.5699)", point=(3.6, 1.4), font_size=16, color=RED)
-        self.play(Create(chaos_zone), FadeIn(chaos_lbl), run_time=1.0)
-        self.wait(1.0)
+        # Beyond that the cycle doubles again and again and, from r = 3.5699 on, never repeats.
+        # Every column shows values of the map itself after it has settled.
+        cascade = VGroup(*[
+            Dot(point=(r_to_x(r), pop_to_y(x)), radius=0.012, color=TEAL)
+            for r in np.linspace(r_max, 4.0, 110)
+            for x in logistic_attractor(r, samples=36)
+        ])
+        chaos_x = r_to_x(3.5699)
+        chaos_zone = Rectangle(width=5.0 - chaos_x, height=3.8, center=((5.0 + chaos_x) / 2.0, -0.2), stroke_color=RED, fill_color="#241018", fill_opacity=0.35, z_index=-1)
+        chaos_lbl = Text("Deterministic Chaos (r > 3.5699)", point=(3.9, 1.95), font_size=18, color=RED)
+        self.play(FadeIn(cascade), Create(chaos_zone), FadeIn(chaos_lbl), run_time=1.5)
+        self.wait(1.5)
 
 
 class HundredPrisonersRiddleScene(Scene):
@@ -160,7 +195,7 @@ class HundredPrisonersRiddleScene(Scene):
             self.play(FadeIn(dots[i]), FadeIn(labels[i]), Create(arrows[i]), run_time=0.4)
 
         result_box = Rectangle(width=10.0, height=1.1, center=(0.0, -2.6), stroke_color=GREEN, fill_color="#102418", fill_opacity=0.85)
-        res_text = Text("Success condition: All cycle lengths <= 50. Probability = 1 - ln(2) = 31.18%", point=(0.0, -2.6), font_size=18, color=GREEN)
+        res_text = Text("All cycles at most 50 long. Probability = 1 - (1/51 + 1/52 + ... + 1/100) = 31.18%", point=(0.0, -2.6), font_size=18, color=GREEN)
         self.play(Create(result_box), FadeIn(res_text), run_time=0.8)
         self.wait(1.0)
 
@@ -205,10 +240,10 @@ class OptimalStoppingScene(Scene):
         opt_line = Line(start=(opt_wx, -1.8), end=(opt_wx, opt_wy), color=GREEN, stroke_width=2.0)
         opt_lbl = MathLabel(f"Optimum: r = 1/e (36.8%), P = 36.8%", point=(opt_wx + 0.8, opt_wy + 0.3), color=GREEN, font_size=18)
 
-        reject_zone = Rectangle(width=(opt_wx - (-4.0)), height=3.6, center=((-4.0 + opt_wx)/2.0, -0.2), stroke_color=RED, fill_color="#241018", fill_opacity=0.3)
+        reject_zone = Rectangle(width=(opt_wx - (-4.0)), height=3.6, center=((-4.0 + opt_wx)/2.0, -0.2), stroke_color=RED, fill_color="#241018", fill_opacity=0.3, z_index=-1)
         reject_lbl = Text("Explore (Reject Phase: 36.8%)", point=((-4.0 + opt_wx)/2.0, -1.2), font_size=15, color=RED)
 
-        select_zone = Rectangle(width=(4.0 - opt_wx), height=3.6, center=((opt_wx + 4.0)/2.0, -0.2), stroke_color=GREEN, fill_color="#102418", fill_opacity=0.3)
+        select_zone = Rectangle(width=(4.0 - opt_wx), height=3.6, center=((opt_wx + 4.0)/2.0, -0.2), stroke_color=GREEN, fill_color="#102418", fill_opacity=0.3, z_index=-1)
         select_lbl = Text("Exploit (Select Phase: 63.2%)", point=((opt_wx + 4.0)/2.0, -1.2), font_size=15, color=GREEN)
 
         self.play(FadeIn(reject_zone), FadeIn(reject_lbl), run_time=0.8)
@@ -238,30 +273,24 @@ class DoubleSlitInterferenceScene(Scene):
 
         self.add(barrier_top, barrier_mid, barrier_bot, slit1_lbl, slit2_lbl, screen, screen_lbl)
 
-        # Draw interference fringes on screen as modulated brightness/bars
-        # I(y) ~ cos^2(3*y) * exp(-0.4 * y^2)
-        fringes = []
-        for y in np.linspace(-2.0, 2.0, 25):
-            intensity = (math.cos(3.5 * y) ** 2) * math.exp(-0.45 * y * y)
-            bar_len = intensity * 1.8
-            bar = Line(start=(4.0 - bar_len, y), end=(4.0, y), color=TEAL, stroke_width=3.0)
-            fringes.append(bar)
+        # Brightness on the screen from the formula above. The slits are 0.4 wide and 1.0 apart,
+        # the wavelength is 0.1 and the screen stands 8.5 away.
+        fringes = VGroup()
+        for y in np.linspace(-2.1, 2.1, 85):
+            intensity = double_slit_intensity(y / math.hypot(y, 8.5), slit_distance=1.0, slit_width=0.4, wavelength=0.1)
+            fringes.add(Line(start=(4.0, y), end=(4.0 - 1.8 * intensity, y), color=TEAL, stroke_width=3.0))
 
         self.wait(0.5)
 
-        # Animate concentric wavefronts expanding from each slit
-        wave_arcs = []
+        # Wavefronts spreading from each slit, every eighth one
         for r in [0.8, 1.6, 2.4, 3.2]:
-            a1 = Arc(radius=r, start_angle=-math.pi/3, angle=2*math.pi/3, center=(-4.5, 0.5), color=BLUE, stroke_width=1.5)
-            a2 = Arc(radius=r, start_angle=-math.pi/3, angle=2*math.pi/3, center=(-4.5, -0.5), color=BLUE, stroke_width=1.5)
-            wave_arcs.extend([a1, a2])
+            self.play(*[
+                Create(Arc(radius=r, start_angle=-math.pi/4, angle=math.pi/2, center=(-4.5, y), color=BLUE, stroke_width=1.5))
+                for y in (0.5, -0.5)
+            ], run_time=0.3)
 
-        for w in wave_arcs:
-            self.add(w)
+        self.play(Create(fringes), run_time=1.5)
 
-        for f in fringes:
-            self.play(Create(f), run_time=0.06)
-
-        pattern_lbl = Text("Interference Fringe Pattern (Constructive / Destructive Waves)", point=(0.0, -2.6), font_size=18, color=TEAL)
+        pattern_lbl = Text("Interference Fringe Pattern (Constructive / Destructive Waves)", point=(0.0, -3.1), font_size=18, color=TEAL)
         self.play(FadeIn(pattern_lbl), run_time=0.8)
         self.wait(1.0)

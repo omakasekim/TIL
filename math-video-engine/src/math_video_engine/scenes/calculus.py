@@ -2,14 +2,38 @@
 
 from __future__ import annotations
 import numpy as np
+from typing import Callable
 from math_video_engine.scenes.base import Scene
 from math_video_engine.objects.coordinate_plane import NumberPlane
 from math_video_engine.objects.function_graph import FunctionGraph, RiemannRectangles, TangentLine
 from math_video_engine.objects.geometry import Dot, Line
 from math_video_engine.objects.text import Text, MathLabel
-from math_video_engine.animations.base import FadeIn, FadeOut, Wait
+from math_video_engine.animations.base import Animation, FadeIn, FadeOut
 from math_video_engine.animations.transform import Create, Transform
 from math_video_engine.colors import BLUE, YELLOW, GREEN, RED, WHITE, GOLD, PURPLE
+
+
+def secant(f: Callable[[float], float], x0: float, dx: float, length: float, **style) -> Line:
+    """Line through the points of f at x0 and x0 + dx, reaching length / 2 to either side of x0."""
+    y0 = f(x0)
+    direction = np.array([dx, f(x0 + dx) - y0])
+    reach = 0.5 * length * direction / np.linalg.norm(direction)
+    return Line(start=(x0, y0) - reach, end=(x0, y0) + reach, **style)
+
+
+class SecantToTangent(Animation):
+    """Let dx shrink towards 0 while the secant keeps passing through both points of the curve."""
+
+    def __init__(self, line: Line, dot: Dot, f: Callable[[float], float], x0: float, dx: float, run_time: float):
+        super().__init__(mobject=line, run_time=run_time)
+        self.dot, self.f, self.x0, self.dx = dot, f, x0, dx
+
+    def interpolate(self, alpha: float) -> None:
+        # dx stops at 1/1000 of its first value: at 0 there is no second point to draw a line to
+        dx = self.dx * (1.0 - 0.999 * alpha)
+        now = secant(self.f, self.x0, dx, self.mobject.get_length())
+        self.mobject.start, self.mobject.end = now.start, now.end
+        self.dot.point = np.array([self.x0 + dx, self.f(self.x0 + dx)])
 
 
 class DerivativeTangentScene(Scene):
@@ -25,37 +49,27 @@ class DerivativeTangentScene(Scene):
         # Function f(x) = 0.35 * x^2
         f = lambda x: 0.35 * x * x
         graph = FunctionGraph(f, x_range=(-4.0, 4.0, 150), color=BLUE, stroke_width=3.5)
-        self.add(graph)
 
         x0 = 1.5
         y0 = f(x0)
         target_dot = Dot(point=(x0, y0), radius=0.1, color=YELLOW)
 
-        # Secant line for large dx = 1.5
+        # Secant through (x0, f(x0)) and (x0 + dx, f(x0 + dx)), starting with dx = 1.5
         dx_init = 1.5
-        x1_init = x0 + dx_init
-        y1_init = f(x1_init)
-        moving_dot = Dot(point=(x1_init, y1_init), radius=0.1, color=RED)
-        secant_line = Line(
-            start=(x0 - 1.5, y0 - 1.5 * ((y1_init - y0) / dx_init)),
-            end=(x1_init + 1.0, y1_init + 1.0 * ((y1_init - y0) / dx_init)),
-            color=RED,
-            stroke_width=2.5
-        )
+        moving_dot = Dot(point=(x0 + dx_init, f(x0 + dx_init)), radius=0.1, color=RED)
+        secant_line = secant(f, x0, dx_init, length=6.5, color=RED, stroke_width=2.5)
 
         # Instantaneous tangent line
-        tangent = TangentLine(f, x_0=x0, length=4.5, color=GREEN, stroke_width=3.5)
+        tangent = TangentLine(f, x_0=x0, length=6.5, color=GREEN, stroke_width=3.5)
 
         self.play(Create(graph), run_time=1.2)
         self.play(FadeIn(target_dot), FadeIn(moving_dot), Create(secant_line), run_time=1.0)
         self.wait(0.5)
 
-        # Converge dx -> 0
-        self.play(
-            Transform(moving_dot, target_dot, run_time=2.0),
-            Transform(secant_line, tangent, run_time=2.0),
-        )
-        tangent_label = MathLabel("Tangent Line (Slope = 1.05)", point=(2.5, 1.2), color=GREEN)
+        # Converge dx -> 0: the second point slides down the curve and the secant turns with it
+        self.play(SecantToTangent(secant_line, moving_dot, f, x0, dx_init, run_time=2.5))
+        self.play(Transform(secant_line, tangent), FadeOut(moving_dot), run_time=0.6)
+        tangent_label = MathLabel("Tangent Line (Slope = 1.05)", point=(4.9, 1.2), color=GREEN)
         self.play(FadeIn(tangent_label), run_time=0.8)
         self.wait(1.0)
 

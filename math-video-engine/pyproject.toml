@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "math-video-engine"
-version = "0.1.0"
+version = "0.1.1"
 description = "A standalone, accessible mathematical animation and video generation engine recreating core visual mathematics concepts."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -22,7 +22,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22.0",
-    "pillow>=9.0.0"
+    "pillow>=10.1.0"
 ]
 
 [project.optional-dependencies]

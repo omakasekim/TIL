@@ -37,7 +37,7 @@ class VectorLinearCombinationScene(Scene):
         v2 = Vector(coords=(0.0, 3.0), tail=(2.0, 0.0), color=RED, stroke_width=4.0)
         v_sum = Vector(coords=(2.0, 3.0), color=YELLOW, stroke_width=5.0)
 
-        sum_label = MathLabel("v = 2*i + 3*j", point=(2.4, 3.4), color=YELLOW)
+        sum_label = MathLabel("v = 2*i + 3*j", point=(3.6, 2.4), color=YELLOW)
 
         self.play(Create(v1), run_time=1.0)
         self.play(Create(v2), run_time=1.0)
@@ -86,21 +86,13 @@ class DeterminantAreaScene(Scene):
             fill_opacity=0.35,
             z_index=3
         )
-        area_label_before = Text("Initial Area = 1.0", point=(0.5, 0.5), color=WHITE, font_size=18)
+        area_label_before = Text("Initial Area = 1.0", point=(0.5, -0.4), color=WHITE, font_size=18)
         self.add(unit_square, area_label_before)
         self.wait(0.8)
 
         # Transformation
         matrix = [[2.0, 1.0], [0.0, 1.5]]
-        transformed_square = Polygon(
-            vertices=[[0.0, 0.0], [2.0, 0.0], [3.0, 1.5], [1.0, 1.5]],
-            stroke_color=YELLOW,
-            stroke_width=3.0,
-            fill_color=YELLOW,
-            fill_opacity=0.45,
-            z_index=3
-        )
-        area_label_after = Text("Scaled Area = 3.0", point=(1.5, 0.75), color=WHITE, font_size=18)
+        area_label_after = Text("Scaled Area = 3.0", point=(1.5, 0.75), color=WHITE, font_size=18, z_index=4)
 
         self.play(
             FadeOut(area_label_before),

@@ -145,12 +145,16 @@ class Arrow(Line):
         self.tip_angle = tip_angle
 
     def get_tip_points(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Compute the 3 world coordinates forming the arrow tip triangle."""
+        """Compute the 3 world coordinates forming the arrow tip triangle.
+
+        The tip is never longer than the arrow, so an arrow of length 0 has no tip.
+        """
         tip = self.end
         unit = self.get_unit_vector()
         normal = np.array([-unit[1], unit[0]], dtype=float)
-        base = tip - unit * self.tip_length
-        half_width = self.tip_length * math.tan(self.tip_angle)
+        tip_length = min(self.tip_length, self.get_length())
+        base = tip - unit * tip_length
+        half_width = tip_length * math.tan(self.tip_angle)
         left = base + normal * half_width
         right = base - normal * half_width
         return tip, left, right
@@ -274,4 +278,19 @@ class Arc(MObject):
 
     def shift(self, vector: Sequence[float]) -> Arc:
         self.center += np.array(vector[:2], dtype=float)
+        return self
+
+    def scale(self, factor: float, about_point: Optional[Sequence[float]] = None) -> Arc:
+        self.radius *= factor
+        if about_point is not None:
+            ref = np.array(about_point[:2], dtype=float)
+            self.center = ref + factor * (self.center - ref)
+        return self
+
+    def rotate(self, angle: float, about_point: Optional[Sequence[float]] = None) -> Arc:
+        """Rotate about a point, or about the centre of the circle the arc belongs to."""
+        self.start_angle += angle
+        if about_point is not None:
+            ref = np.array(about_point[:2], dtype=float)
+            self.center = ref + (self.center - ref) @ rotation_matrix_2d(angle).T
         return self

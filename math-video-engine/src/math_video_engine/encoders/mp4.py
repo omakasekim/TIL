@@ -1,6 +1,8 @@
-"""High-performance MP4 video encoder streaming directly into FFmpeg."""
+"""MP4 video encoder streaming directly into FFmpeg."""
 
 from __future__ import annotations
+import contextlib
+import itertools
 import os
 import shutil
 import subprocess
@@ -36,6 +38,9 @@ def encode_mp4(
 
     cmd = [
         "ffmpeg",
+        # Errors only: a full progress log would fill the pipe that is read after the last frame,
+        # and FFmpeg would stop and wait for it
+        "-hide_banner", "-loglevel", "error", "-nostats",
         "-y",
         "-f", "rawvideo",
         "-vcodec", "rawvideo",
@@ -59,27 +64,22 @@ def encode_mp4(
     )
 
     try:
-        # Write first frame
-        process.stdin.write(first_frame.tobytes())
-        # Write remaining frames
-        for frame in frame_iter:
-            if frame.size != (width, height):
-                frame = frame.resize((width, height))
-            process.stdin.write(frame.tobytes())
-    except (BrokenPipeError, IOError):
-        pass
-    finally:
-        try:
-            if process.stdin and not process.stdin.closed:
-                process.stdin.close()
-        except Exception:
-            pass
-
-    stderr_data = b""
-    if process.stderr:
+        # FFmpeg may stop before it has read every frame; its exit code and message say why
+        with contextlib.suppress(BrokenPipeError):
+            for frame in itertools.chain([first_frame], frame_iter):
+                if frame.size != (width, height):
+                    frame = frame.resize((width, height))
+                process.stdin.write(frame.convert("RGBA").tobytes())
+        with contextlib.suppress(BrokenPipeError):
+            process.stdin.close()
         stderr_data = process.stderr.read()
+        process.wait()
+    except BaseException:
+        process.kill()
+        process.wait()
+        raise
+    finally:
         process.stderr.close()
-    process.wait()
 
     if process.returncode != 0:
         err_msg = stderr_data.decode(errors="replace")

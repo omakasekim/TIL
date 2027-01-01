@@ -1,11 +1,30 @@
 """Animation base classes and core transitions."""
 
 from __future__ import annotations
-import copy
-import numpy as np
-from typing import Optional, Callable
-from math_video_engine.objects.base import MObject
+from typing import List, Optional, Tuple
+from math_video_engine.objects.base import MObject, VGroup
 from math_video_engine.easing import smooth, RateFunc
+
+
+def family(mobject: MObject) -> List[MObject]:
+    """The object itself and, for groups, everything inside it."""
+    members = [mobject]
+    if isinstance(mobject, VGroup):
+        for sub in mobject.submobjects:
+            members.extend(family(sub))
+    return members
+
+
+def opacities(mobject: MObject) -> List[Tuple[MObject, float, float]]:
+    """(object, stroke opacity, fill opacity) for the object and everything inside it."""
+    return [(m, m.stroke_opacity, m.fill_opacity) for m in family(mobject)]
+
+
+def set_opacities(state: List[Tuple[MObject, float, float]], factor: float) -> None:
+    """Set each object of an opacities() list to factor times its recorded opacities."""
+    for m, stroke, fill in state:
+        m.stroke_opacity = stroke * factor
+        m.fill_opacity = fill * factor
 
 
 class Animation:
@@ -34,8 +53,8 @@ class Animation:
         self.interpolate(alpha)
 
     def interpolate(self, alpha: float) -> None:
-        """Override in subclasses to compute the visual state at progress alpha."""
-        pass
+        """Set the visual state at progress alpha. Subclasses must implement it."""
+        raise NotImplementedError("Subclasses must implement interpolate().")
 
     def finish(self) -> None:
         """Ensure the animation settles exactly in its final state."""
@@ -51,39 +70,39 @@ class Wait(Animation):
         super().__init__(mobject=dummy_mobject, run_time=run_time, rate_func=lambda t: t)
 
     def interpolate(self, alpha: float) -> None:
-        pass
+        """A pause changes nothing."""
 
 
 class FadeIn(Animation):
-    """Fade a mobject into view by ramping opacity from 0 to target."""
+    """Fade an object, or everything in a group, into view from opacity 0 to its own opacity."""
 
     def __init__(self, mobject: MObject, run_time: float = 1.0, rate_func: RateFunc = smooth):
         super().__init__(mobject=mobject, run_time=run_time, rate_func=rate_func)
-        self.target_stroke_opacity = mobject.stroke_opacity
-        self.target_fill_opacity = mobject.fill_opacity
+        self.target_opacities = opacities(mobject)
 
     def begin(self) -> None:
         super().begin()
-        self.mobject.stroke_opacity = 0.0
-        self.mobject.fill_opacity = 0.0
+        set_opacities(self.target_opacities, 0.0)
         self.mobject.visible = True
 
     def interpolate(self, alpha: float) -> None:
-        self.mobject.stroke_opacity = self.target_stroke_opacity * alpha
-        self.mobject.fill_opacity = self.target_fill_opacity * alpha
+        set_opacities(self.target_opacities, alpha)
 
 
 class FadeOut(Animation):
-    """Fade a mobject out of view by ramping opacity to 0."""
+    """Fade an object, or everything in a group, out of view by ramping its opacity to 0."""
 
     def __init__(self, mobject: MObject, run_time: float = 1.0, rate_func: RateFunc = smooth):
         super().__init__(mobject=mobject, run_time=run_time, rate_func=rate_func)
-        self.start_stroke_opacity = mobject.stroke_opacity
-        self.start_fill_opacity = mobject.fill_opacity
+        self.start_opacities = opacities(mobject)
+
+    def begin(self) -> None:
+        super().begin()
+        # The opacity may have changed since the animation was created
+        self.start_opacities = opacities(self.mobject)
 
     def interpolate(self, alpha: float) -> None:
-        self.mobject.stroke_opacity = self.start_stroke_opacity * (1.0 - alpha)
-        self.mobject.fill_opacity = self.start_fill_opacity * (1.0 - alpha)
+        set_opacities(self.start_opacities, 1.0 - alpha)
 
     def finish(self) -> None:
         super().finish()

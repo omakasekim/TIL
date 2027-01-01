@@ -12,7 +12,7 @@ def export_frame_sequence(
     prefix: str = "frame",
     extension: str = "png",
 ) -> str:
-    """Save frames into output_dir as prefix_0001.png, prefix_0002.png, ..."""
+    """Save frames into output_dir as prefix_00001.png, prefix_00002.png, ..."""
     os.makedirs(output_dir, exist_ok=True)
     for idx, frame in enumerate(frames, start=1):
         filename = f"{prefix}_{idx:05d}.{extension}"
